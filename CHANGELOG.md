@@ -2,6 +2,21 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.0.6] - 2026-12-01
+### Étape 5 — Interface HTML + Bridge WebSocket ↔ OSC
+- Spécification complète du protocole OSC interne dans [`docs/osc-protocol.md`](docs/osc-protocol.md) (ports UDP `57121`/`57122`, commandes `/ui/cmd/*`, états `/ui/state/snapshot`, télémétrie `/ui/telem/*`, moniteur `/ui/osc/log`).
+- Création du serveur OSC interne côté SuperCollider [`sc/engine/ui_server.scd`](sc/engine/ui_server.scd) et raccordement dans [`sc/main.scd`](sc/main.scd) :
+  - `sclang` reste l'unique source de vérité (*single source of truth*), pousse les snapshots JSON compacts (< 8 Ko pour UDP macOS), la télémétrie 16 canaux (15 Hz), le canal focalisé (30 Hz), les impulsions d'attaque immédiates et le moniteur OSC sortant, tout en restant 100 % fonctionnel en mode headless sans navigateur.
+- Création du micro-bridge local zéro-dépendance (Python 3 stdlib uniquement, RFC 6455 WebSocket + HTTP statique + encodeur/décodeur OSC 1.0 binaire) [`ui/bridge/ws_osc_bridge.py`](ui/bridge/ws_osc_bridge.py).
+- Création de l'interface web sombre orientée scène sans framework dans [`ui/web/index.html`](ui/web/index.html), [`ui/web/styles.css`](ui/web/styles.css) et [`ui/web/app.js`](ui/web/app.js) :
+  - Bandeau Cuelist (Prev / GO / Next / Stop, Fade override, Save JSON, Sync, raccourcis clavier, CPU `scsynth`).
+  - Vue globale 16 canaux (bargraphes live, LED onset, statut DSP & blocs P/S/M, compteur d'OSC Gates ouverts, clic = Focus).
+  - Vue Focus Canal : oscilloscope multi-courbes Canvas 60 fps découplé via `requestAnimationFrame`, lectures numériques perceptives (dB / MIDI / note / BPM / densité), contrôles DSP pré-traitement & 3 détecteurs d'attaque, bouton *Learn* (`p05`/`p95`), générateur de signal test intégré, Gates OSC du canal et moniteur OSC sortant en direct.
+  - Inspecteur de Cue : liste cliquable des Cues, matrice globale de routage & Gates, destinations OSC (`targets`), *one-shots* et triggers audio.
+- Ajout du test d'intégration bout-en-bout [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py).
+- Mise à jour de `ARCHITECTURE.md` (Étape 5 cochée).
+- Vérification : syntaxe Python (`py_compile`) & JS (`node --check`) OK ; test E2E live complet (`python3 ui/bridge/test_bridge_e2e.py` : 15/15 PASS avec `sclang` + `scsynth` + bridge + client WebSocket/HTTP).
+
 ## [0.0.5] - 2026-12-01
 ### Étape 4 — Moteur Cuelist, Séquenceur & Routeur OSC (`sclang`)
 - Création de [`sc/engine/json_io.scd`](sc/engine/json_io.scd) : parseur JSON typé (RFC 8259, préservant `Integer`/`Float`/`Boolean`/`Nil`/`String`/`Array`/`Dictionary`, contrairement à `parseYAML` qui convertit les scalaires en chaînes) + sérialiseur indenté déterministe.

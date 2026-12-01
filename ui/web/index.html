@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>analysis-and-descriptors — 16ch Audio Analysis &amp; OSC Cuelist</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- ================================================================ -->
+    <!-- 1. TOP CUELIST & ENGINE TRANSPORT BAR                            -->
+    <!-- ================================================================ -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" id="conn-dot" title="WebSocket / sclang status"></span>
+        <div>
+          <div class="brand-title">analysis-and-descriptors</div>
+          <div class="brand-sub" id="project-name">En attente du moteur sclang…</div>
+        </div>
+      </div>
+
+      <div class="transport">
+        <button class="btn" id="btn-prev" title="Cue précédente (←)">◀ Prev</button>
+        <button class="btn btn-primary" id="btn-go" title="Rappeler la Cue sélectionnée">▶ GO</button>
+        <button class="btn btn-accent" id="btn-next" title="Cue suivante (→ / Espace)">Next ▶</button>
+        <button class="btn btn-danger" id="btn-stop" title="Stop timers &amp; triggers audio">■ Stop</button>
+
+        <label class="inline-field" title="Fade override en secondes (vide = fadeTime de la Cue)">
+          <span>Fade (s)</span>
+          <input type="number" id="fade-override" min="0" max="60" step="0.1" placeholder="auto" />
+        </label>
+
+        <div class="active-cue-pill">
+          <span class="pill-label">ACTIVE CUE</span>
+          <span class="pill-value" id="active-cue-label">—</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button class="btn btn-sm" id="btn-save" title="Sauvegarder la Cuelist JSON">Save JSON</button>
+        <button class="btn btn-sm" id="btn-sync" title="Resynchroniser l'état avec sclang">Sync</button>
+        <div class="engine-metrics">
+          <span>DSP <strong id="cpu-readout">0.0%</strong></span>
+          <span id="sr-readout">48 kHz</span>
+          <span class="conn-badge" id="conn-label">OFFLINE</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- ================================================================ -->
+    <!-- 2. GLOBAL 16-CHANNEL OVERVIEW MATRIX                             -->
+    <!-- ================================================================ -->
+    <section class="panel overview-panel">
+      <div class="panel-header">
+        <h2>Vue Globale — 16 Canaux d'Entrée</h2>
+        <div class="panel-hint">Clic sur un canal = Focus · <span class="legend-dsp">DSP</span> = Bypass scsynth · <span class="legend-gate">G</span> = OSC Gates ouverts</div>
+      </div>
+      <div id="channels-grid" class="channels-grid"></div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- 3. MAIN WORKSPACE: CHANNEL FOCUS (LEFT) + CUE INSPECTOR (RIGHT)  -->
+    <!-- ================================================================ -->
+    <main class="workspace">
+      <!-- LEFT: FOCUS CHANNEL -->
+      <section class="panel focus-panel">
+        <div class="panel-header">
+          <div class="focus-title-row">
+            <h2>Focus Canal <span id="focus-ch-num">1</span></h2>
+            <input type="text" id="focus-ch-name" class="ch-name-input" placeholder="Nom de la source…" />
+            <button class="btn btn-sm" id="btn-focus-dsp">DSP ON</button>
+            <button class="btn btn-sm" id="btn-blk-pitch" title="Bypass DSP bloc Pitch">Pitch</button>
+            <button class="btn btn-sm" id="btn-blk-spectral" title="Bypass DSP bloc SpectralShape">Spectral</button>
+            <button class="btn btn-sm" id="btn-blk-mfcc" title="Bypass DSP bloc MFCC/MelBands">MFCC/Mel</button>
+          </div>
+          <div class="focus-actions">
+            <button class="btn btn-warn btn-sm" id="btn-learn">● LEARN (p05/p95)</button>
+            <button class="btn btn-sm" id="btn-learn-reset">Reset Cal</button>
+            <div class="test-source-bar">
+              <select id="test-mode-select" title="Mode signal de test interne">
+                <option value="0">Test: 440Hz Pulsé</option>
+                <option value="1">Test: Sustain + Trans</option>
+                <option value="2">Test: Legato Timbre</option>
+                <option value="3">Test: Rafale 25Hz</option>
+              </select>
+              <button class="btn btn-sm" id="btn-test-source">Test OFF</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- LIVE 60FPS CANVAS OSCILLOSCOPE -->
+        <div class="scope-wrap">
+          <canvas id="scope-canvas" width="900" height="210"></canvas>
+          <div class="scope-legend">
+            <span class="dot-loud">Loudness</span>
+            <span class="dot-cent">Centroid</span>
+            <span class="dot-pitch">Pitch</span>
+            <span class="dot-env">Grainer Env</span>
+            <span class="dot-speed">Speed</span>
+            <span class="dot-onset">Onset</span>
+          </div>
+        </div>
+
+        <!-- LIVE NUMERIC READOUTS (PERCEPTIVE + META) -->
+        <div class="readouts-grid">
+          <div class="readout-card">
+            <div class="ro-label">Loudness</div>
+            <div class="ro-val" id="ro-loud">-∞ dB</div>
+            <div class="ro-sub" id="ro-loud-sub">norm 0.00 · mean 0.00</div>
+          </div>
+          <div class="readout-card">
+            <div class="ro-label">Pitch (S&amp;H + Médian)</div>
+            <div class="ro-val" id="ro-pitch">— MIDI</div>
+            <div class="ro-sub" id="ro-pitch-sub">conf 0.00</div>
+          </div>
+          <div class="readout-card">
+            <div class="ro-label">Spectral Centroid</div>
+            <div class="ro-val" id="ro-cent">— MIDI</div>
+            <div class="ro-sub" id="ro-cent-sub">flatness — dB · nov 0.00</div>
+          </div>
+          <div class="readout-card">
+            <div class="ro-label">Meta Speed / Tempo</div>
+            <div class="ro-val" id="ro-speed">0.00</div>
+            <div class="ro-sub" id="ro-speed-sub">0.0 evts/s · 0 BPM</div>
+          </div>
+        </div>
+
+        <!-- DSP PREPROC & ONSET CONTROLS -->
+        <div class="controls-split">
+          <div class="subpanel">
+            <h3>Pré-traitement &amp; Détecteur d'Attaque</h3>
+            <div class="param-grid">
+              <label>
+                <span>Détecteur</span>
+                <select id="param-onsetMode">
+                  <option value="0">0 — Grainer Env (gendsp)</option>
+                  <option value="1">1 — FluidAmpSlice</option>
+                  <option value="2">2 — FluidOnsetSlice</option>
+                </select>
+              </label>
+              <label>
+                <span>Gain Analyse (<em id="val-analysisGainDb">0</em> dB)</span>
+                <input type="range" id="param-analysisGainDb" min="-24" max="36" step="0.5" value="0" />
+              </label>
+              <label>
+                <span>HPF (<em id="val-hpfFreq">40</em> Hz)</span>
+                <input type="range" id="param-hpfFreq" min="20" max="500" step="5" value="40" />
+              </label>
+              <label>
+                <span>Noise Gate (<em id="val-gateThreshDb">-90</em> dB)</span>
+                <input type="range" id="param-gateThreshDb" min="-120" max="-10" step="1" value="-90" />
+              </label>
+              <label>
+                <span>Grainer Gain (<em id="val-grainerGain">4.0</em>×)</span>
+                <input type="range" id="param-grainerGain" min="1" max="10" step="0.2" value="4" />
+              </label>
+              <label>
+                <span>Grainer Thresh (<em id="val-grainerThresh">40</em> %)</span>
+                <input type="range" id="param-grainerThresh" min="1" max="100" step="1" value="40" />
+              </label>
+              <label>
+                <span>Antibis (<em id="val-antibisMs">150</em> ms)</span>
+                <input type="range" id="param-antibisMs" min="0" max="2000" step="10" value="150" />
+              </label>
+              <label>
+                <span>Proba Bernoulli (<em id="val-proba">100</em> %)</span>
+                <input type="range" id="param-proba" min="0" max="100" step="1" value="100" />
+              </label>
+              <label>
+                <span>OnsetSlice Thresh (<em id="val-specThresh">0.50</em>)</span>
+                <input type="range" id="param-specThresh" min="0.05" max="2.0" step="0.05" value="0.5" />
+              </label>
+            </div>
+          </div>
+
+          <div class="subpanel">
+            <div class="subpanel-head">
+              <h3>Moniteur OSC Sortant (Live)</h3>
+              <div>
+                <button class="btn btn-xs" id="btn-osc-pause">Pause</button>
+                <button class="btn btn-xs" id="btn-osc-clear">Clear</button>
+              </div>
+            </div>
+            <div class="osc-stats-line" id="osc-stats-line">RT: 0 · Priority: 0 · RateDrop: 0 · Deadband: 0</div>
+            <div id="osc-monitor" class="osc-monitor"></div>
+          </div>
+        </div>
+
+        <!-- FOCUSED CHANNEL OSC GATES -->
+        <div class="subpanel">
+          <h3>OSC Gates du Canal <span id="focus-gates-ch">1</span> (Instantanés — DSP reste chaud)</h3>
+          <div id="focus-routes-list" class="gates-strip"></div>
+        </div>
+      </section>
+
+      <!-- RIGHT: CUE INSPECTOR & CUELIST -->
+      <aside class="panel inspector-panel">
+        <div class="panel-header">
+          <h2>Cuelist &amp; Inspecteur</h2>
+          <span class="badge" id="cue-count-badge">0 Cues</span>
+        </div>
+
+        <div id="cuelist-items" class="cuelist-items"></div>
+
+        <div class="inspector-section">
+          <h3>Matrice de Routage &amp; OSC Gates</h3>
+          <div id="all-routes-table" class="routes-table"></div>
+        </div>
+
+        <div class="inspector-section">
+          <h3>Destinations OSC (Targets)</h3>
+          <div id="targets-list" class="targets-list"></div>
+        </div>
+
+        <div class="inspector-section">
+          <h3>Détails Cue Active (One-Shots &amp; Triggers)</h3>
+          <div id="cue-details" class="cue-details"></div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- TOAST NOTIFICATIONS -->
+    <div id="toast-container" class="toast-container"></div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

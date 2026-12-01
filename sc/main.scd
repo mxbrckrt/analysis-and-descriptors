@@ -16,6 +16,10 @@ var server = cfg[\server] ?? { Server.default };
 var numChannels = (cfg[\numChannels] ?? { 16 }).asInteger;
 var cuelistPath = cfg[\cuelistPath] ?? { projectRoot +/+ "cues/example_show.json" };
 var oscControlPort = cfg[\oscControlPort]; // nil -> NetAddr.langPort (57120)
+var enableUiServer = (cfg[\enableUiServer] ?? { true }).asBoolean;
+var uiRecvPort = (cfg[\uiRecvPort] ?? { 57121 }).asInteger;
+var uiPushHost = (cfg[\uiPushHost] ?? { "127.0.0.1" }).asString;
+var uiPushPort = (cfg[\uiPushPort] ?? { 57122 }).asInteger;
 var enableMidi = (cfg[\enableMidi] ?? { false }).asBoolean;
 var initialCue = cfg[\initialCue] ?? { 0 };
 
@@ -27,7 +31,8 @@ var initialCue = cfg[\initialCue] ?? { 0 };
 	"engine/meta_descriptors.scd",
 	"engine/json_io.scd",
 	"engine/osc_router.scd",
-	"engine/cuelist.scd"
+	"engine/cuelist.scd",
+	"engine/ui_server.scd"
 ].do { |relPath|
 	(scDir +/+ relPath).load;
 };
@@ -41,7 +46,7 @@ server.options.numControlBusChannels = 16384;
 
 server.waitForBoot({
 	Routine({
-		var dsp, cond, meta, pipe, router, cuelist;
+		var dsp, cond, meta, pipe, router, cuelist, uiSrv;
 
 		~adLoadSynthDefs.value(server);
 		server.sync;
@@ -69,6 +74,14 @@ server.waitForBoot({
 		cuelist.enableOscControl(oscControlPort);
 		if (enableMidi) { cuelist.enableMidiControl(true) };
 
+		if (enableUiServer) {
+			uiSrv = ~adCreateUiServer.value(
+				server, dsp, cond, meta, pipe, router, cuelist,
+				uiRecvPort, uiPushHost, uiPushPort, cuelistPath
+			);
+			uiSrv.start;
+		};
+
 		~ad = IdentityDictionary[
 			\server -> server,
 			\dsp -> dsp,
@@ -77,7 +90,9 @@ server.waitForBoot({
 			\pipe -> pipe,
 			\router -> router,
 			\cuelist -> cuelist,
+			\ui -> uiSrv,
 			\cleanup -> {
+				if (uiSrv.notNil) { uiSrv.cleanup };
 				cuelist.cleanup;
 				dsp.cleanup;
 			}

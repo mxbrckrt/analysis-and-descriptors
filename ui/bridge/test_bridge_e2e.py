@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""
+Step 5 end-to-end verification:
+  sclang sc/main.scd (scsynth 16ch + ui_server UDP 57121 -> 57122)
+    <-> ui/bridge/ws_osc_bridge.py (HTTP/WS :18080)
+    <-> Real HTTP + RFC 6455 WebSocket client
+"""
+
+import asyncio
+import base64
+import json
+import os
+import signal
+import struct
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+SCLANG = "/Applications/supercollider/SuperCollider.app/Contents/MacOS/sclang"
+BRIDGE = ROOT / "ui" / "bridge" / "ws_osc_bridge.py"
+HTTP_PORT = 18080
+
+
+def ws_pack_client_text(text: str) -> bytes:
+    """RFC 6455 masked client text frame."""
+    payload = text.encode("utf-8")
+    mask = b"\x12\x34\x56\x78"
+    n = len(payload)
+    hdr = bytearray([0x81])
+    if n < 126:
+        hdr.append(0x80 | n)
+    elif n < 65536:
+        hdr.append(0x80 | 126)
+        hdr.extend(struct.pack("!H", n))
+    else:
+        hdr.append(0x80 | 127)
+        hdr.extend(struct.pack("!Q", n))
+    hdr.extend(mask)
+    masked = bytes(payload[i] ^ mask[i & 3] for i in range(n))
+    return bytes(hdr) + masked
+
+
+async def ws_read_server_frame(reader: asyncio.StreamReader):
+    hdr = await reader.readexactly(2)
+    opcode = hdr[0] & 0x0F
+    length = hdr[1] & 0x7F
+    if length == 126:
+        length = struct.unpack("!H", await reader.readexactly(2))[0]
+    elif length == 127:
+        length = struct.unpack("!Q", await reader.readexactly(8))[0]
+    payload = await reader.readexactly(length) if length > 0 else b""
+    return opcode, payload
+
+
+async def run_e2e():
+    failures = []
+
+    def check(cond: bool, label: str):
+        if cond:
+            print(f"  [PASS] {label}", flush=True)
+        else:
+            print(f"  [FAIL] {label}", flush=True)
+            failures.append(label)
+
+    # 1. Start bridge on isolated HTTP port 18080 (UDP 57122 <-> 57121)
+    bridge_proc = subprocess.Popen(
+        [sys.executable, str(BRIDGE), "--host", "127.0.0.1", "--port", str(HTTP_PORT)],
+        cwd=str(ROOT),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    # 2. Start headless SuperCollider engine
+    sc_proc = subprocess.Popen(
+        [SCLANG, str(ROOT / "sc" / "main.scd")],
+        cwd=str(ROOT),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+
+    try:
+        # Wait for both bridge and sclang engine to boot
+        await asyncio.sleep(3.5)
+
+        # 3. Verify static HTTP serving of ui/web/
+        for path, marker in [("/", "analysis-and-descriptors"), ("/styles.css", "--accent"), ("/app.js", "requestAnimationFrame")]:
+            with urllib.request.urlopen(f"http://127.0.0.1:{HTTP_PORT}{path}", timeout=3) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+                check(resp.status == 200 and marker in body, f"HTTP GET {path} -> 200 OK")
+
+        # 4. Connect real WebSocket client to /ws
+        reader, writer = await asyncio.open_connection("127.0.0.1", HTTP_PORT)
+        ws_key = base64.b64encode(os.urandom(16)).decode("ascii")
+        req = (
+            f"GET /ws HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{HTTP_PORT}\r\n"
+            f"Upgrade: websocket\r\n"
+            f"Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {ws_key}\r\n"
+            f"Sec-WebSocket-Version: 13\r\n\r\n"
+        )
+        writer.write(req.encode("ascii"))
+        await writer.drain()
+        hs = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=3.0)
+        check(b"101 Switching Protocols" in hs, "WebSocket handshake 101 Switching Protocols")
+
+        received = {
+            "snapshots": [],
+            "overview_count": 0,
+            "focus_samples": [],
+            "onsets": 0,
+            "osc_logs": [],
+            "notifies": [],
+        }
+
+        async def pump(duration: float):
+            end = asyncio.get_running_loop().time() + duration
+            while True:
+                rem = end - asyncio.get_running_loop().time()
+                if rem <= 0:
+                    break
+                try:
+                    op, payload = await asyncio.wait_for(ws_read_server_frame(reader), timeout=min(rem, 0.2))
+                    if op == 0x1:
+                        msg = json.loads(payload.decode("utf-8"))
+                        addr = msg.get("address")
+                        args = msg.get("args", [])
+                        if addr == "/ui/state/snapshot" and args:
+                            received["snapshots"].append(json.loads(args[0]))
+                        elif addr == "/ui/telem/overview":
+                            received["overview_count"] += 1
+                            received["last_overview_len"] = len(args)
+                        elif addr == "/ui/telem/focus":
+                            received["focus_samples"].append(args)
+                        elif addr == "/ui/telem/onset":
+                            received["onsets"] += 1
+                        elif addr == "/ui/osc/log":
+                            received["osc_logs"].append(args)
+                        elif addr == "/ui/notify":
+                            received["notifies"].append(args)
+                except asyncio.TimeoutError:
+                    pass
+
+        def send_cmd(address, args):
+            writer.write(ws_pack_client_text(json.dumps({"address": address, "args": args})))
+
+        # Wait for initial sync snapshot & telemetry
+        await pump(0.8)
+        check(len(received["snapshots"]) >= 1, f"Received initial /ui/state/snapshot (n={len(received['snapshots'])})")
+        snap0 = received["snapshots"][-1] if received["snapshots"] else {}
+        check(len(snap0.get("channels", [])) == 16 and len(snap0.get("cues", [])) == 4,
+              f"Snapshot contains 16 channels & 4 cues (ch={len(snap0.get('channels', []))}, cues={len(snap0.get('cues', []))})")
+        check(snap0.get("currentCueId") == "cue_1_intro", f"Initial active cue is cue_1_intro (got {snap0.get('currentCueId')})")
+        check(received["overview_count"] >= 5 and received.get("last_overview_len") == 49,
+              f"16-ch overview telemetry streaming (frames={received['overview_count']}, args={received.get('last_overview_len')})")
+
+        # 5. Start internal synthetic test source on Ch 1 via WS -> sclang
+        send_cmd("/ui/cmd/test/source", [1, 1, 0, 440.0, 3.0])
+        await writer.drain()
+        await pump(1.1)
+
+        pitches = [s[4] for s in received["focus_samples"] if len(s) >= 7 and s[6] > 0.6]
+        med_pitch = sorted(pitches)[len(pitches) // 2] if pitches else -1
+        check(received["onsets"] >= 2, f"Live /ui/telem/onset flashes received over WS (n={received['onsets']})")
+        check(abs(med_pitch - 69.0) < 1.5, f"Live /ui/telem/focus pitch near 69 MIDI for 440Hz (got {med_pitch:.2f})")
+        check(len(received["osc_logs"]) >= 1, f"Outgoing external OSC monitor /ui/osc/log streaming (n={len(received['osc_logs'])})")
+
+        # 6. Trigger Cue Next via WS -> verify snapshot updates to cue_2_active
+        send_cmd("/ui/cmd/cue/next", [-1.0])
+        await writer.drain()
+        await pump(0.3)
+        snap1 = received["snapshots"][-1]
+        check(snap1.get("currentCueId") == "cue_2_active",
+              f"/ui/cmd/cue/next switched active cue to cue_2_active (got {snap1.get('currentCueId')})")
+
+        # 7. Toggle OSC Gate & DSP Pitch Block via WS -> verify authoritative snapshot reflects both
+        send_cmd("/ui/cmd/gate", ["ch1_loud_video", 0])
+        send_cmd("/ui/cmd/dsp/block", [1, "pitch", 0])
+        await writer.drain()
+        await pump(0.3)
+        snap2 = received["snapshots"][-1]
+        loud_route = next((r for r in snap2.get("routes", []) if r["id"] == "ch1_loud_video"), None)
+        ch1 = next((c for c in snap2.get("channels", []) if c["ch"] == 1), None)
+        check(loud_route is not None and loud_route["gate"] is False,
+              "/ui/cmd/gate closed ch1_loud_video instantaneously")
+        check(ch1 is not None and ch1["blocks"]["pitch"] is False,
+              "/ui/cmd/dsp/block bypassed Ch 1 pitch block cleanly")
+
+        # 8. Test Learn start & stop via WS
+        send_cmd("/ui/cmd/learn/start", [1])
+        await writer.drain()
+        await pump(0.5)
+        send_cmd("/ui/cmd/learn/stop", [1, 1])
+        await writer.drain()
+        await pump(0.3)
+        learn_notes = [n[1] for n in received["notifies"] if len(n) >= 2 and "Learn stopped" in n[1]]
+        check(len(learn_notes) >= 1, f"Learn start/stop completed via WS ({learn_notes[-1] if learn_notes else 'none'})")
+
+        writer.close()
+    finally:
+        for proc in (bridge_proc, sc_proc):
+            try:
+                proc.send_signal(signal.SIGTERM)
+                proc.wait(timeout=3)
+            except Exception:
+                proc.kill()
+        subprocess.run(["pkill", "-f", "scsynth.*57110"], stderr=subprocess.DEVNULL)
+
+    if failures:
+        print(f"RESULT: FAIL ({len(failures)} failed): {failures}")
+        return 1
+    print("RESULT: PASS - All Step 5 Engine <-> Bridge <-> WebSocket UI E2E tests passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(run_e2e()))

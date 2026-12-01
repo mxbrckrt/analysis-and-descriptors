@@ -1,0 +1,62 @@
+# Protocole OSC Interne (Moteur `sclang` ↔ Bridge WebSocket ↔ Interface Web)
+
+> **Invariant d'architecture** : Toute la logique DSP, conditionnement, Cuelist et routage OSC externe vit exclusivement dans SuperCollider (`sc/`). Le bridge (`ui/bridge/ws_osc_bridge.py`) est un traducteur binaire OSC ↔ JSON WebSocket sans état, et l'interface (`ui/web/`) n'est qu'une vue réactive pilotant le moteur par commandes OSC internes.
+
+---
+
+## 1. Ports Réseau (Défauts Configurables)
+
+| Service | Protocole | Port par défaut | Rôle |
+| :--- | :--- | :---: | :--- |
+| Moteur `sclang` (contrôle show externe) | UDP OSC | `57120` | Commandes show externes (`/cue/go`, `/cue/next`, etc.) |
+| Moteur `sclang` (serveur UI interne) | UDP OSC | `57121` | Réception des commandes `/ui/cmd/*` depuis le bridge |
+| Bridge WebSocket ↔ OSC (écoute `sclang`) | UDP OSC | `57122` | Réception de la télémétrie & états `/ui/*` depuis `sclang` |
+| Bridge WebSocket ↔ OSC (HTTP + WS) | TCP HTTP/WS | `8080` | Sert `ui/web/` (`GET /`) et le flux WebSocket (`ws://<host>:8080/ws`) |
+
+### Format JSON sur WebSocket (Browser ↔ Bridge)
+
+```json
+{
+  "address": "/ui/cmd/cue/go",
+  "args": ["cue_2_active", -1]
+}
+```
+
+---
+
+## 2. Commandes : UI → `sclang` (UDP `57121`)
+
+| Adresse OSC | Arguments | Effet côté moteur `sclang` |
+| :--- | :--- | :--- |
+| `/ui/cmd/sync` | *(aucun)* | Demande un snapshot complet de l'état moteur (`/ui/state/snapshot`). |
+| `/ui/cmd/focus` | `[ch: int 1..16]` | Définit le canal focalisé pour la télémétrie détaillée 30 Hz. |
+| `/ui/cmd/cue/go` | `[idOrIdx: str\|int, fadeSec: float]` | Rappelle la Cue (`fadeSec < 0` utilise le `fadeTime` de la Cue). |
+| `/ui/cmd/cue/next` | `[fadeSec: float]` | Cue suivante (`fadeSec < 0` = défaut Cue). |
+| `/ui/cmd/cue/prev` | `[fadeSec: float]` | Cue précédente. |
+| `/ui/cmd/cue/stop` | *(aucun)* | Arrête fades, auto-follow et triggers audio en cours. |
+| `/ui/cmd/cuelist/save` | `[path: str]` | Sauvegarde la Cuelist JSON v1 sur disque (défaut : fichier courant). |
+| `/ui/cmd/cuelist/load` | `[path: str]` | Charge une Cuelist JSON v1 depuis le disque. |
+| `/ui/cmd/gate` | `[routeId: str, open: int 0\|1]` | Ouvre/ferme instantanément un **OSC Gate** (0 ms, DSP chaud). |
+| `/ui/cmd/route/range` | `[routeId: str, outMin: float, outMax: float]` | Met à jour la plage de sortie d'une route OSC. |
+| `/ui/cmd/target/enable` | `[targetId: str, enabled: int 0\|1]` | Active/désactive une destination OSC externe. |
+| `/ui/cmd/dsp/channel` | `[ch: int 1..16, active: int 0\|1]` | Active ou bypass le groupe DSP complet du canal. |
+| `/ui/cmd/dsp/block` | `[ch: int 1..16, block: str, active: int 0\|1]` | Active/bypass un bloc lourd (`pitch`, `spectral`, `mfccMel`). |
+| `/ui/cmd/dsp/param` | `[ch: int 1..16, param: str, val: float\|int]` | Modifie un paramètre DSP en temps réel (`analysisGainDb`, `hpfFreq`, `gateThreshDb`, `onsetMode`, `grainerThresh`, `grainerGain`, `antibisMs`, `proba`, `specThresh`, etc.). |
+| `/ui/cmd/channel/name` | `[ch: int 1..16, name: str]` | Renomme la source audio du canal. |
+| `/ui/cmd/learn/start` | `[ch: int 1..16]` | Démarre l'auto-calibration *Learn* (quantiles `p05`/`p95`) sur le canal. |
+| `/ui/cmd/learn/stop` | `[ch: int 1..16, apply: int 0\|1]` | Arrête *Learn* et applique (si `apply=1`) les bornes calibrées. |
+| `/ui/cmd/learn/reset` | `[ch: int 1..16]` | Réinitialise la calibration du canal aux plages perceptives par défaut. |
+| `/ui/cmd/test/source` | `[ch: int, enable: int 0\|1, mode: int 0..3, freq: float, rate: float]` | Active/coupe le générateur de test interne silencieux sur le canal `ch`. |
+
+---
+
+## 3. États & Télémétrie : `sclang` → UI (UDP `57122`)
+
+| Adresse OSC | Cadence | Arguments | Description |
+| :--- | :--- | :--- | :--- |
+| `/ui/state/snapshot` | Sur changement + `/sync` | `[jsonStr: str]` | Snapshot JSON complet faisant foi (`projectName`, `currentCueIndex`, `currentCueId`, `focusCh`, `cues`, `targets`, `routes`, `channels`, `cpuAvg`, `sampleRate`, `oscStats`). |
+| `/ui/telem/overview` | ~20 Hz | `[cpuAvg, ch1RmsDb, ch1LoudNorm, ch1Gate, ..., ch16RmsDb, ch16LoudNorm, ch16Gate]` (49 floats) | Bargraphes temps réel des 16 canaux + charge CPU `scsynth`. |
+| `/ui/telem/focus` | ~30 Hz | `[ch, loudDb, loudNorm, grainerEnv, pitchMidi, pitchNorm, pitchConf, pitchHeld, centMidi, centNorm, flatDb, flatNorm, noveltyNorm, speed, onsetDensity, tempoBpm, loudMean, loudSlope, centMean, centSlope]` (20 valeurs) | Courbes et métriques détaillées du canal focalisé. |
+| `/ui/telem/onset` | Immédiat | `[ch, onsetMode, loudDb, grainerEnv]` | Impulsion d'attaque instantanée (LED + marqueur oscilloscope). |
+| `/ui/osc/log` | Événementiel (capé 30/s) | `[targetId: str, address: str, kind: str, argsStr: str]` | Moniteur OSC sortant en direct (`rt`, `onset`, `snapshot`, `oneshot`). |
+| `/ui/notify` | Sur action | `[level: str, message: str]` | Notification de statut (`info`, `ok`, `warn`, `error`). |

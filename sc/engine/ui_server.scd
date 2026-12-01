@@ -1,0 +1,443 @@
+// analysis-and-descriptors — Internal UI OSC Server (sclang <-> WS/OSC Bridge)
+//
+// Single source of truth for the decoupled web UI:
+//   - Receives `/ui/cmd/*` commands on UDP `recvPort` (default 57121)
+//   - Pushes authoritative JSON state snapshots (`/ui/state/snapshot`), 16-ch overview
+//     meters (`/ui/telem/overview`), focused channel 30 Hz curves (`/ui/telem/focus`),
+//     instant onset flashes (`/ui/telem/onset`), and outgoing external OSC monitor logs
+//     (`/ui/osc/log`) to the bridge on UDP `uiHost:uiPort` (default 127.0.0.1:57122).
+//   - Engine runs 100% headless even if no bridge or browser is connected.
+
+(
+~adCreateUiServer = { |server, dsp, cond, meta, pipe, router, cuelist,
+		recvPort = 57121, uiHost = "127.0.0.1", uiPort = 57122, currentFilePath = nil|
+	var ui = Environment.make;
+
+	ui.use {
+		~server = server;
+		~dsp = dsp;
+		~cond = cond;
+		~meta = meta;
+		~pipe = pipe;
+		~router = router;
+		~cuelist = cuelist;
+
+		~recvPort = recvPort.asInteger;
+		~uiAddr = NetAddr(uiHost.asString, uiPort.asInteger);
+		~currentFilePath = currentFilePath;
+		~focusCh = 1;
+		~testSourceActive = Array.fill(dsp[\numChannels], false);
+		~learnActive = Array.fill(dsp[\numChannels], false);
+
+		~oscFuncs = List.new;
+		~telemRoutine = nil;
+		~lastOscLogTime = 0.0;
+		~cmdPeriodFunc = nil;
+
+		// Build compact, UDP-safe (<8 KB) authoritative JSON state snapshot
+		~buildSnapshotDict = { |self|
+			var numCh = self[\dsp][\numChannels];
+			var channelsArr = Array.fill(numCh, { |i|
+				var chId = i + 1;
+				var chInfo = self[\dsp].getChannel(chId);
+				var pDict = Dictionary.new;
+				chInfo[\params].keysValuesDo { |k, v| pDict[k.asString] = v };
+				Dictionary[
+					"ch" -> chId,
+					"name" -> chInfo[\name],
+					"active" -> chInfo[\active],
+					"blocks" -> Dictionary[
+						"pitch" -> chInfo[\blockActive][\pitch],
+						"spectral" -> chInfo[\blockActive][\spectral],
+						"mfccMel" -> chInfo[\blockActive][\mfccMel]
+					],
+					"learning" -> self[\learnActive][i],
+					"testSource" -> self[\testSourceActive][i],
+					"params" -> pDict
+				]
+			});
+
+			var targetsArr = List.new;
+			var routesArr = List.new;
+
+			self[\router][\targets].keys.asArray.sort.do { |tid|
+				var t = self[\router][\targets][tid];
+				targetsArr.add(Dictionary[
+					"id" -> t[\id],
+					"host" -> t[\host],
+					"port" -> t[\port],
+					"maxRateHz" -> t[\maxRateHz],
+					"defaultDeadband" -> t[\defaultDeadband],
+					"enabled" -> t[\enabled]
+				]);
+			};
+
+			self[\router][\routes].keys.asArray.sort.do { |rid|
+				var r = self[\router][\routes][rid];
+				routesArr.add(Dictionary[
+					"id" -> r[\id],
+					"ch" -> r[\ch],
+					"source" -> r[\source],
+					"mode" -> r[\mode].asString,
+					"target" -> r[\target],
+					"address" -> r[\address],
+					"gate" -> r[\gate],
+					"raw" -> r[\raw],
+					"outMin" -> r[\outMin],
+					"outMax" -> r[\outMax]
+				]);
+			};
+
+			Dictionary[
+				"projectName" -> self[\cuelist][\projectName],
+				"filePath" -> (self[\currentFilePath] ?? { "" }),
+				"currentCueIndex" -> self[\cuelist][\currentCueIndex],
+				"currentCueId" -> self[\cuelist][\currentCueId],
+				"focusCh" -> self[\focusCh],
+				"sampleRate" -> (self[\server].sampleRate ?? { 48000.0 }),
+				"cpuAvg" -> ((self[\server].avgCPU ?? { 0.0 }).round(0.1)),
+				"cues" -> self[\cuelist][\cues].asArray,
+				"targets" -> targetsArr.asArray,
+				"routes" -> routesArr.asArray,
+				"channels" -> channelsArr,
+				"oscStats" -> Dictionary[
+					"sentContinuous" -> self[\router][\stats][\sentContinuous],
+					"sentPriority" -> self[\router][\stats][\sentPriority],
+					"droppedRate" -> self[\router][\stats][\droppedRate],
+					"droppedDeadband" -> self[\router][\stats][\droppedDeadband],
+					"droppedGate" -> self[\router][\stats][\droppedGate]
+				]
+			]
+		};
+
+		~pushSnapshot = { |self|
+			var jsonStr = ~adJsonStringify.value(self.buildSnapshotDict, 0);
+			self[\uiAddr].sendMsg('/ui/state/snapshot', jsonStr);
+		};
+
+		~notify = { |self, level, message|
+			self[\uiAddr].sendMsg('/ui/notify', level.asString, message.asString);
+		};
+
+		~pushOverview = { |self|
+			var numCh = self[\dsp][\numChannels];
+			var payload = List.new(1 + (numCh * 3));
+			payload.add((self[\server].avgCPU ?? { 0.0 }).asFloat);
+			numCh.do { |i|
+				var st = self[\pipe].getChannelState(i + 1);
+				var loud = if (st.notNil) { st[\loud] } { nil };
+				if (loud.notNil) {
+					payload.add(loud[\rmsDb][\raw].asFloat);
+					payload.add(loud[\loudnessDb][\value].asFloat);
+					payload.add((loud[\gateOpen] ?? { 0.0 }).asFloat);
+				} {
+					payload.add(-120.0);
+					payload.add(0.0);
+					payload.add(0.0);
+				};
+			};
+			self[\uiAddr].sendMsg('/ui/telem/overview', *payload.asArray);
+		};
+
+		~pushFocus = { |self|
+			var ch = self[\focusCh];
+			var st = self[\pipe].getChannelState(ch);
+			if (st.notNil) {
+				var loud = st[\loud];
+				var pitch = st[\pitch];
+				var spec = st[\spectral];
+				var spd = st[\speed];
+				var ctrls = st[\controllers];
+				var loudC = if (ctrls.notNil) { ctrls[\loudness] } { nil };
+				var centC = if (ctrls.notNil) { ctrls[\centroid] } { nil };
+
+				self[\uiAddr].sendMsg('/ui/telem/focus',
+					ch.asInteger,
+					if (loud.notNil) { loud[\loudnessDb][\raw].asFloat } { -120.0 },
+					if (loud.notNil) { loud[\loudnessDb][\value].asFloat } { 0.0 },
+					if (loud.notNil) { loud[\grainerEnv][\raw].asFloat } { 0.0 },
+					if (pitch.notNil) { pitch[\pitchMidi][\filtered].asFloat } { 0.0 },
+					if (pitch.notNil) { pitch[\pitchMidi][\value].asFloat } { 0.0 },
+					if (pitch.notNil) { pitch[\pitchConf][\raw].asFloat } { 0.0 },
+					if (pitch.notNil and: { pitch[\pitchHeld] === true }) { 1 } { 0 },
+					if (spec.notNil) { spec[\centroid][\raw].asFloat } { 0.0 },
+					if (spec.notNil) { spec[\centroid][\value].asFloat } { 0.0 },
+					if (spec.notNil) { spec[\flatness][\raw].asFloat } { -100.0 },
+					if (spec.notNil) { spec[\flatness][\value].asFloat } { 0.0 },
+					if (spec.notNil) { spec[\novelty][\value].asFloat } { 0.0 },
+					if (spd.notNil) { spd[\speed].asFloat } { 0.0 },
+					if (spd.notNil) { spd[\onsetDensity].asFloat } { 0.0 },
+					if (spd.notNil) { spd[\tempoBpm].asFloat } { 0.0 },
+					if (loudC.notNil) { loudC[\mean].asFloat } { 0.0 },
+					if (loudC.notNil) { loudC[\slope].asFloat } { 0.5 },
+					if (centC.notNil) { centC[\mean].asFloat } { 0.0 },
+					if (centC.notNil) { centC[\slope].asFloat } { 0.5 }
+				);
+			};
+		};
+
+		~start = { |self|
+			var port = self[\recvPort];
+			var addCmd = { |path, handler|
+				self[\oscFuncs].add(OSCFunc({ |msg|
+					try {
+						handler.value(msg);
+					} { |err|
+						("ERROR [ui_server] " ++ path ++ ": " ++ err.errorString).postln;
+						self.notify("error", path.asString ++ ": " ++ err.errorString);
+					};
+				}, path, recvPort: port));
+			};
+
+			self.stopServer;
+
+			// --- Register all /ui/cmd/* handlers ---
+			addCmd.value('/ui/cmd/sync', { |msg|
+				self.pushSnapshot;
+			});
+
+			addCmd.value('/ui/cmd/focus', { |msg|
+				if (msg.size >= 2) {
+					self[\focusCh] = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/cue/go', { |msg|
+				if (msg.size >= 2) {
+					var target = msg[1];
+					var fade = if ((msg.size >= 3) and: { msg[2].asFloat >= 0.0 }) { msg[2].asFloat } { nil };
+					self[\cuelist].go(target, fade);
+				};
+			});
+
+			addCmd.value('/ui/cmd/cue/next', { |msg|
+				var fade = if ((msg.size >= 2) and: { msg[1].asFloat >= 0.0 }) { msg[1].asFloat } { nil };
+				self[\cuelist].nextCue(fade);
+			});
+
+			addCmd.value('/ui/cmd/cue/prev', { |msg|
+				var fade = if ((msg.size >= 2) and: { msg[1].asFloat >= 0.0 }) { msg[1].asFloat } { nil };
+				self[\cuelist].prevCue(fade);
+			});
+
+			addCmd.value('/ui/cmd/cue/stop', { |msg|
+				self[\cuelist].stopSequencer;
+				self.notify("info", "Sequencer timers & audio triggers stopped");
+				self.pushSnapshot;
+			});
+
+			addCmd.value('/ui/cmd/cuelist/save', { |msg|
+				var path = if ((msg.size >= 2) and: { msg[1].asString.notEmpty }) {
+					msg[1].asString
+				} {
+					self[\currentFilePath]
+				};
+				if (path.notNil and: { path.notEmpty }) {
+					self[\cuelist].saveFile(path);
+					self[\currentFilePath] = path;
+					self.notify("ok", "Saved Cuelist to " ++ path.basename);
+					self.pushSnapshot;
+				} {
+					self.notify("warn", "No file path specified for save");
+				};
+			});
+
+			addCmd.value('/ui/cmd/cuelist/load', { |msg|
+				if (msg.size >= 2) {
+					var path = msg[1].asString;
+					if (File.exists(path)) {
+						self[\cuelist].loadFile(path);
+						self[\currentFilePath] = path;
+						if (self[\cuelist][\cues].notEmpty) { self[\cuelist].go(0) };
+						self.notify("ok", "Loaded Cuelist " ++ path.basename);
+						self.pushSnapshot;
+					} {
+						self.notify("error", "File not found: " ++ path);
+					};
+				};
+			});
+
+			addCmd.value('/ui/cmd/gate', { |msg|
+				if (msg.size >= 3) {
+					self[\router].setGate(msg[1].asString, msg[2].asFloat > 0.5);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/route/range', { |msg|
+				if (msg.size >= 4) {
+					self[\router].setRouteRange(msg[1].asString, msg[2].asFloat, msg[3].asFloat);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/target/enable', { |msg|
+				if (msg.size >= 3) {
+					self[\router].setTargetEnabled(msg[1].asString, msg[2].asFloat > 0.5);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/dsp/channel', { |msg|
+				if (msg.size >= 3) {
+					self[\dsp].setChannelActive(msg[1].asInteger, msg[2].asFloat > 0.5);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/dsp/block', { |msg|
+				if (msg.size >= 4) {
+					self[\dsp].setBlockActive(msg[1].asInteger, msg[2].asSymbol, msg[3].asFloat > 0.5);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/dsp/param', { |msg|
+				if (msg.size >= 4) {
+					var ch = msg[1].asInteger;
+					var pName = msg[2].asSymbol;
+					var val = msg[3].asFloat;
+					self[\dsp].setParam(ch, pName, val);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/channel/name', { |msg|
+				if (msg.size >= 3) {
+					self[\dsp].setChannelName(msg[1].asInteger, msg[2].asString);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/learn/start', { |msg|
+				if (msg.size >= 2) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					self[\cond].startLearn(ch);
+					self[\learnActive][ch - 1] = true;
+					self.notify("info", "Learn started on Ch " ++ ch ++ " (collecting p05/p95)");
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/learn/stop', { |msg|
+				if (msg.size >= 2) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					var apply = if (msg.size >= 3) { msg[2].asFloat > 0.5 } { true };
+					var rep = self[\cond].stopLearn(ch, apply);
+					self[\learnActive][ch - 1] = false;
+					self.notify("ok", "Learn stopped on Ch " ++ ch ++ " (" ++ rep.size ++ " descriptors calibrated)");
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/learn/reset', { |msg|
+				if (msg.size >= 2) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					self[\cond].resetCalibration(ch);
+					self[\learnActive][ch - 1] = false;
+					self.notify("info", "Calibration reset on Ch " ++ ch);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/test/source', { |msg|
+				if (msg.size >= 3) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					var enable = msg[2].asFloat > 0.5;
+					var mode = if (msg.size >= 4) { msg[3].asInteger } { 0 };
+					var freq = if (msg.size >= 5) { msg[4].asFloat } { 440.0 };
+					var rate = if (msg.size >= 6) { msg[5].asFloat } { 2.5 };
+					if (enable) {
+						self[\dsp].setChannelActive(ch, true);
+						self[\dsp].startTestSource(ch, mode, freq, rate, 0.5);
+						self[\testSourceActive][ch - 1] = true;
+						self.notify("info", "Test signal ON (Ch " ++ ch ++ ", mode " ++ mode ++ ")");
+					} {
+						self[\dsp].stopTestSource(ch);
+						self[\dsp].setInputSource(ch, \hardware);
+						self[\testSourceActive][ch - 1] = false;
+						self.notify("info", "Test signal OFF (Ch " ++ ch ++ " -> hardware input)");
+					};
+					self.pushSnapshot;
+				};
+			});
+
+			// Hook Cue changes to automatically push fresh state snapshots
+			{
+				var prevCueCb = self[\cuelist][\listeners][\cueChanged];
+				self[\cuelist].on(\cueChanged, { |idx, cue, fadeTime|
+					if (prevCueCb.notNil) { prevCueCb.value(idx, cue, fadeTime) };
+					self.pushSnapshot;
+				});
+			}.value;
+
+			// Chain onto pipeline onset events to push instant onset flashes to UI
+			{
+				var prevOnsetCb = self[\pipe][\listeners][\onset];
+				self[\pipe].on(\onset, { |ch, evt, speedSt|
+					if (prevOnsetCb.notNil) { prevOnsetCb.value(ch, evt, speedSt) };
+					self[\uiAddr].sendMsg('/ui/telem/onset',
+						ch.asInteger,
+						evt[\onsetMode].asInteger,
+						evt[\loudnessDb].asFloat,
+						evt[\grainerEnv].asFloat
+					);
+				});
+			}.value;
+
+			// Forward outgoing external OSC monitor log (capped at 30 msgs/s for RT, always pass priority)
+			self[\router].onMonitor({ |tid, addr, args, kind|
+				var now = Main.elapsedTime;
+				var isPrio = (kind != \rt);
+				if (isPrio or: { (now - self[\lastOscLogTime]) >= 0.033 }) {
+					var argStr = args.collect { |a|
+						if (a.isKindOf(Float)) { a.round(0.001).asString } { a.asString }
+					}.join(" ");
+					self[\lastOscLogTime] = now;
+					self[\uiAddr].sendMsg('/ui/osc/log', tid.asString, addr.asString, kind.asString, argStr);
+				};
+			});
+
+			// Start lightweight 30 Hz telemetry loop (15 Hz 16-ch overview + 30 Hz focused channel)
+			self[\telemRoutine] = Routine({
+				var tick = 0;
+				loop {
+					if (self[\server].serverRunning) {
+						self.pushFocus;
+						if (tick.even) { self.pushOverview };
+					};
+					tick = tick + 1;
+					(1.0 / 30.0).wait;
+				};
+			}).play(SystemClock);
+
+			self[\cmdPeriodFunc] = { self.cleanup };
+			CmdPeriod.add(self[\cmdPeriodFunc]);
+
+			("[ui_server] Internal UI OSC server listening on UDP " ++ port
+				++ " -> pushing telemetry to " ++ self[\uiAddr].hostname ++ ":" ++ self[\uiAddr].port).postln;
+		};
+
+		~stopServer = { |self|
+			if (self[\telemRoutine].notNil) {
+				self[\telemRoutine].stop;
+				self[\telemRoutine] = nil;
+			};
+			self[\oscFuncs].do(_.free);
+			self[\oscFuncs].clear;
+		};
+
+		~cleanup = { |self|
+			self.stopServer;
+			if (self[\cmdPeriodFunc].notNil) {
+				CmdPeriod.remove(self[\cmdPeriodFunc]);
+				self[\cmdPeriodFunc] = nil;
+			};
+		};
+	};
+
+	ui.know = true;
+	ui
+};
+)
