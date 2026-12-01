@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Runtime / Logs / Temp
+*.log
+tmp/
+.cache/
+
+# Node / Python (for HTML UI bridge if used)
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Audio recordings / large test files
+*.wav
+*.aif
+*.aiff
+*.flac
