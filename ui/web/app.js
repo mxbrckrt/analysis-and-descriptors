@@ -16,6 +16,7 @@
   const state = {
     connected: false,
     snapshot: null,
+    machineInfo: null,
     selectedCueIdx: 0,
     focusCh: 1,
     cpuAvg: 0,
@@ -198,6 +199,18 @@
       });
       if (state.oscLog.length > 60) state.oscLog.length = 60;
       renderOscMonitor();
+      return;
+    }
+
+    if (address === "/ui/machine/info") {
+      if (typeof args[0] === "string") {
+        try {
+          state.machineInfo = JSON.parse(args[0]);
+          renderMachineSetup();
+        } catch (e) {
+          console.error("[ui] Machine info JSON error:", e);
+        }
+      }
       return;
     }
 
@@ -514,6 +527,102 @@
   }
 
   // =========================================================================
+  // Machine Hardware & Network Setup Modal (config/machine.json, never in Cues)
+  // =========================================================================
+
+  function renderMachineSetup() {
+    const info = state.machineInfo;
+    if (!info) return;
+    const cfg = info.config || {};
+    const audio = cfg.audio || {};
+    const net = cfg.network || {};
+
+    // Topbar input device badge
+    $("in-dev-readout").textContent = `IN: ${audio.inDevice || "Défaut système"}`;
+
+    // Populate audio input/output device selects
+    const fillDevSelect = (selId, devices, current) => {
+      const sel = $(selId);
+      if (!sel) return;
+      sel.innerHTML = "";
+      const defOpt = document.createElement("option");
+      defOpt.value = "";
+      defOpt.textContent = "(Défaut système macOS)";
+      sel.appendChild(defOpt);
+      (devices || []).forEach((name) => {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = name;
+        sel.appendChild(opt);
+      });
+      if (current && !(devices || []).includes(current)) {
+        const missingOpt = document.createElement("option");
+        missingOpt.value = current;
+        missingOpt.textContent = `${current} (débranché)`;
+        sel.appendChild(missingOpt);
+      }
+      sel.value = current || "";
+    };
+
+    fillDevSelect("cfg-inDevice", info.inDevices, audio.inDevice);
+    fillDevSelect("cfg-outDevice", info.outDevices, audio.outDevice);
+    $("cfg-sampleRate").value = String(audio.sampleRate ?? 48000);
+    $("cfg-bufferSize").value = String(audio.hardwareBufferSize ?? 512);
+
+    // Populate macOS network interfaces select
+    const ifSel = $("cfg-oscInterface");
+    ifSel.innerHTML = "";
+    (info.networkInterfaces || []).forEach((ni) => {
+      const opt = document.createElement("option");
+      opt.value = ni.id;
+      opt.textContent = `${ni.id} — ${ni.label} (${ni.ip})`;
+      ifSel.appendChild(opt);
+    });
+    ifSel.value = net.oscInterface || "lo0";
+
+    $("cfg-oscControlPort").value = String(net.oscControlPort ?? 57120);
+    $("cfg-webHost").value = net.webHost || "127.0.0.1";
+    $("cfg-broadcastEnabled").checked = !!net.broadcastEnabled;
+
+    // Populate per-target host:port machine overrides
+    const ovWrap = $("cfg-targets-overrides");
+    ovWrap.innerHTML = "";
+    const targets = state.snapshot?.targets || [];
+    const overrides = net.targetOverrides || {};
+    const targetIds = Array.from(new Set([...targets.map((t) => t.id), ...Object.keys(overrides)])).sort();
+
+    targetIds.forEach((tid) => {
+      const tCur = targets.find((t) => t.id === tid);
+      const ov = overrides[tid] || {};
+      const host = ov.host || tCur?.host || "127.0.0.1";
+      const port = ov.port || tCur?.port || 9000;
+      const row = document.createElement("div");
+      row.className = "target-ov-row";
+      row.dataset.targetId = tid;
+      row.innerHTML = `
+        <strong>${tid}</strong>
+        <input type="text" class="ov-host" value="${host}" placeholder="IP destination (ex. 192.168.1.50)" />
+        <input type="number" class="ov-port" min="1" max="65535" value="${port}" />
+      `;
+      ovWrap.appendChild(row);
+    });
+  }
+
+  function getSelectedInterfaceObj() {
+    const id = $("cfg-oscInterface")?.value;
+    return (state.machineInfo?.networkInterfaces || []).find((n) => n.id === id) || null;
+  }
+
+  function fillAllOverrideHosts(newHost, enableBroadcast = null) {
+    document.querySelectorAll("#cfg-targets-overrides .ov-host").forEach((inp) => {
+      inp.value = newHost;
+    });
+    if (enableBroadcast !== null) {
+      $("cfg-broadcastEnabled").checked = enableBroadcast;
+    }
+  }
+
+  // =========================================================================
   // 60 fps requestAnimationFrame Visual Loop (Canvas Scope + 16-ch Meters)
   // =========================================================================
 
@@ -718,6 +827,60 @@
         if (vEl) vEl.textContent = val.toFixed(p === "specThresh" ? 2 : p === "grainerGain" || p === "analysisGainDb" ? 1 : 0);
         sendCmd("/ui/cmd/dsp/param", [state.focusCh, p, val]);
       });
+    });
+
+    // Machine Audio & Network Setup modal
+    $("btn-setup").addEventListener("click", () => {
+      $("setup-modal").classList.remove("hidden");
+      sendCmd("/ui/cmd/machine/scan", []);
+    });
+    $("btn-setup-close").addEventListener("click", () => {
+      $("setup-modal").classList.add("hidden");
+    });
+    $("setup-modal").addEventListener("click", (e) => {
+      if (e.target.id === "setup-modal") $("setup-modal").classList.add("hidden");
+    });
+    $("btn-setup-rescan").addEventListener("click", () => {
+      sendCmd("/ui/cmd/machine/scan", []);
+      showToast("info", "Scan des cartes son et interfaces réseau...");
+    });
+
+    $("btn-fill-localhost").addEventListener("click", () => fillAllOverrideHosts("127.0.0.1", false));
+    $("btn-fill-iface-ip").addEventListener("click", () => {
+      const ni = getSelectedInterfaceObj();
+      if (ni) fillAllOverrideHosts(ni.ip, false);
+    });
+    $("btn-fill-iface-bc").addEventListener("click", () => {
+      const ni = getSelectedInterfaceObj();
+      if (ni) fillAllOverrideHosts(ni.broadcast || ni.ip, true);
+    });
+
+    $("btn-apply-audio").addEventListener("click", () => {
+      const payload = {
+        inDevice: $("cfg-inDevice").value,
+        outDevice: $("cfg-outDevice").value,
+        sampleRate: Number($("cfg-sampleRate").value || 0),
+        hardwareBufferSize: Number($("cfg-bufferSize").value || 0),
+      };
+      sendCmd("/ui/cmd/machine/apply_audio", [JSON.stringify(payload)]);
+    });
+
+    $("btn-apply-network").addEventListener("click", () => {
+      const targetOverrides = {};
+      document.querySelectorAll("#cfg-targets-overrides .target-ov-row").forEach((row) => {
+        const tid = row.dataset.targetId;
+        const host = row.querySelector(".ov-host").value.trim() || "127.0.0.1";
+        const port = Number(row.querySelector(".ov-port").value || 9000);
+        targetOverrides[tid] = { host, port };
+      });
+      const payload = {
+        oscInterface: $("cfg-oscInterface").value || "lo0",
+        oscControlPort: Number($("cfg-oscControlPort").value || 57120),
+        webHost: $("cfg-webHost").value || "127.0.0.1",
+        broadcastEnabled: $("cfg-broadcastEnabled").checked,
+        targetOverrides,
+      };
+      sendCmd("/ui/cmd/machine/apply_network", [JSON.stringify(payload)]);
     });
 
     // OSC Monitor controls

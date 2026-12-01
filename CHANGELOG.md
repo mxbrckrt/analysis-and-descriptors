@@ -2,6 +2,16 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.0.7] - 2026-12-01
+### Lanceur unique & Configuration Machine Locale (hors Cues)
+- Création du lanceur macOS double-cliquable [`launch.command`](launch.command) (supporte `--no-browser` et `--headless`) : lit les ports dans `config/machine.json`, lance `sc/main.scd` + `ui/bridge/ws_osc_bridge.py`, ouvre automatiquement le navigateur et arrête proprement tous les processus sur `Ctrl+C` / `SIGTERM`.
+- Création de la configuration machine locale [`config/machine.json`](config/machine.json) + moteur [`sc/engine/machine_config.scd`](sc/engine/machine_config.scd) strictement séparés des Cuelists (`cues/*.json`) :
+  - Choix de la carte son d'entrée (`inDevice`) et sortie (`outDevice`) via `ServerOptions.inDevices` / `outDevices`.
+  - Choix de la fréquence d'échantillonnage (`sampleRate` : Auto, 44.1 / 48 / 88.2 / 96 kHz) et buffer matériel (`hardwareBufferSize`), avec redémarrage à chaud de `scsynth` et restauration automatique de la Cue active (`rebootAudioFunc` dans `sc/main.scd`).
+  - Découverte live des interfaces réseau macOS (`ifconfig` + `networksetup` : `lo0`, Wi-Fi, Ethernet) et overrides locaux IP/Port par cible OSC (`targetOverrides` + broadcast UDP `.255` + port de contrôle entrant) appliqués sans coupure audio et **jamais écrits dans les fichiers de Cues** (`baseHost`/`basePort` préservés dans `osc_router.scd` / `cuelist.scd`).
+- Ajout de la modale **⚙ Audio & Réseau** dans l'interface web (`ui/web/index.html`, `styles.css`, `app.js`) et des commandes `/ui/cmd/machine/*` + `/ui/machine/info` dans `sc/engine/ui_server.scd` et `docs/osc-protocol.md`.
+- Vérification : syntaxe bash/JSON/JS OK ; suite E2E [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) enrichie → **19/19 PASS** (dont scan CoreAudio/réseau, override live port 9123 et preuve de non-fuite dans un fichier Cue sauvegardé) ; smoke-test démarrage/arrêt propre de `./launch.command --no-browser` OK.
+
 ## [0.0.6] - 2026-12-01
 ### Étape 5 — Interface HTML + Bridge WebSocket ↔ OSC
 - Spécification complète du protocole OSC interne dans [`docs/osc-protocol.md`](docs/osc-protocol.md) (ports UDP `57121`/`57122`, commandes `/ui/cmd/*`, états `/ui/state/snapshot`, télémétrie `/ui/telem/*`, moniteur `/ui/osc/log`).

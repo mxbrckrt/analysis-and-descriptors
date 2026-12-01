@@ -47,6 +47,9 @@
 | `/ui/cmd/learn/stop` | `[ch: int 1..16, apply: int 0\|1]` | Arrête *Learn* et applique (si `apply=1`) les bornes calibrées. |
 | `/ui/cmd/learn/reset` | `[ch: int 1..16]` | Réinitialise la calibration du canal aux plages perceptives par défaut. |
 | `/ui/cmd/test/source` | `[ch: int, enable: int 0\|1, mode: int 0..3, freq: float, rate: float]` | Active/coupe le générateur de test interne silencieux sur le canal `ch`. |
+| `/ui/cmd/machine/scan` | *(aucun)* | Scanne les périphériques CoreAudio (`inDevices`/`outDevices`) et interfaces réseau macOS, renvoie `/ui/machine/info`. |
+| `/ui/cmd/machine/apply_audio` | `[jsonStr: str]` | Sauve la section `audio` dans `config/machine.json` (hors Cues) et redémarre proprement `scsynth` en restaurant la Cue active. |
+| `/ui/cmd/machine/apply_network` | `[jsonStr: str]` | Sauve la section `network` dans `config/machine.json` (hors Cues) et applique à chaud les overrides IP/ports OSC sans coupure audio. |
 
 ---
 
@@ -60,3 +63,4 @@
 | `/ui/telem/onset` | Immédiat | `[ch, onsetMode, loudDb, grainerEnv]` | Impulsion d'attaque instantanée (LED + marqueur oscilloscope). |
 | `/ui/osc/log` | Événementiel (capé 30/s) | `[targetId: str, address: str, kind: str, argsStr: str]` | Moniteur OSC sortant en direct (`rt`, `onset`, `snapshot`, `oneshot`). |
 | `/ui/notify` | Sur action | `[level: str, message: str]` | Notification de statut (`info`, `ok`, `warn`, `error`). |
+| `/ui/machine/info` | Sur `/sync` + `/machine/scan` | `[jsonStr: str]` | Configuration machine locale (`config/machine.json`) + listes live CoreAudio (`inDevices`, `outDevices`) et interfaces réseau (`networkInterfaces`). |

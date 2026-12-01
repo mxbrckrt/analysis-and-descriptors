@@ -32,6 +32,8 @@
 			var addr = NetAddr(host.asString, port.asInteger);
 			self[\targets][tid] = IdentityDictionary[
 				\id -> tid,
+				\baseHost -> host.asString,
+				\basePort -> port.asInteger,
 				\host -> host.asString,
 				\port -> port.asInteger,
 				\netAddr -> addr,
@@ -40,6 +42,18 @@
 				\enabled -> enabled.asBoolean
 			];
 			self[\targets][tid]
+		};
+
+		// Machine-local network override (never modifies baseHost/basePort saved in Cuelists)
+		~applyMachineOverride = { |self, id, host = nil, port = nil|
+			var t = self[\targets][id.asString];
+			if (t.notNil) {
+				var newHost = if (host.notNil and: { host.asString.notEmpty }) { host.asString } { t[\baseHost] };
+				var newPort = if (port.notNil and: { port.asInteger > 0 }) { port.asInteger } { t[\basePort] };
+				t[\host] = newHost;
+				t[\port] = newPort;
+				t[\netAddr] = NetAddr(newHost, newPort);
+			};
 		};
 
 		~removeTarget = { |self, id|

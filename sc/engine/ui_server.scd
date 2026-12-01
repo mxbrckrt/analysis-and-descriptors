@@ -10,7 +10,8 @@
 
 (
 ~adCreateUiServer = { |server, dsp, cond, meta, pipe, router, cuelist,
-		recvPort = 57121, uiHost = "127.0.0.1", uiPort = 57122, currentFilePath = nil|
+		recvPort = 57121, uiHost = "127.0.0.1", uiPort = 57122, currentFilePath = nil,
+		machineConfig = nil, rebootAudioFunc = nil|
 	var ui = Environment.make;
 
 	ui.use {
@@ -21,6 +22,8 @@
 		~pipe = pipe;
 		~router = router;
 		~cuelist = cuelist;
+		~machineConfig = machineConfig;
+		~rebootAudioFunc = rebootAudioFunc;
 
 		~recvPort = recvPort.asInteger;
 		~uiAddr = NetAddr(uiHost.asString, uiPort.asInteger);
@@ -115,6 +118,29 @@
 			self[\uiAddr].sendMsg('/ui/state/snapshot', jsonStr);
 		};
 
+		~pushMachineInfo = { |self|
+			if (self[\machineConfig].notNil) {
+				var rep = self[\machineConfig].buildHardwareReport;
+				var jsonStr = ~adJsonStringify.value(rep, 0);
+				self[\uiAddr].sendMsg('/ui/machine/info', jsonStr);
+			};
+		};
+
+		~reattachPipe = { |self, newPipe|
+			var prevOnsetCb;
+			self[\pipe] = newPipe;
+			prevOnsetCb = newPipe[\listeners][\onset];
+			newPipe.on(\onset, { |ch, evt, speedSt|
+				if (prevOnsetCb.notNil) { prevOnsetCb.value(ch, evt, speedSt) };
+				self[\uiAddr].sendMsg('/ui/telem/onset',
+					ch.asInteger,
+					evt[\onsetMode].asInteger,
+					evt[\loudnessDb].asFloat,
+					evt[\grainerEnv].asFloat
+				);
+			});
+		};
+
 		~notify = { |self, level, message|
 			self[\uiAddr].sendMsg('/ui/notify', level.asString, message.asString);
 		};
@@ -194,6 +220,7 @@
 			// --- Register all /ui/cmd/* handlers ---
 			addCmd.value('/ui/cmd/sync', { |msg|
 				self.pushSnapshot;
+				self.pushMachineInfo;
 			});
 
 			addCmd.value('/ui/cmd/focus', { |msg|
@@ -248,6 +275,9 @@
 					var path = msg[1].asString;
 					if (File.exists(path)) {
 						self[\cuelist].loadFile(path);
+						if (self[\machineConfig].notNil) {
+							self[\machineConfig].applyNetworkOverrides(self[\router]);
+						};
 						self[\currentFilePath] = path;
 						if (self[\cuelist][\cues].notEmpty) { self[\cuelist].go(0) };
 						self.notify("ok", "Loaded Cuelist " ++ path.basename);
@@ -359,6 +389,40 @@
 						self[\testSourceActive][ch - 1] = false;
 						self.notify("info", "Test signal OFF (Ch " ++ ch ++ " -> hardware input)");
 					};
+					self.pushSnapshot;
+				};
+			});
+
+			// --- Machine-local Hardware & Network Setup (saved in config/machine.json, never in Cues) ---
+			addCmd.value('/ui/cmd/machine/scan', { |msg|
+				self.pushMachineInfo;
+			});
+
+			addCmd.value('/ui/cmd/machine/apply_audio', { |msg|
+				if ((msg.size >= 2) and: { self[\machineConfig].notNil }) {
+					var audioDict = ~adJsonParse.value(msg[1].asString);
+					self[\machineConfig].updateAudio(audioDict);
+					if (self[\rebootAudioFunc].notNil) {
+						self[\rebootAudioFunc].value;
+					} {
+						self.notify("ok", "Configuration audio sauvegardée (redémarrage requis)");
+						self.pushMachineInfo;
+					};
+				};
+			});
+
+			addCmd.value('/ui/cmd/machine/apply_network', { |msg|
+				if ((msg.size >= 2) and: { self[\machineConfig].notNil }) {
+					var netDict = ~adJsonParse.value(msg[1].asString);
+					var newCtrlPort;
+					self[\machineConfig].updateNetwork(netDict);
+					self[\machineConfig].applyNetworkOverrides(self[\router]);
+					newCtrlPort = self[\machineConfig][\data]["network"]["oscControlPort"];
+					if (newCtrlPort.notNil) {
+						self[\cuelist].enableOscControl(newCtrlPort.asInteger);
+					};
+					self.notify("ok", "Configuration réseau OSC appliquée & sauvegardée (config/machine.json)");
+					self.pushMachineInfo;
 					self.pushSnapshot;
 				};
 			});

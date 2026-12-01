@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "audio": {
+    "inDevice": "",
+    "outDevice": "",
+    "sampleRate": 48000,
+    "hardwareBufferSize": 512,
+    "numInputBusChannels": 16
+  },
+  "network": {
+    "oscInterface": "lo0",
+    "oscControlPort": 57120,
+    "uiRecvPort": 57121,
+    "uiPushPort": 57122,
+    "webHost": "127.0.0.1",
+    "webPort": 8080,
+    "broadcastEnabled": false,
+    "targetOverrides": {
+      "video": {
+        "host": "127.0.0.1",
+        "port": 9000
+      },
+      "audio": {
+        "host": "127.0.0.1",
+        "port": 8000
+      },
+      "lights": {
+        "host": "127.0.0.1",
+        "port": 7000
+      }
+    }
+  }
+}

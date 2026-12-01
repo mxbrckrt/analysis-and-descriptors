@@ -38,9 +38,11 @@
       </div>
 
       <div class="topbar-right">
+        <button class="btn btn-sm" id="btn-setup" title="Configuration locale : carte son, sample rate, ports réseau OSC (hors Cues)">⚙ Audio &amp; Réseau</button>
         <button class="btn btn-sm" id="btn-save" title="Sauvegarder la Cuelist JSON">Save JSON</button>
         <button class="btn btn-sm" id="btn-sync" title="Resynchroniser l'état avec sclang">Sync</button>
         <div class="engine-metrics">
+          <span id="in-dev-readout" title="Carte son d'entrée active">Audio: défaut</span>
           <span>DSP <strong id="cpu-readout">0.0%</strong></span>
           <span id="sr-readout">48 kHz</span>
           <span class="conn-badge" id="conn-label">OFFLINE</span>
@@ -219,6 +221,103 @@
         </div>
       </aside>
     </main>
+
+    <!-- MACHINE SETUP MODAL (AUDIO & NETWORK — NEVER SAVED IN CUES) -->
+    <div id="setup-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2>Configuration Machine — Audio &amp; Réseau OSC</h2>
+            <div class="modal-sub">Enregistré dans <code>config/machine.json</code> — <strong>jamais</strong> sauvé dans les fichiers de Cues (<code>cues/*.json</code>).</div>
+          </div>
+          <div class="modal-head-actions">
+            <button class="btn btn-sm" id="btn-setup-rescan">↻ Rafraîchir périphériques</button>
+            <button class="btn btn-sm" id="btn-setup-close">✕ Fermer</button>
+          </div>
+        </div>
+
+        <div class="modal-body">
+          <!-- AUDIO HARDWARE -->
+          <div class="setup-section">
+            <h3>1. Carte Son &amp; Fréquence d'Échantillonnage (<code>scsynth</code>)</h3>
+            <div class="setup-grid">
+              <label>
+                <span>Carte son d'entrée (Input 1..16)</span>
+                <select id="cfg-inDevice"></select>
+              </label>
+              <label>
+                <span>Carte son de sortie (Output)</span>
+                <select id="cfg-outDevice"></select>
+              </label>
+              <label>
+                <span>Fréquence d'échantillonnage</span>
+                <select id="cfg-sampleRate">
+                  <option value="0">Auto (défaut carte son)</option>
+                  <option value="44100">44 100 Hz</option>
+                  <option value="48000">48 000 Hz</option>
+                  <option value="88200">88 200 Hz</option>
+                  <option value="96000">96 000 Hz</option>
+                </select>
+              </label>
+              <label>
+                <span>Buffer matériel (samples)</span>
+                <select id="cfg-bufferSize">
+                  <option value="0">Auto</option>
+                  <option value="128">128</option>
+                  <option value="256">256</option>
+                  <option value="512">512</option>
+                  <option value="1024">1024</option>
+                </select>
+              </label>
+            </div>
+            <div class="setup-actions">
+              <button class="btn btn-primary" id="btn-apply-audio">Appliquer &amp; Redémarrer Audio</button>
+              <span class="setup-note">Redémarre <code>scsynth</code> et restaure automatiquement la Cue active.</span>
+            </div>
+          </div>
+
+          <!-- NETWORK & OSC PORTS -->
+          <div class="setup-section">
+            <h3>2. Interface Réseau Machine &amp; Ports d'Envoi OSC</h3>
+            <div class="setup-grid">
+              <label>
+                <span>Interface réseau machine (pour l'envoi OSC)</span>
+                <select id="cfg-oscInterface"></select>
+              </label>
+              <label>
+                <span>Port OSC entrant (contrôle Cuelist)</span>
+                <input type="number" id="cfg-oscControlPort" min="1024" max="65535" value="57120" />
+              </label>
+              <label>
+                <span>Bind Interface Web (prochain lancement)</span>
+                <select id="cfg-webHost">
+                  <option value="127.0.0.1">Localhost uniquement (127.0.0.1)</option>
+                  <option value="0.0.0.0">Réseau local / Tablette (0.0.0.0)</option>
+                </select>
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="cfg-broadcastEnabled" />
+                <span>Autoriser Broadcast UDP (<code>.255</code>)</span>
+              </label>
+            </div>
+
+            <div class="iface-quickbar">
+              <span>Remplir les cibles OSC avec :</span>
+              <button class="btn btn-xs" id="btn-fill-localhost">127.0.0.1 (Localhost)</button>
+              <button class="btn btn-xs" id="btn-fill-iface-ip">IP de l'interface sélectionnée</button>
+              <button class="btn btn-xs" id="btn-fill-iface-bc">Broadcast de l'interface</button>
+            </div>
+
+            <div id="cfg-targets-overrides" class="target-overrides-list"></div>
+
+            <div class="setup-actions">
+              <button class="btn btn-accent" id="btn-apply-network">Appliquer Réseau OSC (sans coupure audio)</button>
+              <span class="setup-note">Surcharge uniquement les IP/ports locaux de cette machine, sans modifier la Cuelist.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- TOAST NOTIFICATIONS -->
     <div id="toast-container" class="toast-container"></div>

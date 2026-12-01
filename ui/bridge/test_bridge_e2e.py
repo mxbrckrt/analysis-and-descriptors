@@ -107,6 +107,7 @@ async def run_e2e():
 
         received = {
             "snapshots": [],
+            "machine_infos": [],
             "overview_count": 0,
             "focus_samples": [],
             "onsets": 0,
@@ -128,6 +129,8 @@ async def run_e2e():
                         args = msg.get("args", [])
                         if addr == "/ui/state/snapshot" and args:
                             received["snapshots"].append(json.loads(args[0]))
+                        elif addr == "/ui/machine/info" and args:
+                            received["machine_infos"].append(json.loads(args[0]))
                         elif addr == "/ui/telem/overview":
                             received["overview_count"] += 1
                             received["last_overview_len"] = len(args)
@@ -196,6 +199,51 @@ async def run_e2e():
         await pump(0.3)
         learn_notes = [n[1] for n in received["notifies"] if len(n) >= 2 and "Learn stopped" in n[1]]
         check(len(learn_notes) >= 1, f"Learn start/stop completed via WS ({learn_notes[-1] if learn_notes else 'none'})")
+
+        # 9. Test machine hardware/network scan + live OSC target override (strictly separate from Cues!)
+        cfg_file = ROOT / "config" / "machine.json"
+        orig_cfg_bytes = cfg_file.read_bytes()
+        tmp_cue_file = Path("/tmp/ad_e2e_cue_check.json")
+        try:
+            send_cmd("/ui/cmd/machine/scan", [])
+            await writer.drain()
+            await pump(0.4)
+            check(len(received["machine_infos"]) >= 1, "Received /ui/machine/info hardware & network report")
+            minfo = received["machine_infos"][-1] if received["machine_infos"] else {}
+            check(len(minfo.get("inDevices", [])) >= 1 and len(minfo.get("networkInterfaces", [])) >= 1,
+                  f"Scanned CoreAudio inputs ({len(minfo.get('inDevices', []))}) & network interfaces ({len(minfo.get('networkInterfaces', []))})")
+
+            net_patch = {
+                "oscInterface": "lo0",
+                "oscControlPort": 57120,
+                "webHost": "127.0.0.1",
+                "broadcastEnabled": False,
+                "targetOverrides": {
+                    "video": {"host": "127.0.0.1", "port": 9123},
+                    "audio": {"host": "127.0.0.1", "port": 8000},
+                    "lights": {"host": "127.0.0.1", "port": 7000},
+                },
+            }
+            send_cmd("/ui/cmd/machine/apply_network", [json.dumps(net_patch)])
+            await writer.drain()
+            await pump(0.35)
+            snap3 = received["snapshots"][-1]
+            vid_t = next((t for t in snap3.get("targets", []) if t["id"] == "video"), None)
+            check(vid_t is not None and vid_t["port"] == 9123,
+                  f"Machine network override applied live to video target (port={vid_t['port'] if vid_t else None})")
+
+            # Save cuelist to temp file and verify machine override did NOT leak into Cue JSON!
+            send_cmd("/ui/cmd/cuelist/save", [str(tmp_cue_file)])
+            await writer.drain()
+            await pump(0.3)
+            saved_cue = json.loads(tmp_cue_file.read_text())
+            saved_vid = next((t for t in saved_cue.get("targets", []) if t["id"] == "video"), None)
+            check(saved_vid is not None and saved_vid["port"] == 9000 and "audio" not in saved_cue and "network" not in saved_cue,
+                  "Saved Cuelist JSON kept base port 9000 and contains zero machine audio/network settings")
+        finally:
+            cfg_file.write_bytes(orig_cfg_bytes)
+            if tmp_cue_file.exists():
+                tmp_cue_file.unlink()
 
         writer.close()
     finally:

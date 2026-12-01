@@ -140,8 +140,8 @@
 				var t = self[\osc][\targets][tid];
 				targetsArr.add(Dictionary[
 					"id" -> t[\id],
-					"host" -> t[\host],
-					"port" -> t[\port],
+					"host" -> (t[\baseHost] ?? { t[\host] }),
+					"port" -> (t[\basePort] ?? { t[\port] }),
 					"maxRateHz" -> t[\maxRateHz],
 					"defaultDeadband" -> t[\defaultDeadband],
 					"enabled" -> t[\enabled]
