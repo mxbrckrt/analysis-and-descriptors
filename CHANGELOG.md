@@ -2,6 +2,23 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.0.5] - 2026-12-01
+### Étape 4 — Moteur Cuelist, Séquenceur & Routeur OSC (`sclang`)
+- Création de [`sc/engine/json_io.scd`](sc/engine/json_io.scd) : parseur JSON typé (RFC 8259, préservant `Integer`/`Float`/`Boolean`/`Nil`/`String`/`Array`/`Dictionary`, contrairement à `parseYAML` qui convertit les scalaires en chaînes) + sérialiseur indenté déterministe.
+- Création de [`sc/engine/osc_router.scd`](sc/engine/osc_router.scd) :
+  - Destinations OSC nommées (`targets`) avec `maxRateHz` et `defaultDeadband`.
+  - Matrice de routage (`routes`) par canal (`1..16`) et descripteur / méta-descripteur / vecteur / événement, avec **OSC Gate instantané** (0 ms de réveil, DSP chaud).
+  - Protection anti-saturation sur les flux continus (`rt`) : **rate-limiting par cible** + **deadband (`send on change`)**.
+  - **Contournement prioritaire** (latence minimale) pour les triggers d'attaque (`onset`), `snapshot` et messages *one-shot* de Cue (`sendOneShot`), + hook `onMonitor` pour l'UI.
+- Création de [`sc/engine/cuelist.scd`](sc/engine/cuelist.scd) :
+  - Chargement/sauvegarde JSON v1 (`schemaVersion: 1`) avec valeurs par défaut sûres.
+  - Rappel de Cue (`go`, `nextCue`, `prevCue`, `stopSequencer`) : séparation stricte Gates OSC vs DSP Bypass granulaire, interpolation fluide sur `fadeTime` (30 Hz) pour paramètres numériques DSP / conditionnement / plages de routes, émission *one-shot* immédiate.
+  - 4 sources de déclenchement : manuel, **OSC externe** (`/cue/go`, `/cue/next`, `/cue/prev`, `/cue/stop`, `/gate`, `/dsp/channel`, `/dsp/block`), **MIDI** optionnel (`MIDIdef.noteOn`/`program`), **auto-follow temporisé** (`autoFollowSec`), et **triggers conditionnels audio** (`audioTriggers` avec maintien continu `holdSec` et `cooldownSec`).
+- Correction transverse des collisions de noms avec `Object` sur `Environment(know: true)` : renommage `free`/`stop`/`next`/`prev` → `cleanup`/`stopSequencer`/`nextCue`/`prevCue` dans `dsp_manager.scd`, `cuelist.scd` et tests.
+- Ajout de [`docs/cuelist-schema.md`](docs/cuelist-schema.md), [`cues/example_show.json`](cues/example_show.json) (validé via `python3 -m json.tool`), [`sc/main.scd`](sc/main.scd) (point d'entrée 100 % headless) et [`sc/tests/test_cuelist_osc.scd`](sc/tests/test_cuelist_osc.scd).
+- Mise à jour de `ARCHITECTURE.md` (Étape 4 cochée).
+- Vérification : test audio/UDP OSC live (`sclang sc/tests/test_cuelist_osc.scd` → 24/24 PASS ; régression `test_conditioning_meta.scd` → 27/27 PASS ; `python3 -m json.tool cues/example_show.json` OK ; smoke-test boot headless `sc/main.scd` OK).
+
 ## [0.0.4] - 2026-12-01
 ### Étape 3 — Conditionnement & Méta-descripteurs (`sclang`)
 - Création de [`sc/engine/conditioning.scd`](sc/engine/conditioning.scd) (16 canaux × tous descripteurs scalaires) :

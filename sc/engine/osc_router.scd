@@ -1,0 +1,350 @@
+// analysis-and-descriptors — Multi-Destination OSC Router with Anti-Saturation
+// Stage 3 (sclang): routes conditioned descriptors, meta-descriptors, onset triggers,
+// onset snapshots, and Cue one-shot messages to named UDP OSC destinations.
+//
+// Invariants enforced:
+//   - Instant OSC Gate per route (zero wake latency; DSP remains hot).
+//   - Per-destination rate-limiting (e.g. 30-60 Hz for video/lights) on continuous RT streams.
+//   - Deadband ("send on change") on continuous RT scalars to avoid OSC saturation.
+//   - Onset triggers, Onset Snapshots, and Cue one-shot messages ALWAYS bypass continuous
+//     rate-limiting and deadband for minimum latency.
+
+(
+~adCreateOscRouter = {
+	var router = Environment.make;
+
+	router.use {
+		~targets = Dictionary.new; // targetId (String) -> Dictionary
+		~routes = Dictionary.new;  // routeId (String) -> Dictionary
+		~monitorCallback = nil;    // |targetId, address, args, kind|
+		~stats = IdentityDictionary[
+			\sentContinuous -> 0,
+			\sentPriority -> 0,
+			\droppedRate -> 0,
+			\droppedDeadband -> 0,
+			\droppedGate -> 0
+		];
+
+		// --- Targets Management ---
+
+		~setTarget = { |self, id, host = "127.0.0.1", port = 9000, maxRateHz = 60.0, defaultDeadband = 0.002, enabled = true|
+			var tid = id.asString;
+			var addr = NetAddr(host.asString, port.asInteger);
+			self[\targets][tid] = IdentityDictionary[
+				\id -> tid,
+				\host -> host.asString,
+				\port -> port.asInteger,
+				\netAddr -> addr,
+				\maxRateHz -> maxRateHz.asFloat.max(0.5),
+				\defaultDeadband -> defaultDeadband.asFloat.max(0.0),
+				\enabled -> enabled.asBoolean
+			];
+			self[\targets][tid]
+		};
+
+		~removeTarget = { |self, id|
+			self[\targets].removeAt(id.asString);
+		};
+
+		~setTargetEnabled = { |self, id, bool|
+			var t = self[\targets][id.asString];
+			if (t.notNil) { t[\enabled] = bool.asBoolean };
+		};
+
+		~setTargetRate = { |self, id, maxRateHz|
+			var t = self[\targets][id.asString];
+			if (t.notNil) { t[\maxRateHz] = maxRateHz.asFloat.max(0.5) };
+		};
+
+		~getTarget = { |self, id|
+			self[\targets][id.asString]
+		};
+
+		// --- Routes Management ---
+
+		~setRoute = { |self, routeDict|
+			var get = { |k, def|
+				var v = routeDict[k.asString] ?? { routeDict[k.asSymbol] };
+				if (v.isNil) { def } { v }
+			};
+			var rid = get.value(\id, "route_" ++ self[\routes].size).asString;
+			var existing = self[\routes][rid];
+			var r = IdentityDictionary[
+				\id -> rid,
+				\ch -> get.value(\ch, 1).asInteger,
+				\source -> get.value(\source, "loudnessDb").asString,
+				\mode -> get.value(\mode, "rt").asSymbol, // \rt, \snapshot, \onset
+				\target -> get.value(\target, "default").asString,
+				\address -> get.value(\address, "/ad/ch1/val").asString,
+				\gate -> get.value(\gate, true).asBoolean,
+				\raw -> get.value(\raw, false).asBoolean,
+				\outMin -> get.value(\outMin, 0.0).asFloat,
+				\outMax -> get.value(\outMax, 1.0).asFloat,
+				\deadband -> get.value(\deadband, nil),
+				\maxRateHz -> get.value(\maxRateHz, nil),
+				\lastSentTime -> if (existing.notNil) { existing[\lastSentTime] } { -999.0 },
+				\lastSentVal -> if (existing.notNil) { existing[\lastSentVal] } { nil }
+			];
+			self[\routes][rid] = r;
+			r
+		};
+
+		~removeRoute = { |self, id|
+			self[\routes].removeAt(id.asString);
+		};
+
+		~clearRoutes = { |self|
+			self[\routes].clear;
+		};
+
+		// Instant OSC Gate toggle (0 ms wake latency; optionally resets lastSentVal so next value sends immediately)
+		~setGate = { |self, routeId, isOpen|
+			var r = self[\routes][routeId.asString];
+			if (r.notNil) {
+				var wasClosed = r[\gate].not;
+				r[\gate] = isOpen.asBoolean;
+				if (wasClosed and: { r[\gate] }) {
+					// Force immediate refresh when re-opening gate
+					r[\lastSentVal] = nil;
+				};
+			};
+		};
+
+		~setRouteRange = { |self, routeId, outMin, outMax|
+			var r = self[\routes][routeId.asString];
+			if (r.notNil) {
+				if (outMin.notNil) { r[\outMin] = outMin.asFloat };
+				if (outMax.notNil) { r[\outMax] = outMax.asFloat };
+			};
+		};
+
+		~getRoute = { |self, routeId|
+			self[\routes][routeId.asString]
+		};
+
+		~onMonitor = { |self, func|
+			self[\monitorCallback] = func;
+		};
+
+		~resetStats = { |self|
+			self[\stats].keysDo { |k| self[\stats][k] = 0 };
+		};
+
+		// --- Priority Immediate Send (Cue one-shots, onsets, snapshots) ---
+
+		~sendOneShot = { |self, targetId, address, args = nil, kind = \oneshot|
+			var t = self[\targets][targetId.asString];
+			var argArr = if (args.isNil) {
+				[]
+			} {
+				if (args.isKindOf(SequenceableCollection) and: { args.isKindOf(String).not }) {
+					args.asArray
+				} {
+					[args]
+				}
+			};
+			if (t.notNil and: { t[\enabled] }) {
+				t[\netAddr].sendMsg(address.asString, *argArr);
+				self[\stats][\sentPriority] = self[\stats][\sentPriority] + 1;
+				if (self[\monitorCallback].notNil) {
+					self[\monitorCallback].value(t[\id], address.asString, argArr, kind);
+				};
+				true
+			} {
+				false
+			}
+		};
+
+		// Extract a metric value from a channel's AnalysisPipeline state (`chState`)
+		~prResolveMetric = { |self, srcStr, chState, useRaw|
+			var sym = srcStr.asSymbol;
+			var val = nil;
+
+			// 1. Check conditioned loudness / pitch / spectral scalars
+			if (chState[\loud].notNil and: { chState[\loud][sym].notNil }) {
+				var entry = chState[\loud][sym];
+				val = if (entry.isKindOf(Dictionary)) {
+					if (useRaw) { entry[\filtered] ?? { entry[\raw] } } { entry[\value] }
+				} {
+					entry // e.g. gateOpen scalar
+				};
+			};
+
+			if (val.isNil and: { chState[\pitch].notNil } and: { chState[\pitch][sym].notNil }) {
+				var entry = chState[\pitch][sym];
+				val = if (entry.isKindOf(Dictionary)) {
+					if (useRaw) { entry[\filtered] ?? { entry[\raw] } } { entry[\value] }
+				} {
+					if (entry === true) { 1 } { if (entry === false) { 0 } { entry } }
+				};
+			};
+
+			if (val.isNil and: { chState[\spectral].notNil } and: { chState[\spectral][sym].notNil }) {
+				var entry = chState[\spectral][sym];
+				val = if (entry.isKindOf(Dictionary)) {
+					if (useRaw) { entry[\filtered] ?? { entry[\raw] } } { entry[\value] }
+				} {
+					entry
+				};
+			};
+
+			// 2. Check vectors (\mfcc, \mel)
+			if (val.isNil and: { sym == \mfcc }) { val = chState[\mfcc] };
+			if (val.isNil and: { sym == \mel }) { val = chState[\mel] };
+
+			// 3. Check speed meta-descriptors
+			if (val.isNil and: { chState[\speed].notNil } and: { chState[\speed][sym].notNil }) {
+				val = chState[\speed][sym];
+			};
+
+			// 4. Check rolling controllers ("loudness_mean", "centroid_slope", etc.)
+			if (val.isNil and: { chState[\controllers].notNil }) {
+				var parts = srcStr.split($_);
+				if (parts.size == 2) {
+					var ctrl = chState[\controllers][parts[0].asSymbol];
+					if (ctrl.notNil) {
+						val = ctrl[parts[1].asSymbol];
+					};
+				};
+			};
+
+			val
+		};
+
+		// Map a normalized scalar [0..1] to route [outMin..outMax] (raw mode skips rescaling)
+		~prScaleScalar = { |self, r, val|
+			if (r[\raw]) {
+				val.asFloat
+			} {
+				r[\outMin] + (val.asFloat * (r[\outMax] - r[\outMin]))
+			}
+		};
+
+		// Check whether a given route source belongs to the updated stream
+		~prStreamMatchesSource = { |self, streamSym, srcStr|
+			switch (streamSym,
+				\loud, {
+					["loudnessDb", "truePeakDb", "loudnessDeriv", "grainerEnv", "rmsDb", "peakDb", "gateOpen",
+					 "onsetDensity", "speed", "tempoBpm", "tempoNorm", "speedSlope", "speedVariance", "speedDirection", "timeSinceOnset",
+					 "loudness_normalized", "loudness_mean", "loudness_slope", "loudness_variance", "loudness_direction"
+					].includesEqual(srcStr)
+				},
+				\pitch, {
+					["pitchMidi", "pitchHz", "pitchConf", "pitchHeld"].includesEqual(srcStr)
+				},
+				\spectral, {
+					["centroid", "spread", "skewness", "kurtosis", "rolloffLow", "rolloffMid", "rolloffHigh",
+					 "flatness", "crest", "novelty", "centroidDeriv", "flatnessDeriv",
+					 "centroid_normalized", "centroid_mean", "centroid_slope", "centroid_variance", "centroid_direction"
+					].includesEqual(srcStr)
+				},
+				\mfcc, { srcStr == "mfcc" },
+				\mel, { srcStr == "mel" },
+				{ true }
+			)
+		};
+
+		// --- Pipeline Event Handlers ---
+
+		// Continuous RT frame handler (enforces OSC Gate + per-target rate-limit + deadband)
+		~handleFrame = { |self, ch, streamSym, data, chState, now|
+			now = now ?? { Main.elapsedTime };
+
+			self[\routes].keysValuesDo { |rid, r|
+				if ((r[\ch] == ch) and: { r[\mode] == \rt } and: { self.prStreamMatchesSource(streamSym, r[\source]) }) {
+					if (r[\gate].not) {
+						self[\stats][\droppedGate] = self[\stats][\droppedGate] + 1;
+					} {
+						var t = self[\targets][r[\target]];
+						if (t.notNil and: { t[\enabled] }) {
+							var maxRate = r[\maxRateHz] ?? { t[\maxRateHz] };
+							var minDt = 1.0 / maxRate.max(0.5);
+							if ((now - r[\lastSentTime]) < minDt) {
+								self[\stats][\droppedRate] = self[\stats][\droppedRate] + 1;
+							} {
+								var val = self.prResolveMetric(r[\source], chState, r[\raw]);
+								if (val.notNil) {
+									if (val.isKindOf(SequenceableCollection)) {
+										// Vector stream (MFCC / MelBands): rate-limited, no scalar deadband
+										t[\netAddr].sendMsg(r[\address], *val);
+										r[\lastSentTime] = now;
+										self[\stats][\sentContinuous] = self[\stats][\sentContinuous] + 1;
+										if (self[\monitorCallback].notNil) {
+											self[\monitorCallback].value(t[\id], r[\address], val, \rt);
+										};
+									} {
+										var outVal = self.prScaleScalar(r, val);
+										var db = (r[\deadband] ?? { t[\defaultDeadband] }).asFloat;
+										var changed = r[\lastSentVal].isNil or: { (outVal - r[\lastSentVal]).abs >= db };
+										if (changed) {
+											t[\netAddr].sendMsg(r[\address], outVal);
+											r[\lastSentTime] = now;
+											r[\lastSentVal] = outVal;
+											self[\stats][\sentContinuous] = self[\stats][\sentContinuous] + 1;
+											if (self[\monitorCallback].notNil) {
+												self[\monitorCallback].value(t[\id], r[\address], [outVal], \rt);
+											};
+										} {
+											self[\stats][\droppedDeadband] = self[\stats][\droppedDeadband] + 1;
+										};
+									};
+								};
+							};
+						};
+					};
+				};
+			};
+		};
+
+		// Immediate onset trigger handler (bypasses continuous rate-limiter & deadband!)
+		~handleOnset = { |self, ch, onsetEvt, speedSt|
+			self[\routes].keysValuesDo { |rid, r|
+				if ((r[\ch] == ch) and: { r[\mode] == \onset }) {
+					if (r[\gate].not) {
+						self[\stats][\droppedGate] = self[\stats][\droppedGate] + 1;
+					} {
+						var payload = if (r[\source] == "onset_detail") {
+							[1, onsetEvt[\loudnessDb].asFloat, onsetEvt[\grainerEnv].asFloat]
+						} {
+							[1]
+						};
+						self.sendOneShot(r[\target], r[\address], payload, \onset);
+					};
+				};
+			};
+		};
+
+		// Immediate onset-snapshot handler (bypasses continuous rate-limiter & deadband!)
+		~handleSnapshot = { |self, ch, snapSym, snapData|
+			self[\routes].keysValuesDo { |rid, r|
+				if ((r[\ch] == ch) and: { r[\mode] == \snapshot }) {
+					if (r[\gate].not) {
+						self[\stats][\droppedGate] = self[\stats][\droppedGate] + 1;
+					} {
+						var matchedVal = nil;
+						if ((snapSym == \mfcc) and: { r[\source] == "mfcc" }) {
+							matchedVal = snapData;
+						};
+						if ((snapSym == \mel) and: { r[\source] == "mel" }) {
+							matchedVal = snapData;
+						};
+						if (matchedVal.isNil and: { snapData.isKindOf(Dictionary) }) {
+							var entry = snapData[r[\source].asSymbol];
+							if (entry.notNil) {
+								var scalar = if (r[\raw]) { entry[\raw] } { entry[\value] };
+								matchedVal = [self.prScaleScalar(r, scalar)];
+							};
+						};
+						if (matchedVal.notNil) {
+							self.sendOneShot(r[\target], r[\address], matchedVal, \snapshot);
+						};
+					};
+				};
+			};
+		};
+	};
+
+	router.know = true;
+	router
+};
+)

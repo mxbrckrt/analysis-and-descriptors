@@ -1,0 +1,665 @@
+// analysis-and-descriptors — Cuelist, Sequencer & Trigger Engine (Stage 3: sclang)
+//
+// Manages versioned JSON Cuelists (`schemaVersion: 1`) and orchestrates:
+//   - Cue recall (manual, external OSC, optional MIDI, timed auto-follow, audio-conditional)
+//   - Strict separation between instant OSC Gates and optional granular DSP Bypass
+//   - Smooth parameter interpolation over `fadeTime` seconds (DSP params, conditioning, route ranges)
+//   - Immediate priority Cue one-shot OSC messages (bypasses continuous rate-limiter)
+//   - Audio-conditional triggers with sustained hold duration (`holdSec`) and cooldown
+
+(
+~adCreateCuelistEngine = { |dspMgr, conditioner, metaEngine, oscRouter|
+	var eng = Environment.make;
+
+	// Discrete DSP parameters that must jump immediately rather than interpolate
+	var discreteDspParams = IdentitySet[
+		\inBus, \useExtBus, \hpfBypass, \onsetMode, \onsetUseGate,
+		\onsetMetric, \pitchAlgo, \noveltyAlgo, \rtEnabled, \snapshotEnabled
+	];
+
+	eng.use {
+		~dsp = dspMgr;
+		~cond = conditioner;
+		~meta = metaEngine;
+		~osc = oscRouter;
+
+		~schemaVersion = 1;
+		~projectName = "Untitled";
+		~projectData = Dictionary.new;
+		~cues = List.new;          // List of Cue Dictionaries (String keys)
+		~currentCueIndex = nil;    // 0-based index into ~cues
+		~currentCueId = nil;
+
+		// Active routines & listeners
+		~fadeRoutine = nil;
+		~autoFollowRoutine = nil;
+		~oscControlFuncs = List.new;
+		~midiDefs = List.new;
+		~cmdPeriodFunc = nil;
+
+		// Per-cue audio trigger runtime state: triggerId -> IdentityDictionary
+		~audioTriggerState = Dictionary.new;
+		~activeAudioTriggers = List.new;
+
+		// Callbacks (for UI / logging / tests)
+		~listeners = IdentityDictionary[
+			\cueChanged -> nil,    // |cueIdx, cueDict, fadeTime|
+			\fadeProgress -> nil,  // |cueIdx, progress01|
+			\triggerFired -> nil   // |triggerDict, cueId|
+		];
+
+		~on = { |self, key, func|
+			self[\listeners][key.asSymbol] = func;
+		};
+
+		// --- JSON Project / Cuelist Load & Save ---
+
+		~loadProjectDict = { |self, dict|
+			var ver = dict["schemaVersion"] ?? { 1 };
+			var targets, routes, channels, cuesArr;
+
+			if (ver.asInteger != 1) {
+				("WARNING [cuelist]: unexpected schemaVersion " ++ ver ++ " (expected 1); loading with defaults.").postln;
+			};
+
+			self.stopSequencer;
+			self[\schemaVersion] = ver.asInteger;
+			self[\projectName] = (dict["name"] ?? { "Untitled" }).asString;
+			self[\projectData] = dict;
+
+			// 1. Load OSC targets
+			targets = dict["targets"];
+			if (targets.isKindOf(SequenceableCollection)) {
+				targets.do { |t|
+					self[\osc].setTarget(
+						t["id"] ?? { "default" },
+						t["host"] ?? { "127.0.0.1" },
+						t["port"] ?? { 9000 },
+						t["maxRateHz"] ?? { 60.0 },
+						t["defaultDeadband"] ?? { 0.002 },
+						t["enabled"] ?? { true }
+					);
+				};
+			};
+
+			// 2. Load channel metadata, input sources & saved calibrations
+			channels = dict["channels"];
+			if (channels.isKindOf(Dictionary)) {
+				channels.keysValuesDo { |chKey, chCfg|
+					var ch = chKey.asInteger;
+					if ((ch >= 1) and: { ch <= self[\dsp][\numChannels] }) {
+						if (chCfg["name"].notNil) { self[\dsp].setChannelName(ch, chCfg["name"]) };
+						if (chCfg["inputSource"].notNil) {
+							self[\dsp].setInputSource(ch, chCfg["inputSource"].asSymbol, chCfg["hwBus"]);
+						};
+						if (chCfg["calibration"].isKindOf(Dictionary)) {
+							self[\cond].importCalibration(ch, chCfg["calibration"]);
+						};
+					};
+				};
+			};
+
+			// 3. Load routing matrix
+			self[\osc].clearRoutes;
+			routes = dict["routes"];
+			if (routes.isKindOf(SequenceableCollection)) {
+				routes.do { |r| self[\osc].setRoute(r) };
+			};
+
+			// 4. Load cues list with safe defaults
+			self[\cues].clear;
+			cuesArr = dict["cues"];
+			if (cuesArr.isKindOf(SequenceableCollection)) {
+				cuesArr.do { |c, i|
+					var cue = c.copy;
+					if (cue["id"].isNil) { cue["id"] = ("cue_" ++ (i + 1)) };
+					if (cue["name"].isNil) { cue["name"] = ("Cue " ++ (i + 1)) };
+					if (cue["fadeTime"].isNil) { cue["fadeTime"] = 0.0 };
+					self[\cues].add(cue);
+				};
+			};
+
+			self[\currentCueIndex] = nil;
+			self[\currentCueId] = nil;
+			("[cuelist] Loaded '" ++ self[\projectName] ++ "' (schema v" ++ self[\schemaVersion]
+				++ ", " ++ self[\cues].size ++ " cues, " ++ self[\osc][\routes].size ++ " routes).").postln;
+			self
+		};
+
+		~loadFile = { |self, path|
+			var dict = ~adJsonReadFile.value(path);
+			self.loadProjectDict(dict)
+		};
+
+		~exportProjectDict = { |self|
+			var targetsArr = List.new;
+			var routesArr = List.new;
+			var channelsDict = Dictionary.new;
+
+			self[\osc][\targets].keys.asArray.sort.do { |tid|
+				var t = self[\osc][\targets][tid];
+				targetsArr.add(Dictionary[
+					"id" -> t[\id],
+					"host" -> t[\host],
+					"port" -> t[\port],
+					"maxRateHz" -> t[\maxRateHz],
+					"defaultDeadband" -> t[\defaultDeadband],
+					"enabled" -> t[\enabled]
+				]);
+			};
+
+			self[\osc][\routes].keys.asArray.sort.do { |rid|
+				var r = self[\osc][\routes][rid];
+				var rd = Dictionary[
+					"id" -> r[\id],
+					"ch" -> r[\ch],
+					"source" -> r[\source],
+					"mode" -> r[\mode].asString,
+					"target" -> r[\target],
+					"address" -> r[\address],
+					"gate" -> r[\gate],
+					"raw" -> r[\raw],
+					"outMin" -> r[\outMin],
+					"outMax" -> r[\outMax]
+				];
+				if (r[\deadband].notNil) { rd["deadband"] = r[\deadband] };
+				if (r[\maxRateHz].notNil) { rd["maxRateHz"] = r[\maxRateHz] };
+				routesArr.add(rd);
+			};
+
+			self[\dsp][\numChannels].do { |i|
+				var chId = i + 1;
+				var chInfo = self[\dsp].getChannel(chId);
+				if (chInfo.notNil) {
+					channelsDict[chId.asString] = Dictionary[
+						"name" -> chInfo[\name],
+						"active" -> chInfo[\active]
+					];
+				};
+			};
+
+			Dictionary[
+				"schemaVersion" -> self[\schemaVersion],
+				"name" -> self[\projectName],
+				"targets" -> targetsArr.asArray,
+				"channels" -> channelsDict,
+				"routes" -> routesArr.asArray,
+				"cues" -> self[\cues].asArray
+			]
+		};
+
+		~saveFile = { |self, path|
+			~adJsonWriteFile.value(path, self.exportProjectDict, 2)
+		};
+
+		// --- Cue Resolution & Editing ---
+
+		~resolveCueIndex = { |self, idOrIndex|
+			if (idOrIndex.isKindOf(Number)) {
+				var idx = idOrIndex.asInteger;
+				if ((idx >= 0) and: { idx < self[\cues].size }) { idx } { nil }
+			} {
+				var targetStr = idOrIndex.asString;
+				var found = nil;
+				self[\cues].do { |c, i|
+					if (found.isNil and: { c["id"].asString == targetStr }) { found = i };
+				};
+				found
+			}
+		};
+
+		~getCue = { |self, idOrIndex|
+			var idx = self.resolveCueIndex(idOrIndex);
+			if (idx.notNil) { self[\cues][idx] } { nil }
+		};
+
+		~addCue = { |self, cueDict|
+			var c = cueDict.copy;
+			if (c["id"].isNil) { c["id"] = ("cue_" ++ (self[\cues].size + 1)) };
+			if (c["name"].isNil) { c["name"] = c["id"] };
+			if (c["fadeTime"].isNil) { c["fadeTime"] = 0.0 };
+			self[\cues].add(c);
+			self[\cues].size - 1
+		};
+
+		// --- Cue Recall, Fades, One-Shots, Auto-Follow & Audio Triggers ---
+
+		~prCancelTimers = { |self|
+			if (self[\fadeRoutine].notNil) {
+				self[\fadeRoutine].stop;
+				self[\fadeRoutine] = nil;
+			};
+			if (self[\autoFollowRoutine].notNil) {
+				self[\autoFollowRoutine].stop;
+				self[\autoFollowRoutine] = nil;
+			};
+		};
+
+		~stopSequencer = { |self|
+			self.prCancelTimers;
+			self[\activeAudioTriggers].clear;
+			self[\audioTriggerState].clear;
+		};
+
+		// Recall a Cue by 0-based index or String id. Optional fadeOverride overrides cue["fadeTime"].
+		~go = { |self, idOrIndex, fadeOverride = nil|
+			var idx = self.resolveCueIndex(idOrIndex);
+			if (idx.isNil) {
+				("WARNING [cuelist]: Cue not found: " ++ idOrIndex).postln;
+				false
+			} {
+				var cue = self[\cues][idx];
+				var fadeTime = (fadeOverride ?? { cue["fadeTime"] ?? { 0.0 } }).asFloat.max(0.0);
+				var interpJobs = List.new;
+				var dspSec, gatesSec, routeOv, dspParams, condOv, oneShots, autoSec, audioTrigs;
+
+				// Cancel any previous fade / auto-follow timer cleanly
+				self.prCancelTimers;
+
+				self[\currentCueIndex] = idx;
+				self[\currentCueId] = cue["id"].asString;
+
+				// 1. Optional granular DSP Bypass (channels & heavy blocks)
+				dspSec = cue["dsp"];
+				if (dspSec.isKindOf(Dictionary)) {
+					var actCh = dspSec["activeChannels"];
+					var blocks = dspSec["blocks"];
+					if (actCh.isKindOf(SequenceableCollection)) {
+						var actSet = actCh.collect(_.asInteger);
+						self[\dsp][\numChannels].do { |i|
+							var chId = i + 1;
+							self[\dsp].setChannelActive(chId, actSet.includes(chId));
+						};
+					};
+					if (blocks.isKindOf(Dictionary)) {
+						blocks.keysValuesDo { |chKey, blkDict|
+							var chId = chKey.asInteger;
+							if (blkDict.isKindOf(Dictionary)) {
+								blkDict.keysValuesDo { |blkName, isOn|
+									self[\dsp].setBlockActive(chId, blkName.asSymbol, isOn.asBoolean);
+								};
+							};
+						};
+					};
+				};
+
+				// 2. Instant OSC Gates (0 ms latency, DSP remains hot)
+				gatesSec = cue["gates"];
+				if (gatesSec.isKindOf(Dictionary)) {
+					gatesSec.keysValuesDo { |rid, isOpen|
+						self[\osc].setGate(rid, isOpen.asBoolean);
+					};
+				};
+
+				// 3. Collect numeric overrides for fadeTime interpolation (or apply immediately if fadeTime == 0)
+				routeOv = cue["routeOverrides"];
+				if (routeOv.isKindOf(Dictionary)) {
+					routeOv.keysValuesDo { |rid, ov|
+						var r = self[\osc].getRoute(rid);
+						if (r.notNil and: { ov.isKindOf(Dictionary) }) {
+							if (ov["outMin"].notNil) {
+								var startV = r[\outMin];
+								var endV = ov["outMin"].asFloat;
+								if (fadeTime <= 0.001) {
+									self[\osc].setRouteRange(rid, endV, nil);
+								} {
+									interpJobs.add({ |t| self[\osc].setRouteRange(rid, startV + ((endV - startV) * t), nil) });
+								};
+							};
+							if (ov["outMax"].notNil) {
+								var startV = r[\outMax];
+								var endV = ov["outMax"].asFloat;
+								if (fadeTime <= 0.001) {
+									self[\osc].setRouteRange(rid, nil, endV);
+								} {
+									interpJobs.add({ |t| self[\osc].setRouteRange(rid, nil, startV + ((endV - startV) * t)) });
+								};
+							};
+							if (ov["deadband"].notNil) { r[\deadband] = ov["deadband"].asFloat };
+							if (ov["maxRateHz"].notNil) { r[\maxRateHz] = ov["maxRateHz"].asFloat };
+						};
+					};
+				};
+
+				dspParams = cue["dspParams"];
+				if (dspParams.isKindOf(Dictionary)) {
+					dspParams.keysValuesDo { |chKey, pDict|
+						var chId = chKey.asInteger;
+						var chState = self[\dsp].getChannel(chId);
+						if (chState.notNil and: { pDict.isKindOf(Dictionary) }) {
+							pDict.keysValuesDo { |pName, targetVal|
+								var pSym = pName.asSymbol;
+								if ((fadeTime <= 0.001) or: { discreteDspParams.includes(pSym) } or: { targetVal.isKindOf(Number).not }) {
+									self[\dsp].setParam(chId, pSym, targetVal);
+								} {
+									var startV = chState[\params][pSym];
+									var endV = targetVal.asFloat;
+									if (startV.isNil or: { startV.isKindOf(Number).not }) {
+										self[\dsp].setParam(chId, pSym, endV);
+									} {
+										startV = startV.asFloat;
+										interpJobs.add({ |t|
+											self[\dsp].setParam(chId, pSym, startV + ((endV - startV) * t));
+										});
+									};
+								};
+							};
+						};
+					};
+				};
+
+				condOv = cue["conditioningOverrides"];
+				if (condOv.isKindOf(Dictionary)) {
+					condOv.keysValuesDo { |chKey, descMap|
+						var chId = chKey.asInteger;
+						if (descMap.isKindOf(Dictionary)) {
+							descMap.keysValuesDo { |descName, cfg|
+								var dSym = descName.asSymbol;
+								var curState = self[\cond].getDescState(chId, dSym);
+								if (cfg.isKindOf(Dictionary)) {
+									cfg.keysValuesDo { |k, targetVal|
+										var kSym = k.asSymbol;
+										var isNum = [\inMin, \inMax, \outMin, \outMax, \curvePower, \smoothAttackMs, \smoothReleaseMs].includes(kSym);
+										if ((fadeTime <= 0.001) or: { isNum.not }) {
+											var v = if (kSym == \curve) { targetVal.asSymbol } { targetVal };
+											self[\cond].setDescConfig(chId, dSym, IdentityDictionary[kSym -> v]);
+										} {
+											var startV = (curState[kSym] ?? { targetVal }).asFloat;
+											var endV = targetVal.asFloat;
+											interpJobs.add({ |t|
+												self[\cond].setDescConfig(chId, dSym, IdentityDictionary[kSym -> (startV + ((endV - startV) * t))]);
+											});
+										};
+									};
+								};
+							};
+						};
+					};
+				};
+
+				// Launch smooth fade Routine if any interpolated jobs exist
+				if ((fadeTime > 0.001) and: { interpJobs.notEmpty }) {
+					var stepDt = 1.0 / 30.0;
+					var startTime = Main.elapsedTime;
+					self[\fadeRoutine] = Routine({
+						var finished = false;
+						while { finished.not } {
+							var elapsed = Main.elapsedTime - startTime;
+							var t = (elapsed / fadeTime).clip(0.0, 1.0);
+							interpJobs.do { |job| job.value(t) };
+							if (self[\listeners][\fadeProgress].notNil) {
+								self[\listeners][\fadeProgress].value(idx, t);
+							};
+							if (t >= 1.0) {
+								finished = true;
+							} {
+								stepDt.wait;
+							};
+						};
+						self[\fadeRoutine] = nil;
+					}).play(SystemClock);
+				};
+
+				// 4. Priority Cue One-Shot OSC Messages (bypasses continuous rate-limiter)
+				oneShots = cue["oneShots"];
+				if (oneShots.isKindOf(SequenceableCollection)) {
+					oneShots.do { |os|
+						if (os.isKindOf(Dictionary)) {
+							self[\osc].sendOneShot(
+								os["target"] ?? { "default" },
+								os["address"] ?? { "/cue/event" },
+								os["args"],
+								\oneshot
+							);
+						};
+					};
+				};
+
+				// 5. Arm Cue Audio-Conditional Triggers
+				self[\activeAudioTriggers].clear;
+				self[\audioTriggerState].clear;
+				audioTrigs = cue["audioTriggers"];
+				if (audioTrigs.isKindOf(SequenceableCollection)) {
+					audioTrigs.do { |tr, ti|
+						var tid = (tr["id"] ?? { "atrig_" ++ ti }).asString;
+						var copyTr = tr.copy;
+						copyTr["id"] = tid;
+						self[\activeAudioTriggers].add(copyTr);
+						self[\audioTriggerState][tid] = IdentityDictionary[
+							\holdStart -> nil,
+							\lastFired -> -999.0,
+							\firedCount -> 0
+						];
+					};
+				};
+
+				// 6. Schedule Timed Auto-Follow if configured
+				autoSec = cue["autoFollowSec"];
+				if (autoSec.isKindOf(Number) and: { autoSec.asFloat > 0.0 }) {
+					var target = cue["autoFollowTarget"] ?? { idx + 1 };
+					var delaySec = autoSec.asFloat;
+					self[\autoFollowRoutine] = Routine({
+						delaySec.wait;
+						self[\autoFollowRoutine] = nil;
+						if (self.resolveCueIndex(target).notNil) {
+							self.go(target);
+						};
+					}).play(SystemClock);
+				};
+
+				if (self[\listeners][\cueChanged].notNil) {
+					self[\listeners][\cueChanged].value(idx, cue, fadeTime);
+				};
+
+				true
+			}
+		};
+
+		~nextCue = { |self, fadeOverride = nil|
+			var targetIdx = if (self[\currentCueIndex].isNil) { 0 } { self[\currentCueIndex] + 1 };
+			if (targetIdx < self[\cues].size) {
+				self.go(targetIdx, fadeOverride)
+			} {
+				false
+			}
+		};
+
+		~prevCue = { |self, fadeOverride = nil|
+			var targetIdx = if (self[\currentCueIndex].isNil) { 0 } { (self[\currentCueIndex] - 1).max(0) };
+			if (self[\cues].notEmpty) {
+				self.go(targetIdx, fadeOverride)
+			} {
+				false
+			}
+		};
+
+		// --- Audio-Conditional Trigger Evaluator ---
+
+		~prCompare = { |self, val, opStr, thresh|
+			switch (opStr.asString,
+				">",  { val > thresh },
+				">=", { val >= thresh },
+				"<",  { val < thresh },
+				"<=", { val <= thresh },
+				"==", { (val - thresh).abs < 1e-6 },
+				{ false }
+			)
+		};
+
+		// Call on every incoming pipeline frame for channel `ch`
+		~evaluateAudioTriggers = { |self, ch, chState, now|
+			var toFire = nil;
+			now = now ?? { Main.elapsedTime };
+
+			if (self[\activeAudioTriggers].notEmpty) {
+				self[\activeAudioTriggers].do { |tr|
+					if (toFire.isNil and: { (tr["ch"] ?? { 1 }).asInteger == ch }) {
+						var tid = tr["id"].asString;
+						var st = self[\audioTriggerState][tid];
+						var oneShot = (tr["oneShot"] ?? { true }).asBoolean;
+						var cooldown = (tr["cooldownSec"] ?? { 1.0 }).asFloat;
+
+						if ((oneShot and: { st[\firedCount] > 0 }).not and: { (now - st[\lastFired]) >= cooldown }) {
+							var metric = (tr["metric"] ?? { "speed" }).asString;
+							var useRaw = (tr["raw"] ?? { false }).asBoolean;
+							var val = self[\osc].prResolveMetric(metric, chState, useRaw);
+							if (val.isKindOf(Number)) {
+								var op = tr["op"] ?? { ">" };
+								var thresh = (tr["threshold"] ?? { 0.5 }).asFloat;
+								var holdSec = (tr["holdSec"] ?? { 0.0 }).asFloat.max(0.0);
+								var condMet = self.prCompare(val.asFloat, op, thresh);
+
+								if (condMet) {
+									if (st[\holdStart].isNil) { st[\holdStart] = now };
+									if ((now - st[\holdStart]) >= holdSec) {
+										st[\lastFired] = now;
+										st[\firedCount] = st[\firedCount] + 1;
+										st[\holdStart] = nil;
+										toFire = tr;
+									};
+								} {
+									st[\holdStart] = nil;
+								};
+							};
+						};
+					};
+				};
+
+				if (toFire.notNil) {
+					var target = toFire["targetCue"] ?? { (self[\currentCueIndex] ?? { -1 }) + 1 };
+					if (self[\listeners][\triggerFired].notNil) {
+						self[\listeners][\triggerFired].value(toFire, self[\currentCueId]);
+					};
+					self.go(target);
+				};
+			};
+		};
+
+		// Wire unified AnalysisPipeline -> OSC Router + Audio-Conditional Triggers
+		~attachToPipeline = { |self, pipe|
+			pipe.on(\frame, { |ch, streamSym, data, chState|
+				var now = Main.elapsedTime;
+				self[\osc].handleFrame(ch, streamSym, data, chState, now);
+				self.evaluateAudioTriggers(ch, chState, now);
+			});
+			pipe.on(\onset, { |ch, evt, speedSt|
+				self[\osc].handleOnset(ch, evt, speedSt);
+			});
+			pipe.on(\snapshot, { |ch, snapSym, snapData|
+				self[\osc].handleSnapshot(ch, snapSym, snapData);
+			});
+		};
+
+		// --- External OSC Control Listener ---
+
+		~enableOscControl = { |self, recvPort = nil|
+			self.disableOscControl;
+			self[\oscControlFuncs].add(OSCFunc({ |msg|
+				var target = msg[1];
+				var fade = if (msg.size > 2) { msg[2].asFloat } { nil };
+				if (target.notNil) { self.go(target, fade) };
+			}, '/cue/go', recvPort: recvPort));
+
+			self[\oscControlFuncs].add(OSCFunc({ |msg|
+				var fade = if (msg.size > 1) { msg[1].asFloat } { nil };
+				self.nextCue(fade);
+			}, '/cue/next', recvPort: recvPort));
+
+			self[\oscControlFuncs].add(OSCFunc({ |msg|
+				var fade = if (msg.size > 1) { msg[1].asFloat } { nil };
+				self.prevCue(fade);
+			}, '/cue/prev', recvPort: recvPort));
+
+			self[\oscControlFuncs].add(OSCFunc({ |msg|
+				self.stopSequencer;
+			}, '/cue/stop', recvPort: recvPort));
+
+			self[\oscControlFuncs].add(OSCFunc({ |msg|
+				if (msg.size >= 3) {
+					self[\osc].setGate(msg[1].asString, msg[2].asFloat > 0.5);
+				};
+			}, '/gate', recvPort: recvPort));
+
+			self[\oscControlFuncs].add(OSCFunc({ |msg|
+				if (msg.size >= 3) {
+					self[\dsp].setChannelActive(msg[1].asInteger, msg[2].asFloat > 0.5);
+				};
+			}, '/dsp/channel', recvPort: recvPort));
+
+			self[\oscControlFuncs].add(OSCFunc({ |msg|
+				if (msg.size >= 4) {
+					self[\dsp].setBlockActive(msg[1].asInteger, msg[2].asSymbol, msg[3].asFloat > 0.5);
+				};
+			}, '/dsp/block', recvPort: recvPort));
+
+			("[cuelist] External OSC control active on port " ++ (recvPort ?? { NetAddr.langPort })).postln;
+		};
+
+		~disableOscControl = { |self|
+			self[\oscControlFuncs].do(_.free);
+			self[\oscControlFuncs].clear;
+		};
+
+		// --- Optional MIDI Control Listener ---
+		// Safe when called in headless environments without MIDI hardware if connectHardware=false.
+
+		~enableMidiControl = { |self, connectHardware = true|
+			self.disableMidiControl;
+			if (connectHardware) {
+				try {
+					if (MIDIClient.initialized.not) { MIDIClient.init };
+					MIDIIn.connectAll;
+				} { |err|
+					("WARNING [cuelist]: MIDI init skipped (" ++ err.errorString ++ ")").postln;
+				};
+			};
+
+			self[\midiDefs].add(MIDIdef.noteOn(\ad_cue_noteOn, { |vel, note, chan|
+				if (vel > 0) {
+					self[\cues].do { |cue, idx|
+						var mt = cue["midiTrigger"];
+						if (mt.isKindOf(Dictionary) and: { (mt["type"] ?? { "noteOn" }).asString == "noteOn" }) {
+							var chOk = mt["chan"].isNil or: { mt["chan"].asInteger == chan };
+							if (chOk and: { mt["note"].notNil } and: { mt["note"].asInteger == note }) {
+								self.go(idx);
+							};
+						};
+					};
+				};
+			}));
+
+			self[\midiDefs].add(MIDIdef.program(\ad_cue_program, { |prog, chan|
+				self[\cues].do { |cue, idx|
+					var mt = cue["midiTrigger"];
+					if (mt.isKindOf(Dictionary) and: { mt["type"].asString == "program" }) {
+						var chOk = mt["chan"].isNil or: { mt["chan"].asInteger == chan };
+						if (chOk and: { mt["program"].notNil } and: { mt["program"].asInteger == prog }) {
+							self.go(idx);
+						};
+					};
+				};
+			}));
+		};
+
+		~disableMidiControl = { |self|
+			self[\midiDefs].do(_.free);
+			self[\midiDefs].clear;
+		};
+
+		~cleanup = { |self|
+			self.stopSequencer;
+			self.disableOscControl;
+			self.disableMidiControl;
+			if (self[\cmdPeriodFunc].notNil) {
+				CmdPeriod.remove(self[\cmdPeriodFunc]);
+				self[\cmdPeriodFunc] = nil;
+			};
+		};
+	};
+
+	eng[\cmdPeriodFunc] = { eng.cleanup };
+	CmdPeriod.add(eng[\cmdPeriodFunc]);
+	eng.know = true;
+	eng
+};
+)

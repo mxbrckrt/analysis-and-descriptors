@@ -21,7 +21,7 @@ var assert = { |condBool, label|
 var finish = { |code, msg|
 	if (done.not) {
 		done = true;
-		if (mgr.notNil) { mgr.free };
+		if (mgr.notNil) { mgr.cleanup };
 		("RESULT: " ++ msg).postln;
 		if (server.serverRunning) {
 			server.quit;

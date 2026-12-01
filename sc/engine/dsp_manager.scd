@@ -106,7 +106,7 @@
 			activeChannels = activeChannels ?? { [1] };
 
 			if (self[\initialized]) {
-				self.free;
+				self.cleanup;
 			};
 
 			// Test source group sits BEFORE channelsGroup for zero-block-delay internal injection
@@ -206,7 +206,7 @@
 			self.prRegisterOsc;
 
 			// Register clean shutdown hooks
-			self[\cmdPeriodFunc] = { self.free };
+			self[\cmdPeriodFunc] = { self.cleanup };
 			self[\serverQuitFunc] = { self.prCleanupClientOnly };
 			CmdPeriod.add(self[\cmdPeriodFunc]);
 			ServerQuit.add(self[\serverQuitFunc], s);
@@ -424,7 +424,7 @@
 			self[\initialized] = false;
 		};
 
-		~free = { |self|
+		~cleanup = { |self|
 			if (self[\cmdPeriodFunc].notNil) {
 				CmdPeriod.remove(self[\cmdPeriodFunc]);
 				self[\cmdPeriodFunc] = nil;

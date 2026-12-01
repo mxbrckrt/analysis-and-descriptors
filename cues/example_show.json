@@ -1,0 +1,302 @@
+{
+  "schemaVersion": 1,
+  "name": "Example Show — 16ch Audio-Reactive Setup",
+  "targets": [
+    {
+      "id": "video",
+      "host": "127.0.0.1",
+      "port": 9000,
+      "maxRateHz": 60.0,
+      "defaultDeadband": 0.002,
+      "enabled": true
+    },
+    {
+      "id": "audio",
+      "host": "127.0.0.1",
+      "port": 8000,
+      "maxRateHz": 100.0,
+      "defaultDeadband": 0.001,
+      "enabled": true
+    },
+    {
+      "id": "lights",
+      "host": "127.0.0.1",
+      "port": 7000,
+      "maxRateHz": 30.0,
+      "defaultDeadband": 0.005,
+      "enabled": true
+    }
+  ],
+  "channels": {
+    "1": {
+      "name": "Instrument Solo",
+      "inputSource": "hardware",
+      "hwBus": 0
+    },
+    "2": {
+      "name": "Percussion",
+      "inputSource": "hardware",
+      "hwBus": 1
+    }
+  },
+  "routes": [
+    {
+      "id": "ch1_loud_video",
+      "ch": 1,
+      "source": "loudnessDb",
+      "mode": "rt",
+      "target": "video",
+      "address": "/video/ch1/loudness",
+      "gate": false,
+      "raw": false,
+      "outMin": 0.0,
+      "outMax": 1.0
+    },
+    {
+      "id": "ch1_centroid_video",
+      "ch": 1,
+      "source": "centroid",
+      "mode": "rt",
+      "target": "video",
+      "address": "/video/ch1/centroid",
+      "gate": false,
+      "raw": false,
+      "outMin": 0.0,
+      "outMax": 1.0
+    },
+    {
+      "id": "ch1_onset_video",
+      "ch": 1,
+      "source": "onset",
+      "mode": "onset",
+      "target": "video",
+      "address": "/video/ch1/onset",
+      "gate": false
+    },
+    {
+      "id": "ch1_pitch_snap_audio",
+      "ch": 1,
+      "source": "pitchMidi",
+      "mode": "snapshot",
+      "target": "audio",
+      "address": "/audio/ch1/pitch_snap",
+      "gate": false,
+      "raw": true
+    },
+    {
+      "id": "ch1_speed_lights",
+      "ch": 1,
+      "source": "speed",
+      "mode": "rt",
+      "target": "lights",
+      "address": "/lights/intensity",
+      "gate": false,
+      "raw": false,
+      "outMin": 0.0,
+      "outMax": 1.0
+    }
+  ],
+  "cues": [
+    {
+      "id": "cue_1_intro",
+      "name": "1. Intro — Enveloppe Douce",
+      "fadeTime": 1.0,
+      "dsp": {
+        "activeChannels": [1],
+        "blocks": {
+          "1": {
+            "pitch": true,
+            "spectral": true,
+            "mfccMel": false
+          }
+        }
+      },
+      "gates": {
+        "ch1_loud_video": true,
+        "ch1_centroid_video": false,
+        "ch1_onset_video": false,
+        "ch1_pitch_snap_audio": false,
+        "ch1_speed_lights": false
+      },
+      "routeOverrides": {
+        "ch1_loud_video": {
+          "outMin": 0.0,
+          "outMax": 0.5
+        }
+      },
+      "dspParams": {
+        "1": {
+          "onsetMode": 0,
+          "grainerThresh": 40.0,
+          "antibisMs": 150.0
+        }
+      },
+      "conditioningOverrides": {
+        "1": {
+          "loudnessDb": {
+            "smoothAttackMs": 20.0,
+            "smoothReleaseMs": 250.0,
+            "curve": "log"
+          }
+        }
+      },
+      "oneShots": [
+        {
+          "target": "video",
+          "address": "/scene/load",
+          "args": [1]
+        },
+        {
+          "target": "lights",
+          "address": "/lights/preset",
+          "args": ["intro", 0.2]
+        }
+      ],
+      "autoFollowSec": null,
+      "audioTriggers": [],
+      "midiTrigger": {
+        "type": "noteOn",
+        "note": 60,
+        "chan": null
+      }
+    },
+    {
+      "id": "cue_2_active",
+      "name": "2. Jeu Actif — Attaques & Pitch Snapshot",
+      "fadeTime": 1.5,
+      "dsp": {
+        "activeChannels": [1, 2],
+        "blocks": {
+          "1": {
+            "pitch": true,
+            "spectral": true,
+            "mfccMel": false
+          },
+          "2": {
+            "pitch": false,
+            "spectral": true,
+            "mfccMel": false
+          }
+        }
+      },
+      "gates": {
+        "ch1_loud_video": true,
+        "ch1_centroid_video": true,
+        "ch1_onset_video": true,
+        "ch1_pitch_snap_audio": true,
+        "ch1_speed_lights": true
+      },
+      "routeOverrides": {
+        "ch1_loud_video": {
+          "outMin": 0.0,
+          "outMax": 1.0
+        }
+      },
+      "dspParams": {
+        "1": {
+          "onsetMode": 0,
+          "grainerThresh": 32.0,
+          "antibisMs": 120.0
+        }
+      },
+      "conditioningOverrides": {
+        "1": {
+          "loudnessDb": {
+            "smoothAttackMs": 8.0,
+            "smoothReleaseMs": 100.0,
+            "curve": "lin"
+          }
+        }
+      },
+      "oneShots": [
+        {
+          "target": "video",
+          "address": "/scene/load",
+          "args": [2]
+        }
+      ],
+      "autoFollowSec": null,
+      "audioTriggers": [
+        {
+          "id": "trig_high_density",
+          "ch": 1,
+          "metric": "speed",
+          "op": ">",
+          "threshold": 0.65,
+          "holdSec": 0.8,
+          "targetCue": "cue_3_climax",
+          "cooldownSec": 3.0,
+          "oneShot": true
+        }
+      ],
+      "midiTrigger": {
+        "type": "noteOn",
+        "note": 61,
+        "chan": null
+      }
+    },
+    {
+      "id": "cue_3_climax",
+      "name": "3. Climax — Auto-Follow vers Finale",
+      "fadeTime": 0.5,
+      "gates": {
+        "ch1_loud_video": true,
+        "ch1_centroid_video": true,
+        "ch1_onset_video": true,
+        "ch1_pitch_snap_audio": true,
+        "ch1_speed_lights": true
+      },
+      "oneShots": [
+        {
+          "target": "video",
+          "address": "/scene/load",
+          "args": [3]
+        },
+        {
+          "target": "lights",
+          "address": "/lights/strobe",
+          "args": [1]
+        }
+      ],
+      "autoFollowSec": 10.0,
+      "autoFollowTarget": "cue_4_outro",
+      "audioTriggers": [],
+      "midiTrigger": {
+        "type": "noteOn",
+        "note": 62,
+        "chan": null
+      }
+    },
+    {
+      "id": "cue_4_outro",
+      "name": "4. Outro — Fermeture des Gates",
+      "fadeTime": 2.0,
+      "gates": {
+        "ch1_loud_video": false,
+        "ch1_centroid_video": false,
+        "ch1_onset_video": false,
+        "ch1_pitch_snap_audio": false,
+        "ch1_speed_lights": false
+      },
+      "oneShots": [
+        {
+          "target": "video",
+          "address": "/scene/blackout",
+          "args": [1]
+        },
+        {
+          "target": "lights",
+          "address": "/lights/blackout",
+          "args": [1]
+        }
+      ],
+      "autoFollowSec": null,
+      "audioTriggers": [],
+      "midiTrigger": {
+        "type": "noteOn",
+        "note": 63,
+        "chan": null
+      }
+    }
+  ]
+}
