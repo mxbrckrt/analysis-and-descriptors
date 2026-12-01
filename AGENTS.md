@@ -27,9 +27,10 @@ Avant toute modification :
    - Le moteur `sclang` est l'unique source de vérité (*single source of truth*) et pousse ses mises à jour d'état et de télémétrie vers l'UI.
    - Le moteur doit pouvoir tourner **100 % headless** (sans navigateur ouvert), piloté uniquement par OSC/MIDI ou par la Cuelist.
 
-2. **Séparation *OSC Gate* vs *DSP Bypass*** :
+2. **Capacité 16 canaux & Séparation *OSC Gate* vs *DSP Bypass*** :
+   - Le moteur doit supporter **16 canaux d'entrée audio indépendants** (`s.options.numInputBusChannels = 16`, indices 1..16 en UI/OSC, 0..15 côté bus SC).
    - Couper un descripteur dans une Cue doit d'abord fermer son **OSC Gate** (instantané, zéro latence de réveil, les fenêtres glissantes restent chaudes).
-   - Le bypass DSP (`node.run(false)`) est un réglage séparé et explicite pour l'économie CPU sur de longues sections.
+   - Sur 16 canaux simultanés, le **DSP Bypass** granulaire (par canal, et par bloc lourd comme Pitch / SpectralShape / MFCC) via `.run(false)` ou `ParGroup` (si `supernova`) est essentiel pour éviter de gaspiller du CPU sur les canaux inactifs.
 
 3. **Protection du réseau OSC (Anti-Saturation)** :
    - Les flux continus doivent respecter le **rate-limiting par destination** (ex. 30–60 Hz par défaut pour la vidéo) et le **deadband (`send on change`)**.

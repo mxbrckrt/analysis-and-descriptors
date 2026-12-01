@@ -50,14 +50,20 @@ Ce logiciel comble le vide entre les moteurs d'analyse audio bruts (FluCoMa, IRC
 
 ---
 
-## 4. Pipeline Fonctionnel (4 Couches)
+## 4. Pipeline Fonctionnel (4 Couches — 16 Canaux d'Entrée)
+
+Le système gère **16 canaux audio d'entrée indépendants** (`ch 1..16`, `s.options.numInputBusChannels = 16`), avec possibilité de nommer chaque source (ex. *Violon*, *Percu*, *Bus Synth 1*, etc.) et de grouper/activer uniquement les canaux utiles par Cue pour maîtriser la charge CPU.
 
 ```text
-[ Entrées Audio (1..N canaux) ]
+[ Entrées Audio (16 canaux indépendants : ch1..ch16) ]
               │
               ▼
 ┌──────────────────────────────────────────────────────────┐
-│ 1. MOTEUR DSP (scsynth)                                  │
+│ 1. MOTEUR DSP (scsynth / supernova — 16 instances)       │
+│  - Allocation modulaire : 1 SynthDef d'analyse / canal   │
+│    (activation DSP par canal + par bloc lourd : Pitch,   │
+│    SpectralShape, MFCC/MelBands pour maîtriser le CPU    │
+│    sur 16 canaux simultanés ; option ParGroup/supernova) │
 │  - Pré-traitement : Gain d'analyse, HPF (40-80 Hz), Gate │
 │  - 3 détecteurs d'attaque sélectionnables par canal/Cue :│
 │      (a) Envelope Threshold (portage grainer.gendsp)     │
@@ -115,9 +121,11 @@ Ce logiciel comble le vide entre les moteurs d'analyse audio bruts (FluCoMa, IRC
 ┌──────────────────────────────────────────────────────────┐
 │ 4. INTERFACE GRAPHIQUE (HTML / CSS / JS)                 │
 │  - Bandeau Cuelist (liste, Go/Prev/Next, Fade, Save/Load)│
-│  - Vue Analyse temps réel (vumètres, courbes, Learn,     │
-│    boutons OSC Gate instantanés, moniteur OSC sortant)   │
-│  - Inspecteur de Cue (mapping, cibles, seuils, triggers) │
+│  - Vue globale 16 canaux (bargraphes niveau/activité,    │
+│    noms de sources, statut DSP/OSC Gate par canal)       │
+│  - Vue Focus Canal (courbes temps réel, Learn, boutons   │
+│    OSC Gate par descripteur, moniteur OSC sortant)       │
+│  - Inspecteur de Cue (matrice 16ch, mapping, cibles)     │
 └──────────────────────────────────────────────────────────┘
 ```
 
