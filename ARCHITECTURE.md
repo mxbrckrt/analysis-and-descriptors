@@ -155,7 +155,7 @@ analysis-and-descriptors/
 ## 6. Feuille de Route (Ordre d'Exécution)
 
 - [x] **Étape 0 — Init & Migration** : Création du repo local `analysis-and-descriptors`, `ARCHITECTURE.md`, `AGENTS.md`, `CHANGELOG.md`.
-- [ ] **Étape 1 — Environnement SuperCollider** : Installer FluCoMa pour SuperCollider dans `~/Library/Application Support/SuperCollider/Extensions/`, vérifier la compilation et le boot `scsynth` + `sclang`.
+- [x] **Étape 1 — Environnement SuperCollider** : Installer FluCoMa pour SuperCollider dans `~/Library/Application Support/SuperCollider/Extensions/`, vérifier la compilation et le boot `scsynth` + `sclang`.
 - [ ] **Étape 2 — Noyau DSP (`scsynth`)** : Pré-traitement, 3 détecteurs d'attaque (Grainer Env + `FluidAmpSlice` + `FluidOnsetSlice` avec `antibis`/`proba`), descripteurs FluCoMa en unités perceptives, mode RT + Onset snapshot.
 - [ ] **Étape 3 — Conditionnement & Méta-descripteurs (`sclang`)** : Auto-calibration (*Learn*), normalisation/courbes, médian + S&H pitch, méta-descripteurs (`speed`, `mean`, `slope`, `variance`, `direction`).
 - [ ] **Étape 4 — Moteur Cuelist, Séquenceur & Routeur OSC (`sclang`)** : Schéma JSON des Cues, Gates OSC, deadband, rate-limiting, fades, messages *one-shot*, triggers manuels/OSC/MIDI/timer/audio.
