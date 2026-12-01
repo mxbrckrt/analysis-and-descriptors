@@ -27,7 +27,7 @@
 
 		// --- Targets Management ---
 
-		~setTarget = { |self, id, host = "127.0.0.1", port = 9000, maxRateHz = 60.0, defaultDeadband = 0.002, enabled = true|
+		~setTarget = { |self, id, host = "127.0.0.1", port = 9000, maxRateHz = 60.0, defaultDeadband = 0.002, enabled = true, appPreset = "custom"|
 			var tid = id.asString;
 			var addr = NetAddr(host.asString, port.asInteger);
 			self[\targets][tid] = IdentityDictionary[
@@ -39,7 +39,8 @@
 				\netAddr -> addr,
 				\maxRateHz -> maxRateHz.asFloat.max(0.5),
 				\defaultDeadband -> defaultDeadband.asFloat.max(0.0),
-				\enabled -> enabled.asBoolean
+				\enabled -> enabled.asBoolean,
+				\appPreset -> (appPreset ?? { "custom" }).asString
 			];
 			self[\targets][tid]
 		};

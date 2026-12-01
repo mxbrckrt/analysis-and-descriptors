@@ -129,9 +129,17 @@
 			var sr = (a["sampleRate"] ?? { 0 }).asInteger;
 			var buf = (a["hardwareBufferSize"] ?? { 0 }).asInteger;
 			var numIn = (a["numInputBusChannels"] ?? { 16 }).asInteger.clip(1, 64);
+			var outs = try { ServerOptions.outDevices.asArray } { [] };
+			var resolvedOut = if (outDev.notEmpty) {
+				outDev
+			} {
+				// Auto-match output device to input device when available so high sample rates
+				// (88.2 / 96 kHz on KT-USB, Fireface UCX, BlackHole) are never blocked by 48 kHz speakers!
+				if (inDev.notEmpty and: { outs.includesEqual(inDev) }) { inDev } { nil }
+			};
 
 			server.options.inDevice = if (inDev.notEmpty) { inDev } { nil };
-			server.options.outDevice = if (outDev.notEmpty) { outDev } { nil };
+			server.options.outDevice = resolvedOut;
 			server.options.sampleRate = if (sr > 0) { sr } { nil };
 			server.options.hardwareBufferSize = if (buf > 0) { buf } { nil };
 			server.options.numInputBusChannels = numIn;

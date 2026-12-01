@@ -39,6 +39,14 @@
 | `/ui/cmd/gate` | `[routeId: str, open: int 0\|1]` | Ouvre/ferme instantanément un **OSC Gate** (0 ms, DSP chaud). |
 | `/ui/cmd/route/range` | `[routeId: str, outMin: float, outMax: float]` | Met à jour la plage de sortie d'une route OSC. |
 | `/ui/cmd/target/enable` | `[targetId: str, enabled: int 0\|1]` | Active/désactive une destination OSC externe. |
+| `/ui/cmd/target/upsert` | `[jsonStr: str]` | Crée ou modifie dynamiquement une destination OSC (`id`, `appPreset`, `host`, `port`, `maxRateHz`, `defaultDeadband`, `enabled`). |
+| `/ui/cmd/target/delete` | `[targetId: str]` | Supprime une destination OSC. |
+| `/ui/cmd/route/upsert` | `[jsonStr: str]` | Crée ou modifie dynamiquement une route OSC (`id`, `ch`, `source`, `mode`, `target`, `address`, `outMin`, `outMax`, `raw`, `gate`). |
+| `/ui/cmd/route/delete` | `[routeId: str]` | Supprime une route OSC. |
+| `/ui/cmd/cue/add` | `[jsonStr: str]` | Crée une nouvelle Cue (capture automatiquement les Gates OSC courants si `gates` est omis). |
+| `/ui/cmd/cue/update_gates` | `[idOrIdx]` | Mémorise l'état actuel des Gates OSC dans la Cue indiquée. |
+| `/ui/cmd/cue/delete` | `[idOrIdx]` | Supprime une Cue de la Cuelist. |
+| `/ui/cmd/system/shutdown` | *(aucun)* | Arrête proprement `scsynth`, `sclang` et le bridge WebSocket (émet `/ui/system/goodbye`). |
 | `/ui/cmd/dsp/channel` | `[ch: int 1..16, active: int 0\|1]` | Active ou bypass le groupe DSP complet du canal. |
 | `/ui/cmd/dsp/block` | `[ch: int 1..16, block: str, active: int 0\|1]` | Active/bypass un bloc lourd (`pitch`, `spectral`, `mfccMel`). |
 | `/ui/cmd/dsp/param` | `[ch: int 1..16, param: str, val: float\|int]` | Modifie un paramètre DSP en temps réel (`analysisGainDb`, `hpfFreq`, `gateThreshDb`, `onsetMode`, `grainerThresh`, `grainerGain`, `antibisMs`, `proba`, `specThresh`, etc.). |
@@ -64,3 +72,4 @@
 | `/ui/osc/log` | Événementiel (capé 30/s) | `[targetId: str, address: str, kind: str, argsStr: str]` | Moniteur OSC sortant en direct (`rt`, `onset`, `snapshot`, `oneshot`). |
 | `/ui/notify` | Sur action | `[level: str, message: str]` | Notification de statut (`info`, `ok`, `warn`, `error`). |
 | `/ui/machine/info` | Sur `/sync` + `/machine/scan` | `[jsonStr: str]` | Configuration machine locale (`config/machine.json`) + listes live CoreAudio (`inDevices`, `outDevices`) et interfaces réseau (`networkInterfaces`). |
+| `/ui/system/goodbye` | Sur `/system/shutdown` | `[message: str]` | Confirme à l'UI l'arrêt propre du moteur et du bridge. |

@@ -1,25 +1,16 @@
 {
-  "schemaVersion": 1,
   "audio": {
-    "inDevice": "",
-    "outDevice": "",
-    "sampleRate": 0,
     "hardwareBufferSize": 512,
-    "numInputBusChannels": 16
+    "inDevice": "",
+    "numInputBusChannels": 16,
+    "outDevice": "",
+    "sampleRate": 0
   },
   "network": {
-    "oscInterface": "lo0",
-    "oscControlPort": 57120,
-    "uiRecvPort": 57121,
-    "uiPushPort": 57122,
-    "webHost": "127.0.0.1",
-    "webPort": 8080,
     "broadcastEnabled": false,
+    "oscControlPort": 57120,
+    "oscInterface": "lo0",
     "targetOverrides": {
-      "video": {
-        "host": "127.0.0.1",
-        "port": 9000
-      },
       "audio": {
         "host": "127.0.0.1",
         "port": 8000
@@ -27,7 +18,16 @@
       "lights": {
         "host": "127.0.0.1",
         "port": 7000
+      },
+      "video": {
+        "host": "127.0.0.1",
+        "port": 9000
       }
-    }
-  }
+    },
+    "uiPushPort": 57122,
+    "uiRecvPort": 57121,
+    "webHost": "127.0.0.1",
+    "webPort": 8080
+  },
+  "schemaVersion": 1
 }

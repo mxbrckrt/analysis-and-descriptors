@@ -11,7 +11,7 @@
 (
 ~adCreateUiServer = { |server, dsp, cond, meta, pipe, router, cuelist,
 		recvPort = 57121, uiHost = "127.0.0.1", uiPort = 57122, currentFilePath = nil,
-		machineConfig = nil, rebootAudioFunc = nil|
+		machineConfig = nil, rebootAudioFunc = nil, shutdownFunc = nil|
 	var ui = Environment.make;
 
 	ui.use {
@@ -24,6 +24,7 @@
 		~cuelist = cuelist;
 		~machineConfig = machineConfig;
 		~rebootAudioFunc = rebootAudioFunc;
+		~shutdownFunc = shutdownFunc;
 
 		~recvPort = recvPort.asInteger;
 		~uiAddr = NetAddr(uiHost.asString, uiPort.asInteger);
@@ -83,7 +84,8 @@
 					"port" -> t[\port],
 					"maxRateHz" -> t[\maxRateHz],
 					"defaultDeadband" -> t[\defaultDeadband],
-					"enabled" -> t[\enabled]
+					"enabled" -> t[\enabled],
+					"appPreset" -> (t[\appPreset] ?? { "custom" })
 				]);
 			};
 
@@ -318,6 +320,107 @@
 				if (msg.size >= 3) {
 					self[\router].setTargetEnabled(msg[1].asString, msg[2].asFloat > 0.5);
 					self.pushSnapshot;
+				};
+			});
+
+			// --- Dynamic OSC Routes, Targets & Cues CRUD ---
+			addCmd.value('/ui/cmd/route/upsert', { |msg|
+				if (msg.size >= 2) {
+					var rDict = ~adJsonParse.value(msg[1].asString);
+					var r = self[\router].setRoute(rDict);
+					self.notify("ok", "Route OSC enregistrée : " ++ r[\address]);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/route/delete', { |msg|
+				if (msg.size >= 2) {
+					var rid = msg[1].asString;
+					self[\router].removeRoute(rid);
+					self.notify("info", "Route supprimée : " ++ rid);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/target/upsert', { |msg|
+				if (msg.size >= 2) {
+					var tDict = ~adJsonParse.value(msg[1].asString);
+					var tid = (tDict["id"] ?? { "target_" ++ (self[\router][\targets].size + 1) }).asString;
+					self[\router].setTarget(
+						tid,
+						tDict["host"] ?? { "127.0.0.1" },
+						tDict["port"] ?? { 9000 },
+						tDict["maxRateHz"] ?? { 60.0 },
+						tDict["defaultDeadband"] ?? { 0.002 },
+						tDict["enabled"] ?? { true },
+						tDict["appPreset"] ?? { "custom" }
+					);
+					if (self[\machineConfig].notNil) {
+						self[\machineConfig].applyNetworkOverrides(self[\router]);
+					};
+					self.notify("ok", "Destination OSC mise à jour : " ++ tid);
+					self.pushSnapshot;
+					self.pushMachineInfo;
+				};
+			});
+
+			addCmd.value('/ui/cmd/target/delete', { |msg|
+				if (msg.size >= 2) {
+					var tid = msg[1].asString;
+					self[\router].removeTarget(tid);
+					self.notify("info", "Destination supprimée : " ++ tid);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/cue/add', { |msg|
+				if (msg.size >= 2) {
+					var cDict = ~adJsonParse.value(msg[1].asString);
+					var idx;
+					// Automatically capture current live OSC gates if none provided
+					if (cDict["gates"].isNil) {
+						var g = Dictionary.new;
+						self[\router][\routes].keysValuesDo { |rid, r| g[rid.asString] = r[\gate].asBoolean };
+						cDict["gates"] = g;
+					};
+					idx = self[\cuelist].addCue(cDict);
+					self[\cuelist].go(idx, 0.0);
+					self.notify("ok", "Cue créée : " ++ self[\cuelist][\cues][idx]["name"]);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/cue/update_gates', { |msg|
+				var target = if (msg.size >= 2) { msg[1] } { self[\cuelist][\currentCueIndex] };
+				if (target.notNil and: { self[\cuelist].updateCueGatesFromRouter(target) }) {
+					self.notify("ok", "Gates OSC mémorisés dans la Cue active");
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/cue/delete', { |msg|
+				if (msg.size >= 2) {
+					var idOrIdx = msg[1];
+					if (self[\cuelist].removeCue(idOrIdx)) {
+						self.notify("info", "Cue supprimée");
+						self.pushSnapshot;
+					};
+				};
+			});
+
+			// --- Clean System Shutdown from GUI ---
+			addCmd.value('/ui/cmd/system/shutdown', { |msg|
+				"[ui_server] Shutdown requested from GUI.".postln;
+				self.notify("info", "Arrêt propre du moteur SuperCollider...");
+				if (self[\shutdownFunc].notNil) {
+					self[\shutdownFunc].value;
+				} {
+					SystemClock.sched(0.3, {
+						self.cleanup;
+						if (self[\server].serverRunning) { self[\server].quit };
+						SystemClock.sched(0.3, { 0.exit; nil });
+						nil
+					});
 				};
 			});
 

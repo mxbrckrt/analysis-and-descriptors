@@ -77,7 +77,8 @@
 						t["port"] ?? { 9000 },
 						t["maxRateHz"] ?? { 60.0 },
 						t["defaultDeadband"] ?? { 0.002 },
-						t["enabled"] ?? { true }
+						t["enabled"] ?? { true },
+						t["appPreset"] ?? { "custom" }
 					);
 				};
 			};
@@ -144,7 +145,8 @@
 					"port" -> (t[\basePort] ?? { t[\port] }),
 					"maxRateHz" -> t[\maxRateHz],
 					"defaultDeadband" -> t[\defaultDeadband],
-					"enabled" -> t[\enabled]
+					"enabled" -> t[\enabled],
+					"appPreset" -> (t[\appPreset] ?? { "custom" })
 				]);
 			};
 
@@ -220,6 +222,40 @@
 			if (c["fadeTime"].isNil) { c["fadeTime"] = 0.0 };
 			self[\cues].add(c);
 			self[\cues].size - 1
+		};
+
+		~removeCue = { |self, idOrIndex|
+			var idx = self.resolveCueIndex(idOrIndex);
+			if (idx.notNil) {
+				self[\cues].removeAt(idx);
+				if (self[\currentCueIndex] == idx) {
+					self[\currentCueIndex] = nil;
+					self[\currentCueId] = nil;
+				} {
+					if (self[\currentCueIndex].notNil and: { self[\currentCueIndex] > idx }) {
+						self[\currentCueIndex] = self[\currentCueIndex] - 1;
+					};
+				};
+				true
+			} {
+				false
+			}
+		};
+
+		// Snapshot currently open/closed OSC Gates into an existing Cue
+		~updateCueGatesFromRouter = { |self, idOrIndex|
+			var idx = self.resolveCueIndex(idOrIndex);
+			if (idx.notNil) {
+				var cue = self[\cues][idx];
+				var gDict = Dictionary.new;
+				self[\osc][\routes].keysValuesDo { |rid, r|
+					gDict[rid.asString] = r[\gate].asBoolean;
+				};
+				cue["gates"] = gDict;
+				true
+			} {
+				false
+			}
 		};
 
 		// --- Cue Recall, Fades, One-Shots, Auto-Follow & Audio Triggers ---

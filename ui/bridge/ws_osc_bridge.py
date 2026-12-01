@@ -200,6 +200,7 @@ class WsOscBridge:
         self.clients: Set[asyncio.StreamWriter] = set()
         self.udp_protocol: OscUdpProtocol | None = None
         self.http_server: asyncio.AbstractServer | None = None
+        self.stop_event: asyncio.Event | None = None
 
     def send_osc_to_sc(self, address: str, args: List[Any]) -> None:
         if self.udp_protocol and self.udp_protocol.transport:
@@ -300,6 +301,12 @@ class WsOscBridge:
                         osc_args = obj.get("args", [])
                         if osc_addr.startswith("/") and isinstance(osc_args, list):
                             self.send_osc_to_sc(osc_addr, osc_args)
+                            if osc_addr == "/ui/cmd/system/shutdown":
+                                print("[bridge] Shutdown requested from GUI; closing bridge after relay...", flush=True)
+                                self.broadcast_osc("/ui/system/goodbye", ["Moteur SuperCollider et bridge arrêtés proprement."])
+                                if self.stop_event is not None:
+                                    loop = asyncio.get_running_loop()
+                                    loop.call_later(0.6, self.stop_event.set)
                     except Exception as exc:
                         print(f"[bridge] Invalid WS payload: {exc}", file=sys.stderr)
         except (asyncio.IncompleteReadError, ConnectionResetError, BrokenPipeError):
@@ -404,6 +411,7 @@ async def main_async(args: argparse.Namespace) -> None:
     await bridge.start()
 
     stop_event = asyncio.Event()
+    bridge.stop_event = stop_event
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         try:

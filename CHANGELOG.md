@@ -2,6 +2,23 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.0.9] - 2026-12-01
+### Ergonomie Régie/Novice, 96 kHz sans conflit, OSC Dynamique & Arrêt GUI
+- **Support 96 kHz & cohabitation multi-applis** (`sc/engine/machine_config.scd`) :
+  - Appariement automatique `outDevice = inDevice` lorsque la sortie est laissée sur *Auto* (évite qu'un haut-parleur interne 48 kHz bloque une interface 96 kHz comme `KT-USB` 24ch ou `Fireface UCX`).
+  - Recommandation explicite de `sampleRate = 0` (*Auto — suivre la carte son*) pour éviter tout conflit d'horloge avec Max/MSP ou Ableton Live tout en tournant à 96 kHz quand la carte son est réglée à 96 kHz.
+- **Refonte ergonomique orientée Régie / Novices** (`ui/web/index.html`, `styles.css`, `app.js`) :
+  - **Cuelist au premier plan** (colonne principale spacieuse, gros boutons transport, `+ Nouvelle Cue`, `Mémoriser Gates`).
+  - **Mode Régie (défaut)** vs **Mode Avancé** (masque les paramètres DSP techniques jusqu'au clic).
+  - **Graphes `OFF` par défaut** : le Canvas disparaît complètement (`display: none`) lorsqu'il est désactivé ; seuls les canaux actifs sont affichés par défaut (`Voir les 16 canaux` en un clic).
+- **Messages & destinations OSC dynamiques selon l'appli cible** (`sc/engine/osc_router.scd`, `cuelist.scd`, `ui_server.scd`, `ui/web/`) :
+  - Commandes CRUD live `/ui/cmd/target/upsert`, `/ui/cmd/target/delete`, `/ui/cmd/route/upsert`, `/ui/cmd/route/delete`, `/ui/cmd/cue/add`, `/ui/cmd/cue/update_gates`, `/ui/cmd/cue/delete`.
+  - Modales d'édition directe avec **presets par logiciel** (Resolume Arena/Avenue, TouchDesigner, Max/MSP, Millumin/MadMapper, Lumière/DMX, QLab/Chataigne, Personnalisé) générant automatiquement les adresses OSC tout en restant éditables librement.
+- **Arrêt complet depuis la GUI** (`⏻ Quitter`) :
+  - Commande `/ui/cmd/system/shutdown` → arrêt propre de `scsynth`, `sclang` (`0.exit`) et du bridge (`ws_osc_bridge.py`) après envoi de `/ui/system/goodbye` au navigateur.
+- **Documentation utilisateur complète** : rédaction de [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) + modale **`? Aide`** intégrée dans l'UI + mise à jour de [`docs/osc-protocol.md`](docs/osc-protocol.md).
+- Vérification : test `KT-USB` à 96 kHz OK (`sampleRate=96000.0`) ; suite E2E [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **24/24 PASS** (incluant création dynamique Resolume, création de Cue live et arrêt complet `rc=0` du bridge et de `sclang`).
+
 ## [0.0.8] - 2026-12-01
 ### Robustesse du redémarrage audio (`sc/main.scd` & `sc/engine/ui_server.scd`)
 - Correction du crash `ERROR: Message 'at' not understood` lors d'un changement de carte son / fréquence après un échec CoreAudio (ex. `96000 Hz` demandé sur un périphérique qui ne le supporte pas) :

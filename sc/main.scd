@@ -210,10 +210,21 @@ startEngineAfterBoot = {
 		};
 
 		if (enableUiServer) {
+			var shutdownFunc = {
+				"[main] Clean shutdown triggered from GUI...".postln;
+				SystemClock.sched(0.15, {
+					if (uiSrv.notNil) { uiSrv.cleanup };
+					cuelist.cleanup;
+					dsp.cleanup;
+					if (server.serverRunning) { server.quit };
+					SystemClock.sched(0.45, { 0.exit; nil });
+					nil
+				});
+			};
 			uiSrv = ~adCreateUiServer.value(
 				server, dsp, cond, meta, pipe, router, cuelist,
 				uiRecvPort, uiPushHost, uiPushPort, cuelistPath,
-				machineConfig, rebootAudioFunc
+				machineConfig, rebootAudioFunc, shutdownFunc
 			);
 			uiSrv.start;
 		};

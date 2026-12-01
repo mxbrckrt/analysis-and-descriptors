@@ -3,260 +3,297 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>analysis-and-descriptors — 16ch Audio Analysis &amp; OSC Cuelist</title>
+  <title>analysis-and-descriptors — Régie Analyse Audio &amp; Cuelist OSC</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
   <div id="app" class="app-shell">
     <!-- ================================================================ -->
-    <!-- 1. TOP CUELIST & ENGINE TRANSPORT BAR                            -->
+    <!-- 1. TOP BAR (SOBRE & CLAIRE)                                      -->
     <!-- ================================================================ -->
     <header class="topbar">
       <div class="brand">
-        <span class="brand-dot" id="conn-dot" title="WebSocket / sclang status"></span>
+        <span class="brand-dot" id="conn-dot" title="Connexion moteur SuperCollider"></span>
         <div>
           <div class="brand-title">analysis-and-descriptors</div>
-          <div class="brand-sub" id="project-name">En attente du moteur sclang…</div>
+          <div class="brand-sub" id="project-name">Connexion au moteur audio…</div>
         </div>
       </div>
 
-      <div class="transport">
-        <button class="btn" id="btn-prev" title="Cue précédente (←)">◀ Prev</button>
-        <button class="btn btn-primary" id="btn-go" title="Rappeler la Cue sélectionnée">▶ GO</button>
-        <button class="btn btn-accent" id="btn-next" title="Cue suivante (→ / Espace)">Next ▶</button>
-        <button class="btn btn-danger" id="btn-stop" title="Stop timers &amp; triggers audio">■ Stop</button>
-
-        <label class="inline-field" title="Fade override en secondes (vide = fadeTime de la Cue)">
-          <span>Fade (s)</span>
-          <input type="number" id="fade-override" min="0" max="60" step="0.1" placeholder="auto" />
-        </label>
-
-        <div class="active-cue-pill">
-          <span class="pill-label">ACTIVE CUE</span>
-          <span class="pill-value" id="active-cue-label">—</span>
-        </div>
+      <div class="view-switches">
+        <button class="btn btn-sm" id="btn-toggle-mode" title="Basculer entre la vue Régie simplifiée et les réglages DSP avancés">
+          Mode : <strong>Régie</strong>
+        </button>
+        <button class="btn btn-sm" id="btn-toggle-graphs" title="Afficher ou masquer complètement les courbes indicatives">
+          Graphes : <strong>OFF</strong>
+        </button>
+        <button class="btn btn-sm" id="btn-setup" title="Choisir la carte son, la fréquence et les ports réseau (hors Cues)">
+          ⚙ Audio &amp; Réseau
+        </button>
+        <button class="btn btn-sm" id="btn-help" title="Guide rapide d'utilisation">
+          ? Aide
+        </button>
       </div>
 
       <div class="topbar-right">
-        <button class="btn btn-sm" id="btn-setup" title="Configuration locale : carte son, sample rate, ports réseau OSC (hors Cues)">⚙ Audio &amp; Réseau</button>
-        <button class="btn btn-sm" id="btn-save" title="Sauvegarder la Cuelist JSON">Save JSON</button>
-        <button class="btn btn-sm" id="btn-sync" title="Resynchroniser l'état avec sclang">Sync</button>
+        <button class="btn btn-sm" id="btn-save" title="Enregistrer la Cuelist et les routes dans le fichier JSON">
+          Sauver Cuelist
+        </button>
         <div class="engine-metrics">
-          <span id="in-dev-readout" title="Carte son d'entrée active">Audio: défaut</span>
-          <span>DSP <strong id="cpu-readout">0.0%</strong></span>
-          <span id="sr-readout">48 kHz</span>
-          <span class="conn-badge" id="conn-label">OFFLINE</span>
+          <span id="in-dev-readout" title="Carte son d'entrée active">Audio : défaut</span>
+          <span id="sr-readout">— kHz</span>
+          <span>CPU <strong id="cpu-readout">0.0%</strong></span>
+          <span class="conn-badge" id="conn-label">HORS LIGNE</span>
         </div>
+        <button class="btn btn-danger btn-sm" id="btn-quit" title="Arrêter proprement SuperCollider, le bridge et l'interface">
+          ⏻ Quitter
+        </button>
       </div>
     </header>
 
     <!-- ================================================================ -->
-    <!-- 2. GLOBAL 16-CHANNEL OVERVIEW MATRIX                             -->
+    <!-- 2. MAIN TWO-COLUMN STAGE WORKSPACE (CUELIST FIRST!)              -->
     <!-- ================================================================ -->
-    <section class="panel overview-panel">
+    <main class="stage-grid">
+      <!-- LEFT / HERO: CUELIST & TRANSPORT -->
+      <section class="panel cuelist-hero">
+        <div class="panel-header">
+          <div>
+            <h2>Cuelist — Conduite de Spectacle</h2>
+            <div class="panel-hint">Double-clic sur une Cue pour l'activer · Raccourcis : <code>Espace</code> / <code>→</code> Suivante · <code>←</code> Précédente</div>
+          </div>
+          <div class="header-actions">
+            <span class="badge" id="cue-count-badge">0 Cues</span>
+            <button class="btn btn-sm" id="btn-cue-capture" title="Mémoriser l'état actuel des boutons OSC (ON/OFF) dans la Cue active">
+              Mémoriser Gates
+            </button>
+            <button class="btn btn-accent btn-sm" id="btn-cue-new" title="Créer une nouvelle Cue avec l'état actuel des Gates OSC">
+              + Nouvelle Cue
+            </button>
+          </div>
+        </div>
+
+        <!-- BIG STAGE TRANSPORT -->
+        <div class="stage-transport">
+          <button class="btn btn-lg" id="btn-prev" title="Cue précédente (←)">◀ Précédente</button>
+          <button class="btn btn-primary btn-lg" id="btn-go" title="Activer la Cue sélectionnée">▶ GO</button>
+          <button class="btn btn-accent btn-lg" id="btn-next" title="Cue suivante (Espace / →)">Suivante ▶</button>
+          <button class="btn btn-danger" id="btn-stop" title="Stopper les fades, auto-follows et triggers audio">■ Stop</button>
+
+          <label class="inline-field" title="Forcer la durée de transition en secondes (vide = durée prévue dans la Cue)">
+            <span>Fade (s)</span>
+            <input type="number" id="fade-override" min="0" max="60" step="0.1" placeholder="auto" />
+          </label>
+        </div>
+
+        <!-- ACTIVE CUE BANNER -->
+        <div class="active-cue-banner">
+          <div>
+            <div class="banner-kicker">CUE ACTIVE</div>
+            <div class="banner-title" id="active-cue-label">Aucune Cue active</div>
+          </div>
+          <div class="banner-meta" id="cue-details">Sélectionnez une Cue et cliquez sur GO.</div>
+        </div>
+
+        <!-- SPACIOUS CUELIST TABLE -->
+        <div id="cuelist-items" class="cuelist-items"></div>
+      </section>
+
+      <!-- RIGHT: COMPACT INDICATORS + DYNAMIC OSC ROUTING -->
+      <section class="side-column">
+        <!-- COMPACT AUDIO INDICATORS (ONLY ACTIVE CHANNELS BY DEFAULT) -->
+        <div class="panel indicators-panel">
+          <div class="panel-header">
+            <div class="header-title-group">
+              <h2>Entrées Audio</h2>
+              <span class="badge" id="active-ch-badge">1 actif / 16</span>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-xs" id="btn-show-all-ch" title="Afficher ou replier les 16 canaux">
+                Voir les 16 canaux
+              </button>
+              <button class="btn btn-warn btn-xs" id="btn-learn" title="Calibrer automatiquement les niveaux min/max du canal sélectionné (jouez 3-5 s puis cliquez Stop)">
+                ● Learn (Ch <span id="learn-ch-num">1</span>)
+              </button>
+              <button class="btn btn-xs" id="btn-test-source" title="Injecter un signal test interne silencieux sur le canal sélectionné">
+                Test OFF
+              </button>
+            </div>
+          </div>
+
+          <div id="channels-strip" class="channels-strip"></div>
+
+          <!-- COMPACT INDICATORS FOR FOCUSED CHANNEL -->
+          <div class="compact-readouts">
+            <div class="mini-ro">
+              <span class="mini-ro-lbl">Volume</span>
+              <strong id="ro-loud">-∞ dB</strong>
+            </div>
+            <div class="mini-ro">
+              <span class="mini-ro-lbl">Hauteur</span>
+              <strong id="ro-pitch">—</strong>
+            </div>
+            <div class="mini-ro">
+              <span class="mini-ro-lbl">Brillance</span>
+              <strong id="ro-cent">—</strong>
+            </div>
+            <div class="mini-ro">
+              <span class="mini-ro-lbl">Densité / Tempo</span>
+              <strong id="ro-speed">0.0/s</strong>
+            </div>
+          </div>
+
+          <!-- COLLAPSIBLE INDICATIVE GRAPH (COMPLETELY HIDDEN WHEN OFF!) -->
+          <div id="graph-section" class="scope-wrap hidden">
+            <canvas id="scope-canvas" width="640" height="125"></canvas>
+            <div class="scope-legend">
+              <span class="dot-loud">Volume</span>
+              <span class="dot-cent">Brillance</span>
+              <span class="dot-pitch">Hauteur</span>
+              <span class="dot-env">Enveloppe</span>
+              <span class="dot-onset">Attaque</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- DYNAMIC OSC ROUTING & DESTINATIONS -->
+        <div class="panel osc-panel">
+          <div class="panel-header">
+            <div>
+              <h2>Envois OSC &amp; Destinations</h2>
+              <div class="panel-hint">Adresses dynamiques selon le logiciel cible · Bouton ON/OFF = Gate instantané</div>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-xs" id="btn-add-target">+ Appli cible</button>
+              <button class="btn btn-accent btn-xs" id="btn-add-route">+ Route OSC</button>
+            </div>
+          </div>
+
+          <div id="targets-bar" class="targets-bar"></div>
+          <div id="all-routes-table" class="routes-table"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ================================================================ -->
+    <!-- 3. ADVANCED DRAWER (HIDDEN IN DEFAULT "RÉGIE" MODE!)             -->
+    <!-- ================================================================ -->
+    <section id="advanced-panel" class="panel advanced-panel hidden">
       <div class="panel-header">
-        <h2>Vue Globale — 16 Canaux d'Entrée</h2>
-        <div class="panel-hint">Clic sur un canal = Focus · <span class="legend-dsp">DSP</span> = Bypass scsynth · <span class="legend-gate">G</span> = OSC Gates ouverts</div>
+        <div class="header-title-group">
+          <h2>Réglages Avancés — Canal <span id="focus-ch-num">1</span></h2>
+          <input type="text" id="focus-ch-name" class="ch-name-input" placeholder="Nom de la source…" />
+          <button class="btn btn-xs" id="btn-focus-dsp">DSP ON</button>
+          <button class="btn btn-xs" id="btn-blk-pitch" title="Activer/couper le calcul de hauteur sur ce canal">Bloc Pitch</button>
+          <button class="btn btn-xs" id="btn-blk-spectral" title="Activer/couper l'analyse spectrale sur ce canal">Bloc Spectral</button>
+          <button class="btn btn-xs" id="btn-blk-mfcc" title="Activer/couper MFCC & MelBands (plus gourmand en CPU)">Bloc MFCC/Mel</button>
+          <button class="btn btn-xs" id="btn-learn-reset">Reset Calibration</button>
+          <select id="test-mode-select" title="Type de signal de test interne">
+            <option value="0">Signal test : 440 Hz pulsé</option>
+            <option value="1">Signal test : Sustain + transitoires</option>
+            <option value="2">Signal test : Notes legato (timbre)</option>
+            <option value="3">Signal test : Rafale 25 Hz (test antibis)</option>
+          </select>
+        </div>
       </div>
-      <div id="channels-grid" class="channels-grid"></div>
+
+      <div class="advanced-grid">
+        <div class="subpanel">
+          <h3>Pré-traitement &amp; Détection d'Attaques</h3>
+          <div class="param-grid">
+            <label>
+              <span>Algorithme d'attaque</span>
+              <select id="param-onsetMode">
+                <option value="0">0 — Enveloppe Grainer (percussif / net)</option>
+                <option value="1">1 — FluidAmpSlice (robuste sur son tenu)</option>
+                <option value="2">2 — FluidOnsetSlice (spectral / legato)</option>
+              </select>
+            </label>
+            <label>
+              <span>Gain d'analyse (<em id="val-analysisGainDb">0.0</em> dB)</span>
+              <input type="range" id="param-analysisGainDb" min="-24" max="36" step="0.5" value="0" />
+            </label>
+            <label>
+              <span>Coupe-bas HPF (<em id="val-hpfFreq">40</em> Hz)</span>
+              <input type="range" id="param-hpfFreq" min="20" max="500" step="5" value="40" />
+            </label>
+            <label>
+              <span>Seuil Noise Gate (<em id="val-gateThreshDb">-90</em> dB)</span>
+              <input type="range" id="param-gateThreshDb" min="-120" max="-10" step="1" value="-90" />
+            </label>
+            <label>
+              <span>Grainer Sensibilité (<em id="val-grainerGain">4.0</em>×)</span>
+              <input type="range" id="param-grainerGain" min="1" max="10" step="0.2" value="4" />
+            </label>
+            <label>
+              <span>Grainer Seuil (<em id="val-grainerThresh">40</em> %)</span>
+              <input type="range" id="param-grainerThresh" min="1" max="100" step="1" value="40" />
+            </label>
+            <label>
+              <span>Antibis / Verrouillage (<em id="val-antibisMs">150</em> ms)</span>
+              <input type="range" id="param-antibisMs" min="0" max="2000" step="10" value="150" />
+            </label>
+            <label>
+              <span>Probabilité d'envoi (<em id="val-proba">100</em> %)</span>
+              <input type="range" id="param-proba" min="0" max="100" step="1" value="100" />
+            </label>
+            <label>
+              <span>Seuil OnsetSlice (<em id="val-specThresh">0.50</em>)</span>
+              <input type="range" id="param-specThresh" min="0.05" max="2.0" step="0.05" value="0.5" />
+            </label>
+          </div>
+        </div>
+
+        <div class="subpanel">
+          <div class="subpanel-head">
+            <h3>Moniteur OSC Sortant (Direct)</h3>
+            <div>
+              <button class="btn btn-xs" id="btn-osc-pause">Pause</button>
+              <button class="btn btn-xs" id="btn-osc-clear">Effacer</button>
+            </div>
+          </div>
+          <div class="osc-stats-line" id="osc-stats-line">RT: 0 · Prio: 0 · RateDrop: 0 · Deadband: 0</div>
+          <div id="osc-monitor" class="osc-monitor"></div>
+        </div>
+      </div>
     </section>
 
     <!-- ================================================================ -->
-    <!-- 3. MAIN WORKSPACE: CHANNEL FOCUS (LEFT) + CUE INSPECTOR (RIGHT)  -->
+    <!-- MODAL 1 : CONFIGURATION MACHINE (AUDIO & RÉSEAU — HORS CUES)     -->
     <!-- ================================================================ -->
-    <main class="workspace">
-      <!-- LEFT: FOCUS CHANNEL -->
-      <section class="panel focus-panel">
-        <div class="panel-header">
-          <div class="focus-title-row">
-            <h2>Focus Canal <span id="focus-ch-num">1</span></h2>
-            <input type="text" id="focus-ch-name" class="ch-name-input" placeholder="Nom de la source…" />
-            <button class="btn btn-sm" id="btn-focus-dsp">DSP ON</button>
-            <button class="btn btn-sm" id="btn-blk-pitch" title="Bypass DSP bloc Pitch">Pitch</button>
-            <button class="btn btn-sm" id="btn-blk-spectral" title="Bypass DSP bloc SpectralShape">Spectral</button>
-            <button class="btn btn-sm" id="btn-blk-mfcc" title="Bypass DSP bloc MFCC/MelBands">MFCC/Mel</button>
-          </div>
-          <div class="focus-actions">
-            <button class="btn btn-warn btn-sm" id="btn-learn">● LEARN (p05/p95)</button>
-            <button class="btn btn-sm" id="btn-learn-reset">Reset Cal</button>
-            <div class="test-source-bar">
-              <select id="test-mode-select" title="Mode signal de test interne">
-                <option value="0">Test: 440Hz Pulsé</option>
-                <option value="1">Test: Sustain + Trans</option>
-                <option value="2">Test: Legato Timbre</option>
-                <option value="3">Test: Rafale 25Hz</option>
-              </select>
-              <button class="btn btn-sm" id="btn-test-source">Test OFF</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- LIVE 60FPS CANVAS OSCILLOSCOPE -->
-        <div class="scope-wrap">
-          <canvas id="scope-canvas" width="900" height="210"></canvas>
-          <div class="scope-legend">
-            <span class="dot-loud">Loudness</span>
-            <span class="dot-cent">Centroid</span>
-            <span class="dot-pitch">Pitch</span>
-            <span class="dot-env">Grainer Env</span>
-            <span class="dot-speed">Speed</span>
-            <span class="dot-onset">Onset</span>
-          </div>
-        </div>
-
-        <!-- LIVE NUMERIC READOUTS (PERCEPTIVE + META) -->
-        <div class="readouts-grid">
-          <div class="readout-card">
-            <div class="ro-label">Loudness</div>
-            <div class="ro-val" id="ro-loud">-∞ dB</div>
-            <div class="ro-sub" id="ro-loud-sub">norm 0.00 · mean 0.00</div>
-          </div>
-          <div class="readout-card">
-            <div class="ro-label">Pitch (S&amp;H + Médian)</div>
-            <div class="ro-val" id="ro-pitch">— MIDI</div>
-            <div class="ro-sub" id="ro-pitch-sub">conf 0.00</div>
-          </div>
-          <div class="readout-card">
-            <div class="ro-label">Spectral Centroid</div>
-            <div class="ro-val" id="ro-cent">— MIDI</div>
-            <div class="ro-sub" id="ro-cent-sub">flatness — dB · nov 0.00</div>
-          </div>
-          <div class="readout-card">
-            <div class="ro-label">Meta Speed / Tempo</div>
-            <div class="ro-val" id="ro-speed">0.00</div>
-            <div class="ro-sub" id="ro-speed-sub">0.0 evts/s · 0 BPM</div>
-          </div>
-        </div>
-
-        <!-- DSP PREPROC & ONSET CONTROLS -->
-        <div class="controls-split">
-          <div class="subpanel">
-            <h3>Pré-traitement &amp; Détecteur d'Attaque</h3>
-            <div class="param-grid">
-              <label>
-                <span>Détecteur</span>
-                <select id="param-onsetMode">
-                  <option value="0">0 — Grainer Env (gendsp)</option>
-                  <option value="1">1 — FluidAmpSlice</option>
-                  <option value="2">2 — FluidOnsetSlice</option>
-                </select>
-              </label>
-              <label>
-                <span>Gain Analyse (<em id="val-analysisGainDb">0</em> dB)</span>
-                <input type="range" id="param-analysisGainDb" min="-24" max="36" step="0.5" value="0" />
-              </label>
-              <label>
-                <span>HPF (<em id="val-hpfFreq">40</em> Hz)</span>
-                <input type="range" id="param-hpfFreq" min="20" max="500" step="5" value="40" />
-              </label>
-              <label>
-                <span>Noise Gate (<em id="val-gateThreshDb">-90</em> dB)</span>
-                <input type="range" id="param-gateThreshDb" min="-120" max="-10" step="1" value="-90" />
-              </label>
-              <label>
-                <span>Grainer Gain (<em id="val-grainerGain">4.0</em>×)</span>
-                <input type="range" id="param-grainerGain" min="1" max="10" step="0.2" value="4" />
-              </label>
-              <label>
-                <span>Grainer Thresh (<em id="val-grainerThresh">40</em> %)</span>
-                <input type="range" id="param-grainerThresh" min="1" max="100" step="1" value="40" />
-              </label>
-              <label>
-                <span>Antibis (<em id="val-antibisMs">150</em> ms)</span>
-                <input type="range" id="param-antibisMs" min="0" max="2000" step="10" value="150" />
-              </label>
-              <label>
-                <span>Proba Bernoulli (<em id="val-proba">100</em> %)</span>
-                <input type="range" id="param-proba" min="0" max="100" step="1" value="100" />
-              </label>
-              <label>
-                <span>OnsetSlice Thresh (<em id="val-specThresh">0.50</em>)</span>
-                <input type="range" id="param-specThresh" min="0.05" max="2.0" step="0.05" value="0.5" />
-              </label>
-            </div>
-          </div>
-
-          <div class="subpanel">
-            <div class="subpanel-head">
-              <h3>Moniteur OSC Sortant (Live)</h3>
-              <div>
-                <button class="btn btn-xs" id="btn-osc-pause">Pause</button>
-                <button class="btn btn-xs" id="btn-osc-clear">Clear</button>
-              </div>
-            </div>
-            <div class="osc-stats-line" id="osc-stats-line">RT: 0 · Priority: 0 · RateDrop: 0 · Deadband: 0</div>
-            <div id="osc-monitor" class="osc-monitor"></div>
-          </div>
-        </div>
-
-        <!-- FOCUSED CHANNEL OSC GATES -->
-        <div class="subpanel">
-          <h3>OSC Gates du Canal <span id="focus-gates-ch">1</span> (Instantanés — DSP reste chaud)</h3>
-          <div id="focus-routes-list" class="gates-strip"></div>
-        </div>
-      </section>
-
-      <!-- RIGHT: CUE INSPECTOR & CUELIST -->
-      <aside class="panel inspector-panel">
-        <div class="panel-header">
-          <h2>Cuelist &amp; Inspecteur</h2>
-          <span class="badge" id="cue-count-badge">0 Cues</span>
-        </div>
-
-        <div id="cuelist-items" class="cuelist-items"></div>
-
-        <div class="inspector-section">
-          <h3>Matrice de Routage &amp; OSC Gates</h3>
-          <div id="all-routes-table" class="routes-table"></div>
-        </div>
-
-        <div class="inspector-section">
-          <h3>Destinations OSC (Targets)</h3>
-          <div id="targets-list" class="targets-list"></div>
-        </div>
-
-        <div class="inspector-section">
-          <h3>Détails Cue Active (One-Shots &amp; Triggers)</h3>
-          <div id="cue-details" class="cue-details"></div>
-        </div>
-      </aside>
-    </main>
-
-    <!-- MACHINE SETUP MODAL (AUDIO & NETWORK — NEVER SAVED IN CUES) -->
     <div id="setup-modal" class="modal-backdrop hidden">
       <div class="modal-card">
         <div class="modal-header">
           <div>
             <h2>Configuration Machine — Audio &amp; Réseau OSC</h2>
-            <div class="modal-sub">Enregistré dans <code>config/machine.json</code> — <strong>jamais</strong> sauvé dans les fichiers de Cues (<code>cues/*.json</code>).</div>
+            <div class="modal-sub">Enregistré localement dans <code>config/machine.json</code> — <strong>jamais</strong> sauvé dans les Cues.</div>
           </div>
           <div class="modal-head-actions">
-            <button class="btn btn-sm" id="btn-setup-rescan">↻ Rafraîchir périphériques</button>
+            <button class="btn btn-sm" id="btn-setup-rescan">↻ Rafraîchir</button>
             <button class="btn btn-sm" id="btn-setup-close">✕ Fermer</button>
           </div>
         </div>
 
         <div class="modal-body">
-          <!-- AUDIO HARDWARE -->
           <div class="setup-section">
-            <h3>1. Carte Son &amp; Fréquence d'Échantillonnage (<code>scsynth</code>)</h3>
+            <h3>1. Carte Son &amp; Fréquence d'Échantillonnage</h3>
             <div class="setup-grid">
               <label>
-                <span>Carte son d'entrée (Input 1..16)</span>
+                <span>Carte son d'entrée (16 canaux)</span>
                 <select id="cfg-inDevice"></select>
               </label>
               <label>
-                <span>Carte son de sortie (Output)</span>
+                <span>Carte son de sortie</span>
                 <select id="cfg-outDevice"></select>
               </label>
               <label>
                 <span>Fréquence d'échantillonnage</span>
                 <select id="cfg-sampleRate">
-                  <option value="0">Auto (défaut carte son)</option>
-                  <option value="44100">44 100 Hz</option>
-                  <option value="48000">48 000 Hz</option>
-                  <option value="88200">88 200 Hz</option>
-                  <option value="96000">96 000 Hz</option>
+                  <option value="0">Auto — suivre la carte son (recommandé)</option>
+                  <option value="44100">44 100 Hz (forcer)</option>
+                  <option value="48000">48 000 Hz (forcer)</option>
+                  <option value="88200">88 200 Hz (forcer)</option>
+                  <option value="96000">96 000 Hz (forcer)</option>
                 </select>
               </label>
               <label>
@@ -270,15 +307,17 @@
                 </select>
               </label>
             </div>
+            <div class="setup-tip">
+              💡 <strong>Conseil multi-applis &amp; 96 kHz :</strong> laissez <em>Sortie</em> sur <strong>Auto (même carte que l'entrée)</strong> et <em>Fréquence</em> sur <strong>Auto</strong>. Le moteur suivra automatiquement la fréquence déjà réglée sur votre carte son (ex. 96 kHz sur KT-USB / Fireface) sans conflit avec Max/MSP ou Ableton.
+            </div>
             <div class="setup-actions">
               <button class="btn btn-primary" id="btn-apply-audio">Appliquer &amp; Redémarrer Audio</button>
-              <span class="setup-note">Redémarre <code>scsynth</code> et restaure automatiquement la Cue active.</span>
+              <span class="setup-note">Rollback automatique en cas d'incompatibilité CoreAudio.</span>
             </div>
           </div>
 
-          <!-- NETWORK & OSC PORTS -->
           <div class="setup-section">
-            <h3>2. Interface Réseau Machine &amp; Ports d'Envoi OSC</h3>
+            <h3>2. Interface Réseau &amp; Ports d'Envoi OSC</h3>
             <div class="setup-grid">
               <label>
                 <span>Interface réseau machine (pour l'envoi OSC)</span>
@@ -289,9 +328,9 @@
                 <input type="number" id="cfg-oscControlPort" min="1024" max="65535" value="57120" />
               </label>
               <label>
-                <span>Bind Interface Web (prochain lancement)</span>
+                <span>Accès Interface Web (prochain lancement)</span>
                 <select id="cfg-webHost">
-                  <option value="127.0.0.1">Localhost uniquement (127.0.0.1)</option>
+                  <option value="127.0.0.1">Cet ordinateur uniquement (127.0.0.1)</option>
                   <option value="0.0.0.0">Réseau local / Tablette (0.0.0.0)</option>
                 </select>
               </label>
@@ -302,20 +341,219 @@
             </div>
 
             <div class="iface-quickbar">
-              <span>Remplir les cibles OSC avec :</span>
-              <button class="btn btn-xs" id="btn-fill-localhost">127.0.0.1 (Localhost)</button>
-              <button class="btn btn-xs" id="btn-fill-iface-ip">IP de l'interface sélectionnée</button>
-              <button class="btn btn-xs" id="btn-fill-iface-bc">Broadcast de l'interface</button>
+              <span>Remplir les cibles avec :</span>
+              <button class="btn btn-xs" id="btn-fill-localhost">127.0.0.1</button>
+              <button class="btn btn-xs" id="btn-fill-iface-ip">IP de l'interface</button>
+              <button class="btn btn-xs" id="btn-fill-iface-bc">Broadcast (.255)</button>
             </div>
 
             <div id="cfg-targets-overrides" class="target-overrides-list"></div>
 
             <div class="setup-actions">
               <button class="btn btn-accent" id="btn-apply-network">Appliquer Réseau OSC (sans coupure audio)</button>
-              <span class="setup-note">Surcharge uniquement les IP/ports locaux de cette machine, sans modifier la Cuelist.</span>
             </div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- MODAL 2 : ÉDITEUR DE ROUTE OSC DYNAMIQUE                         -->
+    <!-- ================================================================ -->
+    <div id="route-modal" class="modal-backdrop hidden">
+      <div class="modal-card modal-sm">
+        <div class="modal-header">
+          <div>
+            <h2 id="route-modal-title">Nouvelle Route OSC</h2>
+            <div class="modal-sub">L'adresse OSC s'adapte automatiquement au logiciel cible, ou peut être saisie librement.</div>
+          </div>
+          <button class="btn btn-sm" id="btn-route-close">✕</button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="rt-id" />
+          <div class="setup-grid">
+            <label>
+              <span>Canal d'entrée (1..16)</span>
+              <select id="rt-ch"></select>
+            </label>
+            <label>
+              <span>Application / Destination cible</span>
+              <select id="rt-target"></select>
+            </label>
+            <label>
+              <span>Descripteur audio</span>
+              <select id="rt-source">
+                <optgroup label="Essentiels">
+                  <option value="loudnessDb">Volume (Loudness)</option>
+                  <option value="onset">Attaque (Impulsion Onset)</option>
+                  <option value="pitchMidi">Hauteur (Pitch MIDI)</option>
+                  <option value="pitchHz">Hauteur (Pitch Hz)</option>
+                  <option value="centroid">Brillance (Spectral Centroid)</option>
+                  <option value="flatness">Bruit / Densité spectrale (Flatness)</option>
+                  <option value="novelty">Changement de timbre (Novelty)</option>
+                </optgroup>
+                <optgroup label="Méta-descripteurs musicaux">
+                  <option value="speed">Vitesse / Activité rythmique (0..1)</option>
+                  <option value="onsetDensity">Densité d'attaques (evts/s)</option>
+                  <option value="tempoBpm">Tempo estimé (BPM)</option>
+                  <option value="loudness_mean">Volume moyen (fenêtre)</option>
+                  <option value="loudness_slope">Tendance Volume (crescendo/decresc.)</option>
+                  <option value="centroid_mean">Brillance moyenne</option>
+                  <option value="centroid_slope">Tendance Brillance</option>
+                </optgroup>
+                <optgroup label="Spectre détaillé &amp; Vecteurs">
+                  <option value="spread">Dispersion spectrale (Spread)</option>
+                  <option value="rolloffLow">Rolloff Bas (5 %)</option>
+                  <option value="rolloffMid">Rolloff Médian (50 %)</option>
+                  <option value="rolloffHigh">Rolloff Haut (95 %)</option>
+                  <option value="crest">Crête spectrale (Crest)</option>
+                  <option value="grainerEnv">Enveloppe Grainer</option>
+                  <option value="mfcc">MFCC (13 coefficients)</option>
+                  <option value="mel">MelBands (16 bandes)</option>
+                </optgroup>
+              </select>
+            </label>
+            <label>
+              <span>Mode d'envoi</span>
+              <select id="rt-mode">
+                <option value="rt">Continu (temps réel, anti-saturation)</option>
+                <option value="onset">Impulsion immédiate sur attaque</option>
+                <option value="snapshot">Snapshot (valeur figée à l'attaque)</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="full-field">
+            <span>Adresse OSC envoyée <button type="button" class="btn btn-xs" id="btn-rt-autogen">↻ Auto selon appli cible</button></span>
+            <input type="text" id="rt-address" placeholder="/video/ch1/loudness" />
+          </label>
+
+          <div class="setup-grid">
+            <label>
+              <span>Valeur Min sortie</span>
+              <input type="number" id="rt-outMin" step="0.05" value="0" />
+            </label>
+            <label>
+              <span>Valeur Max sortie</span>
+              <input type="number" id="rt-outMax" step="0.05" value="1" />
+            </label>
+          </div>
+
+          <div class="setup-grid">
+            <label class="checkbox-label">
+              <input type="checkbox" id="rt-raw" />
+              <span>Envoyer en unité brute (dB / MIDI / Hz)</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="rt-gate" checked />
+              <span>OSC Gate ouvert immédiatement</span>
+            </label>
+          </div>
+
+          <div class="setup-actions">
+            <button class="btn btn-primary" id="btn-rt-save">Enregistrer la Route OSC</button>
+            <button class="btn btn-danger hidden" id="btn-rt-delete">Supprimer</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- MODAL 3 : ÉDITEUR DE DESTINATION OSC (TARGET + PRESET APPLI)     -->
+    <!-- ================================================================ -->
+    <div id="target-modal" class="modal-backdrop hidden">
+      <div class="modal-card modal-sm">
+        <div class="modal-header">
+          <div>
+            <h2>Destination OSC (Application cible)</h2>
+            <div class="modal-sub">Choisissez le logiciel récepteur pour adapter automatiquement les adresses et le débit max.</div>
+          </div>
+          <button class="btn btn-sm" id="btn-target-close">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="setup-grid">
+            <label>
+              <span>Identifiant (ex. video, resolume, max)</span>
+              <input type="text" id="tg-id" placeholder="resolume" />
+            </label>
+            <label>
+              <span>Logiciel cible (preset d'adresses)</span>
+              <select id="tg-preset">
+                <option value="resolume">Resolume Arena / Avenue</option>
+                <option value="touchdesigner">TouchDesigner</option>
+                <option value="max">Max/MSP / Pure Data</option>
+                <option value="millumin">Millumin / MadMapper</option>
+                <option value="lights">Lumière / Console DMX-OSC</option>
+                <option value="qlab">QLab / Chataigne</option>
+                <option value="custom">Personnalisé</option>
+              </select>
+            </label>
+            <label>
+              <span>Adresse IP</span>
+              <input type="text" id="tg-host" value="127.0.0.1" />
+            </label>
+            <label>
+              <span>Port UDP</span>
+              <input type="number" id="tg-port" min="1" max="65535" value="7000" />
+            </label>
+            <label>
+              <span>Débit max continu (Hz)</span>
+              <input type="number" id="tg-rate" min="1" max="200" value="60" />
+            </label>
+            <label>
+              <span>Deadband (anti-doublon)</span>
+              <input type="number" id="tg-deadband" min="0" max="1" step="0.001" value="0.002" />
+            </label>
+          </div>
+          <div class="setup-actions">
+            <button class="btn btn-primary" id="btn-tg-save">Enregistrer la Destination</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- MODAL 4 : AIDE RAPIDE NOVICE                                     -->
+    <!-- ================================================================ -->
+    <div id="help-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2>Guide Rapide — Mode d'Emploi</h2>
+            <div class="modal-sub">Documentation complète disponible dans <code>docs/USER_GUIDE.md</code></div>
+          </div>
+          <button class="btn btn-sm" id="btn-help-close">✕ Fermer</button>
+        </div>
+        <div class="modal-body help-body">
+          <div class="help-step">
+            <strong>1. Régler la carte son (une seule fois)</strong>
+            <p>Cliquez sur <strong>⚙ Audio &amp; Réseau</strong>. Choisissez votre <em>Carte son d'entrée</em>, laissez <em>Sortie</em> et <em>Fréquence</em> sur <strong>Auto</strong> (pour suivre la fréquence de la carte son, même à 96 kHz, sans conflit avec Max ou Ableton), puis cliquez <strong>Appliquer &amp; Redémarrer Audio</strong>. Ces réglages ne sont jamais sauvés dans les Cues.</p>
+          </div>
+          <div class="help-step">
+            <strong>2. Calibrer un instrument avec « Learn »</strong>
+            <p>Cliquez sur un canal actif, appuyez sur <strong>● Learn</strong>, faites jouer le musicien de sa nuance la plus douce à la plus forte pendant 5 secondes, puis cliquez <strong>■ Stop Learn</strong>. Les sorties OSC sont désormais calibrées proprement entre <code>0.0</code> et <code>1.0</code>.</p>
+          </div>
+          <div class="help-step">
+            <strong>3. Configurer les messages OSC selon votre logiciel</strong>
+            <p>Dans <strong>Envois OSC &amp; Destinations</strong>, cliquez sur <strong>+ Appli cible</strong> (Resolume, TouchDesigner, Max/MSP, Millumin, Lumière…) puis <strong>+ Route OSC</strong> (ou cliquez sur <strong>✎</strong> d'une route existante). L'adresse OSC se génère automatiquement selon le logiciel cible et reste modifiable librement.</p>
+          </div>
+          <div class="help-step">
+            <strong>4. Construire &amp; jouer votre Cuelist</strong>
+            <p>Ouvrez/fermez les boutons <strong>ON/OFF</strong> (<em>OSC Gates</em> : coupure instantanée sans latence), puis cliquez <strong>+ Nouvelle Cue</strong> (ou <strong>Mémoriser Gates</strong>) et <strong>Sauver Cuelist</strong>. En concert : <code>Espace</code> ou <code>→</code> passe à la Cue suivante.</p>
+          </div>
+          <div class="help-step">
+            <strong>5. Quitter proprement</strong>
+            <p>Cliquez sur <strong>⏻ Quitter</strong> en haut à droite pour arrêter proprement SuperCollider (<code>scsynth</code> + <code>sclang</code>) et le serveur web en une seule action.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SHUTDOWN CONFIRMATION OVERLAY -->
+    <div id="shutdown-overlay" class="modal-backdrop hidden">
+      <div class="modal-card modal-sm shutdown-card">
+        <h2>Moteur arrêté proprement</h2>
+        <p id="shutdown-msg">SuperCollider (<code>scsynth</code> + <code>sclang</code>) et le bridge WebSocket sont arrêtés. Vous pouvez fermer cet onglet.</p>
       </div>
     </div>
 

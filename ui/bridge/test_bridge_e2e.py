@@ -113,6 +113,7 @@ async def run_e2e():
             "onsets": 0,
             "osc_logs": [],
             "notifies": [],
+            "goodbyes": [],
         }
 
         async def pump(duration: float):
@@ -131,6 +132,8 @@ async def run_e2e():
                             received["snapshots"].append(json.loads(args[0]))
                         elif addr == "/ui/machine/info" and args:
                             received["machine_infos"].append(json.loads(args[0]))
+                        elif addr == "/ui/system/goodbye":
+                            received["goodbyes"].append(args)
                         elif addr == "/ui/telem/overview":
                             received["overview_count"] += 1
                             received["last_overview_len"] = len(args)
@@ -245,7 +248,35 @@ async def run_e2e():
             if tmp_cue_file.exists():
                 tmp_cue_file.unlink()
 
+        # 10. Dynamic OSC target + route upsert & new Cue creation
+        send_cmd("/ui/cmd/target/upsert", [json.dumps({
+            "id": "resolume", "appPreset": "resolume", "host": "127.0.0.1", "port": 7001, "maxRateHz": 60, "enabled": True
+        })])
+        send_cmd("/ui/cmd/route/upsert", [json.dumps({
+            "id": "ch1_res_op", "ch": 1, "source": "loudnessDb", "mode": "rt",
+            "target": "resolume", "address": "/composition/layers/1/video/opacity/values", "gate": True
+        })])
+        send_cmd("/ui/cmd/cue/add", [json.dumps({"id": "cue_5_live", "name": "5. Live Test", "fadeTime": 0.5})])
+        await writer.drain()
+        await pump(0.4)
+        snap4 = received["snapshots"][-1]
+        has_res_target = any(t["id"] == "resolume" and t.get("appPreset") == "resolume" for t in snap4.get("targets", []))
+        has_res_route = any(r["id"] == "ch1_res_op" and r["address"] == "/composition/layers/1/video/opacity/values" for r in snap4.get("routes", []))
+        check(has_res_target and has_res_route, "Dynamic Resolume target & route created live via WS")
+        check(len(snap4.get("cues", [])) == 5 and snap4.get("currentCueId") == "cue_5_live",
+              f"Dynamic Cue created & activated (cues={len(snap4.get('cues', []))}, active={snap4.get('currentCueId')})")
+
+        # 11. Clean GUI shutdown: /ui/cmd/system/shutdown stops both sclang/scsynth and bridge!
+        send_cmd("/ui/cmd/system/shutdown", [])
+        await writer.drain()
+        await pump(0.5)
+        check(len(received["goodbyes"]) >= 1, "Received /ui/system/goodbye confirmation before shutdown")
         writer.close()
+
+        # Wait up to 3 seconds for BOTH bridge and sclang to exit cleanly on their own
+        await asyncio.sleep(1.5)
+        check(bridge_proc.poll() is not None, f"Bridge exited cleanly on GUI shutdown (rc={bridge_proc.poll()})")
+        check(sc_proc.poll() is not None, f"sclang exited cleanly on GUI shutdown (rc={sc_proc.poll()})")
     finally:
         for proc in (bridge_proc, sc_proc):
             try:
