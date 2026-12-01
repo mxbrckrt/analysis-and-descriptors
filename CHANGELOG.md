@@ -2,6 +2,20 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.0.3] - 2026-12-01
+### Étape 2 — Noyau DSP 16 canaux (`scsynth` + FluCoMa + portage `grainer.gendsp`)
+- Nettoyage de l'ancienne extension `ChurchBell` (`x86_64`) dans `~/Library/Application Support/SuperCollider/Extensions/` : boot `scsynth` désormais 100 % propre (0 erreur `dlopen`).
+- Création de [`sc/synthdefs/ad_synthdefs.scd`](sc/synthdefs/ad_synthdefs.scd) avec architecture modulaire en 5 blocs par canal (+ `\ad_test_source` pour tests headless reproductibles) :
+  - `\ad_preproc` : sélection entrée hardware (`SoundIn`) ou bus interne de test, gain d'analyse dédié (dB), HPF bypassable, noise gate à hystérésis (`Schmidt.kr`).
+  - `\ad_onset_loud` : `FluidLoudness` (dB, True Peak, dérivée) + 3 détecteurs d'attaque sélectionnables par canal : (0) portage fidèle de `grainer.gendsp` (suiveur asymétrique `slideAttackMs`/`slideDecayMs`, gain d'enveloppe séparé, `Schmidt.ar`), (1) `FluidAmpSlice`, (2) `FluidOnsetSlice` + verrouillage `antibisMs` et porte Bernoulli `proba` communs + déclenchement OSC immédiat `/ad/dsp/onset` et bus trigger `T2K.kr`.
+  - `\ad_pitch` : `FluidPitch` en unités perceptives (MIDI + Hz + Confidence), double mode RT + Onset Snapshot (délai configurable `snapshotDelayMs`).
+  - `\ad_spectral` : `FluidSpectralShape` (centroid, spread, skewness, kurtosis, 3 rolloffs 5 %/50 %/95 % façon Data Knot, flatness dB, crest dB, dérivées) + `FluidNoveltyFeature`, double mode RT + Onset Snapshot.
+  - `\ad_mfcc_mel` : `FluidMFCC` (13 coeffs, `startCoeff: 1`) + `FluidMelBands` (16 bandes), double mode RT + Onset Snapshot (bypassé par défaut).
+- Création de [`sc/engine/dsp_manager.scd`](sc/engine/dsp_manager.scd) : gestionnaire des 16 canaux indépendants (`1..16`), groupes/bus privés, **DSP Bypass granulaire** (`.run(false)` par canal en préservant l'état de bypass individuel des blocs lourds `\pitch`, `\spectral`, `\mfccMel`), routage automatique des paramètres, injection de sources de test internes et dispatch `SendReply` vers callbacks `sclang`.
+- Ajout de la suite de vérification headless [`sc/tests/test_dsp_core.scd`](sc/tests/test_dsp_core.scd).
+- Mise à jour de `ARCHITECTURE.md` (Étape 2 cochée).
+- Vérification : test audio/OSC live headless via `sclang sc/tests/test_dsp_core.scd` (`PASS`, 19/19 assertions, exit code 0 ; CPU 1 canal = 0,3 %, 16 canaux Pitch+Spectral simultanés = ~26–32 %).
+
 ## [0.0.2] - 2026-12-01
 ### Étape 1 — Environnement SuperCollider & FluCoMa
 - Installation de **FluCoMa v1.0.10** (`FluidCorpusManipulation`, binaire universel `arm64`/`x86_64`, 57 plugins `.scx`) dans `~/Library/Application Support/SuperCollider/Extensions/FluidCorpusManipulation` pour SuperCollider 3.13.0.

@@ -1,0 +1,457 @@
+// analysis-and-descriptors — 16-channel DSP Manager (sclang <-> scsynth)
+//
+// Manages 16 independent input channels (logical indices 1..16, SC hardware buses 0..15),
+// per-channel Groups and private Buses, granular DSP Bypass (.run(false) per channel
+// and per heavy block: \pitch, \spectral, \mfccMel), parameter routing, internal test
+// source injection, and SendReply OSC dispatch to downstream sclang stages.
+
+(
+~adCreateDspManager = { |server, numChannels = 16|
+	var mgr = Environment.make;
+	var paramRouting;
+
+	server = server ?? { Server.default };
+
+	// Map each parameter name to the Synth block that owns it
+	paramRouting = IdentityDictionary[
+		// ad_preproc
+		\inBus -> \preproc,
+		\useExtBus -> \preproc,
+		\analysisGainDb -> \preproc,
+		\hpfFreq -> \preproc,
+		\hpfBypass -> \preproc,
+		\gateThreshDb -> \preproc,
+		\gateHystDb -> \preproc,
+		\gateAttackMs -> \preproc,
+		\gateReleaseMs -> \preproc,
+
+		// ad_onset_loud
+		\onsetMode -> \onsetLoud,
+		\onsetUseGate -> \onsetLoud,
+		\antibisMs -> \onsetLoud,
+		\proba -> \onsetLoud,
+		\grainerGain -> \onsetLoud,
+		\grainerThresh -> \onsetLoud,
+		\grainerHyst -> \onsetLoud,
+		\slideAttackMs -> \onsetLoud,
+		\slideDecayMs -> \onsetLoud,
+		\ampFastUp -> \onsetLoud,
+		\ampFastDown -> \onsetLoud,
+		\ampSlowUp -> \onsetLoud,
+		\ampSlowDown -> \onsetLoud,
+		\ampOnThresh -> \onsetLoud,
+		\ampOffThresh -> \onsetLoud,
+		\ampFloor -> \onsetLoud,
+		\ampMinSlice -> \onsetLoud,
+		\ampHpf -> \onsetLoud,
+		\onsetMetric -> \onsetLoud,
+		\specThresh -> \onsetLoud,
+		\specMinSlice -> \onsetLoud,
+		\specFilterSize -> \onsetLoud,
+		\specFrameDelta -> \onsetLoud,
+
+		// ad_pitch
+		\pitchAlgo -> \pitch,
+		\pitchMinFreq -> \pitch,
+		\pitchMaxFreq -> \pitch,
+
+		// ad_spectral
+		\specMinFreq -> \spectral,
+		\specMaxFreq -> \spectral,
+		\noveltyAlgo -> \spectral,
+
+		// shared across multiple blocks
+		\replyRate -> \allAnalyzers,
+		\rtEnabled -> \allAnalyzers,
+		\snapshotEnabled -> \snapshotBlocks,
+		\snapshotDelayMs -> \snapshotBlocks
+	];
+
+	mgr.use {
+		~server = server;
+		~numChannels = numChannels;
+		~initialized = false;
+		~testGroup = nil;
+		~channelsGroup = nil;
+		~channels = Array.newClear(numChannels); // 0-indexed internally, API uses 1..numChannels
+		~oscFuncs = List.new;
+		~listeners = IdentityDictionary[
+			\loud -> nil,
+			\onset -> nil,
+			\pitch -> nil,
+			\spectral -> nil,
+			\mfcc -> nil,
+			\mel -> nil,
+			\snapshotPitch -> nil,
+			\snapshotSpectral -> nil,
+			\snapshotMfcc -> nil,
+			\snapshotMel -> nil
+		];
+		~cmdPeriodFunc = nil;
+		~serverQuitFunc = nil;
+
+		// Validate logical channel index (1..numChannels) -> returns 0-based index
+		~prCheckCh = { |self, ch|
+			var idx = ch.asInteger - 1;
+			if ((idx < 0) or: { idx >= self[\numChannels] }) {
+				Error(("Channel index out of range (1.." ++ self[\numChannels] ++ "): " ++ ch)).throw;
+			};
+			idx
+		};
+
+		// Allocate all 16 channel Groups, Buses, Synths, and internal OSCFunc listeners
+		// Must be called inside a Routine (calls server.sync) after ~adLoadSynthDefs
+		~init = { |self, activeChannels|
+			var s = self[\server];
+			activeChannels = activeChannels ?? { [1] };
+
+			if (self[\initialized]) {
+				self.free;
+			};
+
+			// Test source group sits BEFORE channelsGroup for zero-block-delay internal injection
+			self[\testGroup] = Group.head(s);
+			self[\channelsGroup] = Group.after(self[\testGroup]);
+
+			self[\numChannels].do { |i|
+				var chId = i + 1;
+				var chGroup = Group.tail(self[\channelsGroup]);
+				var buses = IdentityDictionary[
+					\extBus -> Bus.audio(s, 1),
+					\rawBus -> Bus.audio(s, 1),
+					\sigBus -> Bus.audio(s, 1),
+					\preBus -> Bus.control(s, 3),
+					\onsetTrigBus -> Bus.control(s, 1),
+					\loudBus -> Bus.control(s, 4),
+					\pitchBus -> Bus.control(s, 3),
+					\spectralBus -> Bus.control(s, 12)
+				];
+				var synths = IdentityDictionary[
+					\preproc -> Synth(\ad_preproc, [
+						\inBus, i,
+						\extBus, buses[\extBus].index,
+						\useExtBus, 0,
+						\rawBus, buses[\rawBus].index,
+						\sigBus, buses[\sigBus].index,
+						\preBus, buses[\preBus].index
+					], chGroup, \addToTail),
+
+					\onsetLoud -> Synth(\ad_onset_loud, [
+						\chId, chId,
+						\rawBus, buses[\rawBus].index,
+						\preBus, buses[\preBus].index,
+						\onsetTrigBus, buses[\onsetTrigBus].index,
+						\loudBus, buses[\loudBus].index
+					], chGroup, \addToTail),
+
+					\pitch -> Synth(\ad_pitch, [
+						\chId, chId,
+						\sigBus, buses[\sigBus].index,
+						\onsetTrigBus, buses[\onsetTrigBus].index,
+						\pitchBus, buses[\pitchBus].index
+					], chGroup, \addToTail),
+
+					\spectral -> Synth(\ad_spectral, [
+						\chId, chId,
+						\sigBus, buses[\sigBus].index,
+						\onsetTrigBus, buses[\onsetTrigBus].index,
+						\spectralBus, buses[\spectralBus].index
+					], chGroup, \addToTail),
+
+					\mfccMel -> Synth(\ad_mfcc_mel, [
+						\chId, chId,
+						\sigBus, buses[\sigBus].index,
+						\onsetTrigBus, buses[\onsetTrigBus].index
+					], chGroup, \addToTail)
+				];
+
+				self[\channels][i] = IdentityDictionary[
+					\chId -> chId,
+					\name -> ("Ch " ++ chId),
+					\group -> chGroup,
+					\buses -> buses,
+					\synths -> synths,
+					\testSynth -> nil,
+					\active -> false,
+					\blockActive -> IdentityDictionary[
+						\pitch -> true,
+						\spectral -> true,
+						\mfccMel -> false // optional heavy block bypassed by default
+					],
+					\params -> IdentityDictionary.new,
+					\latest -> IdentityDictionary[
+						\loud -> nil,
+						\onset -> nil,
+						\pitch -> nil,
+						\spectral -> nil,
+						\mfcc -> nil,
+						\mel -> nil,
+						\snapshotPitch -> nil,
+						\snapshotSpectral -> nil,
+						\snapshotMfcc -> nil,
+						\snapshotMel -> nil
+					]
+				];
+			};
+
+			s.sync;
+
+			// Apply initial active/bypass states
+			self[\numChannels].do { |i|
+				var chId = i + 1;
+				var isAct = activeChannels.includes(chId);
+				self.setChannelActive(chId, isAct);
+			};
+
+			self.prRegisterOsc;
+
+			// Register clean shutdown hooks
+			self[\cmdPeriodFunc] = { self.free };
+			self[\serverQuitFunc] = { self.prCleanupClientOnly };
+			CmdPeriod.add(self[\cmdPeriodFunc]);
+			ServerQuit.add(self[\serverQuitFunc], s);
+
+			self[\initialized] = true;
+			s.sync;
+			("[dsp_manager] Initialized " ++ self[\numChannels] ++ " channels (active: " ++ activeChannels ++ ").").postln;
+		};
+
+		~prRegisterOsc = { |self|
+			var addHandler = { |path, key, parser|
+				var fn = OSCFunc({ |msg|
+					var chId = msg[3].asInteger;
+					var idx = chId - 1;
+					if ((idx >= 0) and: { idx < self[\numChannels] }) {
+						var data = parser.value(msg[4..]);
+						var cb = self[\listeners][key];
+						self[\channels][idx][\latest][key] = data;
+						if (cb.notNil) { cb.value(chId, data) };
+					};
+				}, path, self[\server].addr);
+				self[\oscFuncs].add(fn);
+			};
+
+			addHandler.value('/ad/dsp/loud', \loud, { |v|
+				IdentityDictionary[
+					\loudnessDb -> v[0],
+					\truePeakDb -> v[1],
+					\loudnessDeriv -> v[2],
+					\grainerEnv -> v[3],
+					\rmsDb -> v[4],
+					\peakDb -> v[5],
+					\gateOpen -> v[6]
+				]
+			});
+
+			addHandler.value('/ad/dsp/onset', \onset, { |v|
+				IdentityDictionary[
+					\onsetMode -> v[0].asInteger,
+					\loudnessDb -> v[1],
+					\truePeakDb -> v[2],
+					\grainerEnv -> v[3],
+					\gateOpen -> v[4]
+				]
+			});
+
+			addHandler.value('/ad/dsp/pitch', \pitch, { |v|
+				IdentityDictionary[
+					\pitchMidi -> v[0],
+					\pitchHz -> v[1],
+					\pitchConf -> v[2]
+				]
+			});
+
+			addHandler.value('/ad/dsp/snapshot/pitch', \snapshotPitch, { |v|
+				IdentityDictionary[
+					\pitchMidi -> v[0],
+					\pitchHz -> v[1],
+					\pitchConf -> v[2]
+				]
+			});
+
+			addHandler.value('/ad/dsp/spectral', \spectral, { |v|
+				IdentityDictionary[
+					\centroid -> v[0],
+					\spread -> v[1],
+					\skewness -> v[2],
+					\kurtosis -> v[3],
+					\rolloffLow -> v[4],
+					\rolloffMid -> v[5],
+					\rolloffHigh -> v[6],
+					\flatness -> v[7],
+					\crest -> v[8],
+					\novelty -> v[9],
+					\centroidDeriv -> v[10],
+					\flatnessDeriv -> v[11]
+				]
+			});
+
+			addHandler.value('/ad/dsp/snapshot/spectral', \snapshotSpectral, { |v|
+				IdentityDictionary[
+					\centroid -> v[0],
+					\spread -> v[1],
+					\skewness -> v[2],
+					\kurtosis -> v[3],
+					\rolloffLow -> v[4],
+					\rolloffMid -> v[5],
+					\rolloffHigh -> v[6],
+					\flatness -> v[7],
+					\crest -> v[8],
+					\novelty -> v[9],
+					\centroidDeriv -> v[10],
+					\flatnessDeriv -> v[11]
+				]
+			});
+
+			addHandler.value('/ad/dsp/mfcc', \mfcc, { |v| v.asArray });
+			addHandler.value('/ad/dsp/mel', \mel, { |v| v.asArray });
+			addHandler.value('/ad/dsp/snapshot/mfcc', \snapshotMfcc, { |v| v.asArray });
+			addHandler.value('/ad/dsp/snapshot/mel', \snapshotMel, { |v| v.asArray });
+		};
+
+		// Register callback for any stream key (\loud, \onset, \pitch, \spectral, \mfcc, \mel, \snapshot*)
+		~on = { |self, key, func|
+			self[\listeners][key] = func;
+		};
+
+		// Granular DSP Bypass: enable/disable entire channel Group while preserving per-block bypass state
+		~setChannelActive = { |self, ch, bool|
+			var idx = self.prCheckCh(ch);
+			var chDict = self[\channels][idx];
+			chDict[\active] = bool.asBoolean;
+			chDict[\group].run(chDict[\active]);
+			if (chDict[\active]) {
+				// Re-apply per-block bypasses because Group:run(true) wakes all child nodes
+				[\pitch, \spectral, \mfccMel].do { |blk|
+					chDict[\synths][blk].run(chDict[\blockActive][blk]);
+				};
+			};
+		};
+
+		// Granular DSP Bypass: enable/disable individual heavy block (\pitch, \spectral, \mfccMel)
+		~setBlockActive = { |self, ch, blockSym, bool|
+			var idx = self.prCheckCh(ch);
+			var chDict = self[\channels][idx];
+			if (chDict[\blockActive].includesKey(blockSym).not) {
+				Error(("Unknown bypassable block: " ++ blockSym ++ " (expected \\pitch, \\spectral, \\mfccMel)")).throw;
+			};
+			chDict[\blockActive][blockSym] = bool.asBoolean;
+			if (chDict[\active]) {
+				chDict[\synths][blockSym].run(chDict[\blockActive][blockSym]);
+			};
+		};
+
+		// Set any DSP parameter by name; routes automatically to the owning Synth(s)
+		~setParam = { |self, ch, key, value|
+			var idx = self.prCheckCh(ch);
+			var chDict = self[\channels][idx];
+			var target = paramRouting[key.asSymbol];
+			if (target.isNil) {
+				Error(("Unknown DSP parameter: " ++ key)).throw;
+			};
+			chDict[\params][key.asSymbol] = value;
+			switch (target,
+				\allAnalyzers, {
+					[\onsetLoud, \pitch, \spectral, \mfccMel].do { |blk|
+						chDict[\synths][blk].set(key, value);
+					};
+				},
+				\snapshotBlocks, {
+					[\pitch, \spectral, \mfccMel].do { |blk|
+						chDict[\synths][blk].set(key, value);
+					};
+				},
+				{
+					chDict[\synths][target].set(key, value);
+				}
+			);
+		};
+
+		~setChannelName = { |self, ch, name|
+			var idx = self.prCheckCh(ch);
+			self[\channels][idx][\name] = name.asString;
+		};
+
+		// Switch between hardware SoundIn (0..15) and internal test bus
+		~setInputSource = { |self, ch, mode = \hardware, hwBus|
+			var idx = self.prCheckCh(ch);
+			if (hwBus.notNil) {
+				self.setParam(ch, \inBus, hwBus.asInteger);
+			};
+			self.setParam(ch, \useExtBus, if (mode == \internal) { 1 } { 0 });
+		};
+
+		// Start a silent synthetic test signal feeding channel ch's internal extBus
+		~startTestSource = { |self, ch, mode = 0, freq = 440.0, rate = 2.0, amp = 0.5|
+			var idx = self.prCheckCh(ch);
+			var chDict = self[\channels][idx];
+			self.stopTestSource(ch);
+			self.setInputSource(ch, \internal);
+			chDict[\testSynth] = Synth(\ad_test_source, [
+				\outBus, chDict[\buses][\extBus].index,
+				\mode, mode,
+				\freq, freq,
+				\rate, rate,
+				\amp, amp
+			], self[\testGroup], \addToTail);
+		};
+
+		~stopTestSource = { |self, ch|
+			var idx = self.prCheckCh(ch);
+			var chDict = self[\channels][idx];
+			if (chDict[\testSynth].notNil) {
+				chDict[\testSynth].free;
+				chDict[\testSynth] = nil;
+			};
+		};
+
+		~getChannel = { |self, ch|
+			var idx = self.prCheckCh(ch);
+			self[\channels][idx]
+		};
+
+		~prCleanupClientOnly = { |self|
+			self[\oscFuncs].do(_.free);
+			self[\oscFuncs].clear;
+			self[\channels].do { |chDict|
+				if (chDict.notNil) {
+					chDict[\buses].do(_.free);
+				};
+			};
+			self[\channels] = Array.newClear(self[\numChannels]);
+			self[\testGroup] = nil;
+			self[\channelsGroup] = nil;
+			self[\initialized] = false;
+		};
+
+		~free = { |self|
+			if (self[\cmdPeriodFunc].notNil) {
+				CmdPeriod.remove(self[\cmdPeriodFunc]);
+				self[\cmdPeriodFunc] = nil;
+			};
+			if (self[\serverQuitFunc].notNil) {
+				ServerQuit.remove(self[\serverQuitFunc], self[\server]);
+				self[\serverQuitFunc] = nil;
+			};
+			self[\oscFuncs].do(_.free);
+			self[\oscFuncs].clear;
+			if (self[\server].serverRunning) {
+				if (self[\testGroup].notNil) { self[\testGroup].free };
+				if (self[\channelsGroup].notNil) { self[\channelsGroup].free };
+			};
+			self[\channels].do { |chDict|
+				if (chDict.notNil) {
+					chDict[\buses].do(_.free);
+				};
+			};
+			self[\channels] = Array.newClear(self[\numChannels]);
+			self[\testGroup] = nil;
+			self[\channelsGroup] = nil;
+			self[\initialized] = false;
+		};
+	};
+
+	mgr.know = true;
+	mgr
+};
+)
