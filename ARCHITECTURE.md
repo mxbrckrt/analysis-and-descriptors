@@ -157,7 +157,7 @@ analysis-and-descriptors/
 - [x] **Étape 0 — Init & Migration** : Création du repo local `analysis-and-descriptors`, `ARCHITECTURE.md`, `AGENTS.md`, `CHANGELOG.md`.
 - [x] **Étape 1 — Environnement SuperCollider** : Installer FluCoMa pour SuperCollider dans `~/Library/Application Support/SuperCollider/Extensions/`, vérifier la compilation et le boot `scsynth` + `sclang`.
 - [x] **Étape 2 — Noyau DSP (`scsynth`)** : Pré-traitement, 3 détecteurs d'attaque (Grainer Env + `FluidAmpSlice` + `FluidOnsetSlice` avec `antibis`/`proba`), descripteurs FluCoMa en unités perceptives, mode RT + Onset snapshot.
-- [ ] **Étape 3 — Conditionnement & Méta-descripteurs (`sclang`)** : Auto-calibration (*Learn*), normalisation/courbes, médian + S&H pitch, méta-descripteurs (`speed`, `mean`, `slope`, `variance`, `direction`).
+- [x] **Étape 3 — Conditionnement & Méta-descripteurs (`sclang`)** : Auto-calibration (*Learn*), normalisation/courbes, médian + S&H pitch, méta-descripteurs (`speed`, `mean`, `slope`, `variance`, `direction`).
 - [ ] **Étape 4 — Moteur Cuelist, Séquenceur & Routeur OSC (`sclang`)** : Schéma JSON des Cues, Gates OSC, deadband, rate-limiting, fades, messages *one-shot*, triggers manuels/OSC/MIDI/timer/audio.
 - [ ] **Étape 5 — Interface HTML + Bridge WebSocket↔OSC** : Protocole OSC interne documenté (`docs/osc-protocol.md`), bridge local léger, UI web réactive (Cuelist, monitoring temps réel, inspecteur de Cue).
 - [ ] **Étape 6 — Validation Live** : Tests avec sources réelles (micro/audio) vers récepteurs OSC (Max/MSP, TouchDesigner, Resolume, moniteur OSC) et ajustements ergonomiques.

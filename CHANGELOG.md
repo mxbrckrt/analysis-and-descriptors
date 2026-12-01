@@ -2,6 +2,23 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.0.4] - 2026-12-01
+### Étape 3 — Conditionnement & Méta-descripteurs (`sclang`)
+- Création de [`sc/engine/conditioning.scd`](sc/engine/conditioning.scd) (16 canaux × tous descripteurs scalaires) :
+  - Plages perceptives par défaut alignées sur Data Knot (`dk_descriptor_ranges.json` : dB / MIDI).
+  - Auto-calibration **Learn** par canal ou par descripteur : collecte bornée (avec filtrage du silence configurable) et calcul de quantiles interpolés (`p05` / `p95`) robustes aux outliers, export/import JSON-friendly (`exportCalibration` / `importCalibration`).
+  - Normalisation `0.0–1.0` + courbes musicales (`\lin`, `\log`, `\exp`, `\inv` + `invert`) + scaling de sortie `[outMin, outMax]`.
+  - Filtre **médian** configurable (`1..9` frames, défaut `5` sur le pitch) + **Sample & Hold conditionnel** sur le pitch (`pitchConfThresh` + gate optionnel).
+  - Lissage exponentiel asymétrique (`smoothAttackMs` / `smoothReleaseMs`) indépendant du taux de rafraîchissement (`dt` réel).
+  - Chemin stateless `conditionSnapshotValue` / `conditionSnapshotDict` pour normaliser les snapshots d'attaque sans perturber les lisseurs RT.
+- Création de [`sc/engine/meta_descriptors.scd`](sc/engine/meta_descriptors.scd) :
+  - Suiveur de vitesse / densité d'attaques inspiré de `dk.speed` : `onsetDensity` (evts/s sur fenêtre glissante avec décroissance douce au silence), `speed` (`0..1` slewed), `tempoBpm` / `tempoNorm` (médiane IOI), `speedSlope`, `speedVariance`, `speedDirection`, `timeSinceOnset`.
+  - Statistiques glissantes de contrôleurs inspirées de `dk.controllers` (`normalized`, `mean`, `slope` par régression linéaire OLS, `variance`, `direction` à deadband) : `loudness` et `centroid` par défaut, extensible dynamiquement à tout descripteur (`trackController`).
+  - Connecteur unifié `~adAttachAnalysisPipeline` reliant Couche 1 (`dsp_manager`) → Couche 2 (`conditioning` + `meta_descriptors`) avec callbacks `frame`, `onset`, `snapshot`.
+- Ajout de la suite de tests [`sc/tests/test_conditioning_meta.scd`](sc/tests/test_conditioning_meta.scd) (tests unitaires déterministes + intégration live headless `scsynth`).
+- Mise à jour de `ARCHITECTURE.md` (Étape 3 cochée).
+- Vérification : tests unitaires + audio/OSC live via `sclang sc/tests/test_conditioning_meta.scd` (`PASS`, 27/27 assertions, exit code 0 ; flux live 3 Hz suivi à 181,3 BPM et 3,0 evts/s, 312 frames RT + 14 snapshots).
+
 ## [0.0.3] - 2026-12-01
 ### Étape 2 — Noyau DSP 16 canaux (`scsynth` + FluCoMa + portage `grainer.gendsp`)
 - Nettoyage de l'ancienne extension `ChurchBell` (`x86_64`) dans `~/Library/Application Support/SuperCollider/Extensions/` : boot `scsynth` désormais 100 % propre (0 erreur `dlopen`).
