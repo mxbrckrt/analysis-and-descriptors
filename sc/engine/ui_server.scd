@@ -44,20 +44,32 @@
 				var chId = i + 1;
 				var chInfo = self[\dsp].getChannel(chId);
 				var pDict = Dictionary.new;
-				chInfo[\params].keysValuesDo { |k, v| pDict[k.asString] = v };
-				Dictionary[
-					"ch" -> chId,
-					"name" -> chInfo[\name],
-					"active" -> chInfo[\active],
-					"blocks" -> Dictionary[
-						"pitch" -> chInfo[\blockActive][\pitch],
-						"spectral" -> chInfo[\blockActive][\spectral],
-						"mfccMel" -> chInfo[\blockActive][\mfccMel]
-					],
-					"learning" -> self[\learnActive][i],
-					"testSource" -> self[\testSourceActive][i],
-					"params" -> pDict
-				]
+				if (chInfo.notNil) {
+					chInfo[\params].keysValuesDo { |k, v| pDict[k.asString] = v };
+					Dictionary[
+						"ch" -> chId,
+						"name" -> chInfo[\name],
+						"active" -> chInfo[\active],
+						"blocks" -> Dictionary[
+							"pitch" -> chInfo[\blockActive][\pitch],
+							"spectral" -> chInfo[\blockActive][\spectral],
+							"mfccMel" -> chInfo[\blockActive][\mfccMel]
+						],
+						"learning" -> self[\learnActive][i],
+						"testSource" -> self[\testSourceActive][i],
+						"params" -> pDict
+					]
+				} {
+					Dictionary[
+						"ch" -> chId,
+						"name" -> ("Ch " ++ chId),
+						"active" -> false,
+						"blocks" -> Dictionary["pitch" -> false, "spectral" -> false, "mfccMel" -> false],
+						"learning" -> false,
+						"testSource" -> false,
+						"params" -> pDict
+					]
+				}
 			});
 
 			var targetsArr = List.new;
@@ -400,10 +412,11 @@
 
 			addCmd.value('/ui/cmd/machine/apply_audio', { |msg|
 				if ((msg.size >= 2) and: { self[\machineConfig].notNil }) {
+					var prevAudio = self[\machineConfig][\data]["audio"].copy;
 					var audioDict = ~adJsonParse.value(msg[1].asString);
 					self[\machineConfig].updateAudio(audioDict);
 					if (self[\rebootAudioFunc].notNil) {
-						self[\rebootAudioFunc].value;
+						self[\rebootAudioFunc].value(prevAudio);
 					} {
 						self.notify("ok", "Configuration audio sauvegardée (redémarrage requis)");
 						self.pushMachineInfo;

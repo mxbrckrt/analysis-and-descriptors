@@ -3,7 +3,7 @@
   "audio": {
     "inDevice": "",
     "outDevice": "",
-    "sampleRate": 48000,
+    "sampleRate": 0,
     "hardwareBufferSize": 512,
     "numInputBusChannels": 16
   },

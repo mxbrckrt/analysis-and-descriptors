@@ -2,6 +2,14 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.0.8] - 2026-12-01
+### Robustesse du redémarrage audio (`sc/main.scd` & `sc/engine/ui_server.scd`)
+- Correction du crash `ERROR: Message 'at' not understood` lors d'un changement de carte son / fréquence après un échec CoreAudio (ex. `96000 Hz` demandé sur un périphérique qui ne le supporte pas) :
+  - Gardes `nil` ajoutés sur `dsp.getChannel(ch)` dans `rebootAudioFunc` (`sc/main.scd`) et `buildSnapshotDict` (`sc/engine/ui_server.scd`) + verrou anti-chevauchement `isRebooting`.
+  - Remplacement de `server.waitForBoot` par un helper déterministe `bootAndWait` détectant les échecs CoreAudio précoces en < 1 s et déclenchant automatiquement un rollback vers la configuration audio précédente (puis défaut système macOS + Auto SR si nécessaire) avec toast d'erreur/restauration dans l'UI.
+  - Réinitialisation de `config/machine.json` sur `sampleRate: 0` (Auto) par défaut.
+- Vérification : test live sur changement valide (`BlackHole 64ch @ 48000 Hz`) + test d'échec provoqué (`KT-USB + Ucxblackhole @ 96000 Hz`) → rollback automatique confirmé (`PASS`, exit code 0).
+
 ## [0.0.7] - 2026-12-01
 ### Lanceur unique & Configuration Machine Locale (hors Cues)
 - Création du lanceur macOS double-cliquable [`launch.command`](launch.command) (supporte `--no-browser` et `--headless`) : lit les ports dans `config/machine.json`, lance `sc/main.scd` + `ui/bridge/ws_osc_bridge.py`, ouvre automatiquement le navigateur et arrête proprement tous les processus sur `Ctrl+C` / `SIGTERM`.

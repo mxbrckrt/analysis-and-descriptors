@@ -21,6 +21,29 @@ var enableMidi = (cfg[\enableMidi] ?? { false }).asBoolean;
 var initialCue = cfg[\initialCue] ?? { 0 };
 var machineConfig, netCfg, audioCfg;
 var numChannels, oscControlPort, uiRecvPort, uiPushHost, uiPushPort;
+var startEngineAfterBoot, bootAndWait;
+
+// Deterministic boot helper: resolves immediately when serverRunning == true,
+// or detects early CoreAudio crash (<1s) when serverBooting drops to false.
+bootAndWait = { |srv, timeoutSec = 6.0|
+	var elapsed = 0.0;
+	var step = 0.15;
+	var ok = false;
+	srv.boot;
+	while { (elapsed < timeoutSec) and: { ok.not } } {
+		step.wait;
+		elapsed = elapsed + step;
+		if (srv.serverRunning) {
+			ok = true;
+		} {
+			if ((elapsed >= 0.75) and: { srv.serverBooting.not }) {
+				// scsynth exited immediately (e.g. unsupported CoreAudio sample rate)
+				elapsed = timeoutSec;
+			};
+		};
+	};
+	ok
+};
 
 // Load all engine modules
 [
@@ -48,13 +71,10 @@ uiRecvPort = (cfg[\uiRecvPort] ?? { netCfg["uiRecvPort"] ?? { 57121 } }).asInteg
 uiPushHost = (cfg[\uiPushHost] ?? { "127.0.0.1" }).asString;
 uiPushPort = (cfg[\uiPushPort] ?? { netCfg["uiPushPort"] ?? { 57122 } }).asInteger;
 
-// Apply CoreAudio device, sample rate, buffer size & 16-ch options before boot
-machineConfig.applyAudioOptions(server);
-
-server.waitForBoot({
+startEngineAfterBoot = {
 	Routine({
 		var dsp, cond, meta, pipe, router, cuelist, uiSrv;
-		var rebootAudioFunc;
+		var rebootAudioFunc, isRebooting = false;
 
 		~adLoadSynthDefs.value(server);
 		server.sync;
@@ -83,26 +103,21 @@ server.waitForBoot({
 		cuelist.enableOscControl(oscControlPort);
 		if (enableMidi) { cuelist.enableMidiControl(true) };
 
-		// Live audio reboot routine when user edits inDevice / outDevice / sampleRate / bufferSize
-		rebootAudioFunc = {
-			var savedCueId = cuelist[\currentCueId];
-			var savedActive = (1..numChannels).select { |ch| dsp.getChannel(ch)[\active] };
-			var savedNames = (1..numChannels).collect { |ch| dsp.getChannel(ch)[\name] };
-
-			Routine({
-				"[main] Rebooting scsynth with updated machine audio configuration...".postln;
-				if (uiSrv.notNil) { uiSrv.notify("info", "Redémarrage du serveur audio scsynth...") };
-
-				cuelist.stopSequencer;
-				dsp.cleanup;
-				if (server.serverRunning) {
-					server.quit;
-					0.6.wait;
+		// Nil-safe live audio reboot routine with automatic fallback if device/SR fails
+		rebootAudioFunc = { |prevAudio = nil|
+			if (isRebooting) {
+				if (uiSrv.notNil) { uiSrv.notify("warn", "Redémarrage audio déjà en cours...") };
+			} {
+				var savedCueId = cuelist[\currentCueId];
+				var savedActive = (1..numChannels).select { |ch|
+					var c = dsp.getChannel(ch);
+					c.notNil and: { c[\active] === true }
 				};
-
-				machineConfig.applyAudioOptions(server);
-
-				server.waitForBoot({
+				var savedNames = (1..numChannels).collect { |ch|
+					var c = dsp.getChannel(ch);
+					if (c.notNil) { c[\name] } { "Ch " ++ ch }
+				};
+				var finishRebuild = { |statusLevel, statusMsg|
 					Routine({
 						~adLoadSynthDefs.value(server);
 						server.sync;
@@ -112,18 +127,86 @@ server.waitForBoot({
 						cuelist.attachToPipeline(pipe);
 						if (uiSrv.notNil) { uiSrv.reattachPipe(pipe) };
 						if (savedCueId.notNil) { cuelist.go(savedCueId, 0.0) };
+						~ad[\pipe] = pipe;
+						isRebooting = false;
 						if (uiSrv.notNil) {
-							uiSrv.notify("ok", "Audio actif : "
-								++ (server.options.inDevice ?? { "Défaut système" })
-								++ " @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz");
+							uiSrv.notify(statusLevel, statusMsg);
 							uiSrv.pushMachineInfo;
 							uiSrv.pushSnapshot;
 						};
-						~ad[\pipe] = pipe;
-						"[main] scsynth reboot complete.".postln;
+						("[main] " ++ statusMsg).postln;
 					}).play(SystemClock);
-				});
-			}).play(SystemClock);
+				};
+
+				isRebooting = true;
+
+				Routine({
+					var reqDev = machineConfig[\data]["audio"]["inDevice"];
+					var reqSr = machineConfig[\data]["audio"]["sampleRate"];
+					var booted;
+					"[main] Rebooting scsynth with updated machine audio configuration...".postln;
+					if (uiSrv.notNil) { uiSrv.notify("info", "Redémarrage du serveur audio scsynth...") };
+
+					cuelist.stopSequencer;
+					dsp.cleanup;
+					if (server.serverRunning) {
+						server.quit;
+						0.8.wait;
+					};
+
+					machineConfig.applyAudioOptions(server);
+					booted = bootAndWait.value(server, 6.0);
+
+					if (booted) {
+						finishRebuild.value("ok",
+							"Audio actif : "
+							++ (server.options.inDevice ?? { "Défaut système" })
+							++ " @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz");
+					} {
+						var failMsg = "Échec audio ("
+							++ (if (reqDev.asString.notEmpty) { reqDev } { "Défaut" })
+							++ " @ " ++ (if (reqSr.asInteger > 0) { reqSr.asString ++ " Hz" } { "Auto" })
+							++ " non supporté) — restauration sécurisée...";
+						("WARNING [main]: " ++ failMsg).postln;
+						if (uiSrv.notNil) { uiSrv.notify("error", failMsg) };
+
+						// Fallback 1: restore previous working audio config
+						if (prevAudio.isKindOf(Dictionary)) {
+							machineConfig.updateAudio(prevAudio);
+						} {
+							machineConfig.updateAudio(Dictionary[
+								"inDevice" -> "", "outDevice" -> "", "sampleRate" -> 0, "hardwareBufferSize" -> 0
+							]);
+						};
+						machineConfig.applyAudioOptions(server);
+						booted = bootAndWait.value(server, 6.0);
+
+						if (booted) {
+							finishRebuild.value("warn",
+								"Audio restauré : "
+								++ (server.options.inDevice ?? { "Défaut système" })
+								++ " @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz");
+						} {
+							// Fallback 2: pure macOS system default + Auto sample rate
+							machineConfig.updateAudio(Dictionary[
+								"inDevice" -> "", "outDevice" -> "", "sampleRate" -> 0, "hardwareBufferSize" -> 0
+							]);
+							machineConfig.applyAudioOptions(server);
+							booted = bootAndWait.value(server, 6.0);
+							if (booted) {
+								finishRebuild.value("warn",
+									"Audio basculé sur défaut système @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz");
+							} {
+								isRebooting = false;
+								if (uiSrv.notNil) {
+									uiSrv.notify("error", "Impossible de redémarrer scsynth — vérifiez les périphériques macOS.");
+									uiSrv.pushMachineInfo;
+								};
+							};
+						};
+					};
+				}).play(SystemClock);
+			};
 		};
 
 		if (enableUiServer) {
@@ -159,5 +242,25 @@ server.waitForBoot({
 			++ " | Active Cue: " ++ (cuelist[\currentCueId] ?? { "none" })
 			++ " | OSC ctrl: " ++ oscControlPort).postln;
 	}).play(SystemClock);
-});
+};
+
+// Apply CoreAudio options before initial boot, with automatic safe fallback on failure
+Routine({
+	var booted;
+	machineConfig.applyAudioOptions(server);
+	booted = bootAndWait.value(server, 8.0);
+	if (booted.not) {
+		"WARNING [main]: Initial audio boot failed with config/machine.json; falling back to macOS System Default (Auto SR)...".postln;
+		machineConfig.updateAudio(Dictionary[
+			"inDevice" -> "", "outDevice" -> "", "sampleRate" -> 0, "hardwareBufferSize" -> 0
+		]);
+		machineConfig.applyAudioOptions(server);
+		booted = bootAndWait.value(server, 8.0);
+	};
+	if (booted) {
+		startEngineAfterBoot.value;
+	} {
+		"ERROR [main]: Unable to boot scsynth even with System Default audio.".postln;
+	};
+}).play(SystemClock);
 )
