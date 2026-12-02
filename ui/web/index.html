@@ -21,15 +21,19 @@
       </div>
 
       <div class="topbar-center">
+        <button class="btn btn-sm is-on" id="btn-toggle-diagram" title="Afficher ou masquer le bloc-diagramme du signal">
+          Schéma : <strong>ON</strong>
+        </button>
         <button class="btn btn-sm is-on" id="btn-toggle-graphs" title="Afficher ou masquer totalement le graphe indicatif">
           Graphes : <strong>ON</strong>
         </button>
-        <button class="btn btn-sm" id="btn-setup" title="Configuration locale : carte son, entrées Dante (16/32/64), réseaux AoIP vs Data OSC">
-          ⚙ Audio &amp; Réseau
-        </button>
-        <button class="btn btn-sm" id="btn-help" title="Guide rapide et glossaire des analyses">
-          ? Aide
-        </button>
+        <button class="btn btn-sm" id="btn-setup" data-i18n="btnSetup">⚙ Audio &amp; Réseau</button>
+        <button class="btn btn-sm" id="btn-concepts" data-i18n="btnConcepts">ⓘ Concepts &amp; Sources</button>
+        <button class="btn btn-sm" id="btn-help" data-i18n="btnHelp">? Aide</button>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button class="lang-btn active" id="btn-lang-fr" data-lang="fr">FR</button>
+          <button class="lang-btn" id="btn-lang-en" data-lang="en">EN</button>
+        </div>
       </div>
 
       <div class="topbar-right">
@@ -116,10 +120,95 @@
           <div id="all-strips-grid" class="all-strips-grid"></div>
         </div>
 
+        <!-- INTERACTIVE COLLAPSIBLE SIGNAL-FLOW BLOCK DIAGRAM -->
+        <div id="diagram-section" class="panel diagram-panel">
+          <div class="diagram-head">
+            <strong data-i18n="diagTitle">Schéma du Signal (Tranche active)</strong>
+            <span class="panel-hint" data-i18n="diagHint">Cliquez sur un bloc pour accéder directement à sa section · Seules les analyses actives s'allument</span>
+          </div>
+          <svg id="block-diagram-svg" class="block-diagram-svg" viewBox="0 0 920 132" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#4f6387" />
+              </marker>
+              <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+              </marker>
+            </defs>
+
+            <!-- Flow Arrows -->
+            <line x1="138" y1="44" x2="162" y2="44" stroke="#4f6387" stroke-width="2" marker-end="url(#arrow)" />
+            <line x1="306" y1="44" x2="330" y2="44" stroke="#4f6387" stroke-width="2" marker-end="url(#arrow)" />
+            <line x1="572" y1="44" x2="596" y2="44" stroke="#4f6387" stroke-width="2" marker-end="url(#arrow)" />
+            <line x1="740" y1="44" x2="764" y2="44" stroke="#4f6387" stroke-width="2" marker-end="url(#arrow)" />
+            <!-- Cuelist control dashed arrows -->
+            <path d="M 460 108 L 460 88" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-accent)" />
+            <path d="M 620 112 L 835 112 L 835 84" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4 3" fill="none" marker-end="url(#arrow-accent)" />
+
+            <!-- BLOCK 1: INPUT -->
+            <g class="diag-node" data-jump="stage-1">
+              <rect x="8" y="10" width="130" height="68" rx="7" class="diag-box" />
+              <text x="73" y="30" text-anchor="middle" class="diag-lbl" id="svg-lbl-in">1. ENTRÉE</text>
+              <text x="73" y="48" text-anchor="middle" class="diag-val" id="svg-val-in">In 1 · 48 kHz</text>
+              <text x="73" y="65" text-anchor="middle" class="diag-sub" id="svg-sub-in">0 sortie audio</text>
+            </g>
+
+            <!-- BLOCK 2: PREPROC -->
+            <g class="diag-node" data-jump="stage-2">
+              <rect x="166" y="10" width="140" height="68" rx="7" class="diag-box" />
+              <text x="236" y="30" text-anchor="middle" class="diag-lbl" id="svg-lbl-pre">2. PRÉTRAITEMENT</text>
+              <text x="236" y="48" text-anchor="middle" class="diag-val" id="svg-val-pre">0 dB · HPF 40 Hz</text>
+              <text x="236" y="65" text-anchor="middle" class="diag-sub" id="svg-sub-pre">Gain · HPF · Gate</text>
+            </g>
+
+            <!-- BLOCK 3: ANALYSES (6 LIVE CHIPS) -->
+            <g class="diag-node" data-jump="stage-3">
+              <rect x="334" y="6" width="238" height="76" rx="7" class="diag-box diag-box-accent" />
+              <text x="453" y="23" text-anchor="middle" class="diag-lbl" id="svg-lbl-an">3. ANALYSES</text>
+              <rect id="chip-loudness" x="344" y="30" width="68" height="19" rx="4" class="diag-chip on" />
+              <text x="378" y="43" text-anchor="middle" class="diag-chip-txt">Loud</text>
+              <rect id="chip-onset" x="419" y="30" width="68" height="19" rx="4" class="diag-chip on" />
+              <text x="453" y="43" text-anchor="middle" class="diag-chip-txt">Onset</text>
+              <rect id="chip-pitch" x="494" y="30" width="68" height="19" rx="4" class="diag-chip on" />
+              <text x="528" y="43" text-anchor="middle" class="diag-chip-txt">Pitch</text>
+
+              <rect id="chip-spectral" x="344" y="54" width="68" height="19" rx="4" class="diag-chip on" />
+              <text x="378" y="67" text-anchor="middle" class="diag-chip-txt">Spectral</text>
+              <rect id="chip-mfccMel" x="419" y="54" width="68" height="19" rx="4" class="diag-chip" />
+              <text x="453" y="67" text-anchor="middle" class="diag-chip-txt">MFCC</text>
+              <rect id="chip-meta" x="494" y="54" width="68" height="19" rx="4" class="diag-chip on" />
+              <text x="528" y="67" text-anchor="middle" class="diag-chip-txt">Meta</text>
+            </g>
+
+            <!-- BLOCK 4: CONDITIONING -->
+            <g class="diag-node" data-jump="stage-4">
+              <rect x="600" y="10" width="140" height="68" rx="7" class="diag-box" />
+              <text x="670" y="30" text-anchor="middle" class="diag-lbl" id="svg-lbl-cond">4. CONDITIONNEMENT</text>
+              <text x="670" y="48" text-anchor="middle" class="diag-val" id="svg-val-cond">S&amp;H · Médian · Smooth</text>
+              <text x="670" y="65" text-anchor="middle" class="diag-sub" id="svg-sub-cond">Learn p05/p95 · 0..1</text>
+            </g>
+
+            <!-- BLOCK 5: OSC ROUTER -->
+            <g class="diag-node" data-jump="stage-5">
+              <rect x="768" y="10" width="144" height="68" rx="7" class="diag-box diag-box-green" />
+              <text x="840" y="30" text-anchor="middle" class="diag-lbl" id="svg-lbl-osc">5. ROUTEUR OSC</text>
+              <text x="840" y="48" text-anchor="middle" class="diag-val" id="svg-val-osc">0 msg/s</text>
+              <text x="840" y="65" text-anchor="middle" class="diag-sub" id="svg-sub-osc">Gates · Anti-sat.</text>
+            </g>
+
+            <!-- BOTTOM BAR: CUELIST SEQUENCER -->
+            <g class="diag-node" data-jump="cuelist-col">
+              <rect x="295" y="96" width="325" height="30" rx="6" class="diag-box diag-box-cue" />
+              <text x="457" y="110" text-anchor="middle" class="diag-lbl" id="svg-lbl-cue">CUELIST (Séquenceur)</text>
+              <text x="457" y="122" text-anchor="middle" class="diag-sub" id="svg-sub-cue">Rappel Cue-par-Cue · Fades · Triggers</text>
+            </g>
+          </svg>
+        </div>
+
         <!-- CONSOLE FLOW: 1. INPUT -> 2. PREPROC -> 3. ANALYSES (+ GRAPH) -> 4. LEARN -> 5. OSC -->
         <div class="console-flow">
           <!-- STEP 1: INPUT -->
-          <div class="panel stage-card">
+          <div id="stage-1" class="panel stage-card">
             <div class="stage-head">
               <div class="stage-title">
                 <span class="step-num">1</span>
@@ -159,7 +248,7 @@
           </div>
 
           <!-- STEP 2: PRE-PROCESSING (BEFORE ANALYSIS) -->
-          <div class="panel stage-card">
+          <div id="stage-2" class="panel stage-card">
             <div class="stage-head">
               <div class="stage-title">
                 <span class="step-num">2</span>
@@ -184,7 +273,7 @@
           </div>
 
           <!-- STEP 3: SELECTABLE & DOCUMENTED ANALYSES + COMPACT DYNAMIC GRAPH -->
-          <div class="panel stage-card">
+          <div id="stage-3" class="panel stage-card">
             <div class="stage-head">
               <div class="stage-title">
                 <span class="step-num">3</span>
@@ -306,7 +395,7 @@
 
           <!-- STEP 4 & 5: CONDITIONING (LEARN) + DYNAMIC OSC ROUTING & UDP MONITOR -->
           <div class="bottom-flow-split">
-            <div class="panel stage-card learn-card">
+            <div id="stage-4" class="panel stage-card learn-card">
               <div class="stage-head">
                 <div class="stage-title">
                   <span class="step-num">4</span>
@@ -322,7 +411,7 @@
               </div>
             </div>
 
-            <div class="panel stage-card osc-card">
+            <div id="stage-5" class="panel stage-card osc-card">
               <div class="stage-head">
                 <div class="stage-title">
                   <span class="step-num">5</span>
@@ -663,10 +752,70 @@
       </div>
     </div>
 
+    <!-- ================================================================ -->
+    <!-- MODAL 6 : CONCEPTS, CRÉDITS & CODE SOURCE ORIGINAL               -->
+    <!-- ================================================================ -->
+    <div id="concepts-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 data-i18n="conceptsTitle">Concepts, Architecture &amp; Code Source</h2>
+            <div class="modal-sub" data-i18n="conceptsSub">Fondements DSP, inspirations open-source et accès direct au code source du moteur</div>
+          </div>
+          <button class="btn btn-sm" id="btn-concepts-close" data-i18n="btnClose">✕ Fermer</button>
+        </div>
+        <div class="modal-body">
+          <div class="setup-section">
+            <h3 data-i18n="conceptsCoreH3">Concepts Fondamentaux</h3>
+            <div id="concepts-core-body" class="concepts-prose"></div>
+          </div>
+
+          <div class="setup-section">
+            <h3 data-i18n="conceptsExtH3">Bibliothèques &amp; Projets d'Origine</h3>
+            <div class="links-grid">
+              <a class="link-card" href="https://learn.flucoma.org/" target="_blank" rel="noopener">
+                <strong>FluCoMa — Learn &amp; Concepts ↗</strong>
+                <span>FluidLoudness, FluidPitch, FluidSpectralShape, FluidAmpSlice, FluidOnsetSlice, MFCC, MelBands, Novelty</span>
+              </a>
+              <a class="link-card" href="https://github.com/flucoma/flucoma-sc" target="_blank" rel="noopener">
+                <strong>FluCoMa for SuperCollider (GitHub) ↗</strong>
+                <span>Code source C++ / SuperCollider des UGens d'analyse temps réel</span>
+              </a>
+              <a class="link-card" href="https://supercollider.github.io/" target="_blank" rel="noopener">
+                <strong>SuperCollider (scsynth + sclang) ↗</strong>
+                <span>Moteur audio temps réel multi-canaux et langage de contrôle</span>
+              </a>
+              <a class="link-card" href="https://github.com/rconstanzo/data-knot" target="_blank" rel="noopener">
+                <strong>Data Knot (Rodrigo Constanzo / FluCoMa) ↗</strong>
+                <span>Inspiration : unités perceptives dB/MIDI, double mode RT/Snapshot, méta-descripteurs speed &amp; controllers</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="setup-section">
+            <h3 data-i18n="conceptsSrcH3">Code Source &amp; Documentation du Projet (lecture directe)</h3>
+            <div class="source-links">
+              <a class="src-pill" href="/docs/USER_GUIDE.md" target="_blank">📄 docs/USER_GUIDE.md</a>
+              <a class="src-pill" href="/ARCHITECTURE.md" target="_blank">📄 ARCHITECTURE.md</a>
+              <a class="src-pill" href="/docs/cuelist-schema.md" target="_blank">📄 docs/cuelist-schema.md</a>
+              <a class="src-pill" href="/docs/osc-protocol.md" target="_blank">📄 docs/osc-protocol.md</a>
+              <a class="src-pill" href="/sc/synthdefs/ad_synthdefs.scd" target="_blank">🎛 sc/synthdefs/ad_synthdefs.scd</a>
+              <a class="src-pill" href="/sc/engine/dsp_manager.scd" target="_blank">🎛 sc/engine/dsp_manager.scd</a>
+              <a class="src-pill" href="/sc/engine/conditioning.scd" target="_blank">⚙ sc/engine/conditioning.scd</a>
+              <a class="src-pill" href="/sc/engine/meta_descriptors.scd" target="_blank">⚙ sc/engine/meta_descriptors.scd</a>
+              <a class="src-pill" href="/sc/engine/osc_router.scd" target="_blank">🌐 sc/engine/osc_router.scd</a>
+              <a class="src-pill" href="/sc/engine/cuelist.scd" target="_blank">📋 sc/engine/cuelist.scd</a>
+              <a class="src-pill" href="/sc/main.scd" target="_blank">▶ sc/main.scd</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- SHUTDOWN OVERLAY -->
     <div id="shutdown-overlay" class="modal-backdrop hidden">
       <div class="modal-card modal-sm shutdown-card">
-        <h2>Moteur arrêté proprement</h2>
+        <h2 data-i18n="shutdownTitle">Moteur arrêté proprement</h2>
         <p id="shutdown-msg">SuperCollider et le serveur web sont arrêtés. Vous pouvez fermer cet onglet.</p>
       </div>
     </div>
@@ -674,6 +823,7 @@
     <div id="toast-container" class="toast-container"></div>
   </div>
 
+  <script src="/i18n.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

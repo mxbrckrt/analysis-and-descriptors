@@ -325,6 +325,44 @@ class WsOscBridge:
             writer.close()
             return
 
+        # Read-only access to project documentation & SuperCollider source for the Concepts & Sources modal
+        project_root = self.web_root.parent.parent.resolve()
+        if path_only.startswith("/docs/") or path_only.startswith("/sc/") or path_only in ("/ARCHITECTURE.md", "/CHANGELOG.md"):
+            rel_proj = path_only.lstrip("/")
+            try:
+                file_path = (project_root / rel_proj).resolve()
+                file_path.relative_to(project_root)
+                allowed = (
+                    file_path.is_file()
+                    and (
+                        rel_proj in ("ARCHITECTURE.md", "CHANGELOG.md")
+                        or rel_proj.startswith("docs/")
+                        or rel_proj.startswith("sc/")
+                    )
+                    and file_path.suffix in (".md", ".scd", ".json")
+                )
+            except Exception:
+                allowed = False
+            if not allowed:
+                writer.write(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                await writer.drain()
+                writer.close()
+                return
+            body = file_path.read_bytes()
+            header = (
+                f"HTTP/1.1 200 OK\r\n"
+                f"Content-Type: text/plain; charset=utf-8\r\n"
+                f"Content-Length: {len(body)}\r\n"
+                f"Cache-Control: no-cache\r\n"
+                f"Connection: close\r\n\r\n"
+            ).encode("ascii")
+            writer.write(header)
+            if method == "GET":
+                writer.write(body)
+            await writer.drain()
+            writer.close()
+            return
+
         rel = "index.html" if path_only in ("/", "") else path_only.lstrip("/")
         try:
             file_path = (self.web_root / rel).resolve()

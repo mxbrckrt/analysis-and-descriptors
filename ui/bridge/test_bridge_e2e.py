@@ -83,8 +83,15 @@ async def run_e2e():
         # Wait for both bridge and sclang engine to boot
         await asyncio.sleep(3.5)
 
-        # 3. Verify static HTTP serving of ui/web/
-        for path, marker in [("/", "analysis-and-descriptors"), ("/styles.css", "--accent"), ("/app.js", "requestAnimationFrame")]:
+        # 3. Verify static HTTP serving of ui/web/ + read-only /docs & /sc source links
+        for path, marker in [
+            ("/", "block-diagram-svg"),
+            ("/styles.css", "--accent"),
+            ("/i18n.js", "AD_I18N"),
+            ("/app.js", "requestAnimationFrame"),
+            ("/docs/USER_GUIDE.md", "Tranche de Console"),
+            ("/sc/main.scd", "adLoadSynthDefs"),
+        ]:
             with urllib.request.urlopen(f"http://127.0.0.1:{HTTP_PORT}{path}", timeout=3) as resp:
                 body = resp.read().decode("utf-8", errors="replace")
                 check(resp.status == 200 and marker in body, f"HTTP GET {path} -> 200 OK")

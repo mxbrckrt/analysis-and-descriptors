@@ -96,6 +96,8 @@
   };
 
   const state = {
+    lang: localStorage.getItem("ad_lang") === "en" ? "en" : "fr",
+    diagramVisible: localStorage.getItem("ad_diagram") !== "off",
     connected: false,
     shuttingDown: false,
     snapshot: null,
@@ -136,6 +138,172 @@
 
   const $ = (id) => document.getElementById(id);
   const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const t = (key) => (window.AD_I18N?.[state.lang]?.[key]) ?? (window.AD_I18N?.fr?.[key]) ?? key;
+
+  function applyLanguage() {
+    document.documentElement.lang = state.lang;
+    $("btn-lang-fr").classList.toggle("active", state.lang === "fr");
+    $("btn-lang-en").classList.toggle("active", state.lang === "en");
+
+    // Generic data-i18n attributes
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      el.textContent = t(el.dataset.i18n);
+    });
+
+    // Topbar toggles
+    $("btn-toggle-diagram").innerHTML = state.diagramVisible ? t("diagramOn") : t("diagramOff");
+    $("btn-toggle-graphs").innerHTML = state.graphsVisible ? t("graphsOn") : t("graphsOff");
+    $("btn-quit").textContent = t("btnQuit");
+    updateConnectionBadge();
+
+    // SVG block diagram static labels
+    $("svg-lbl-in").textContent = t("diagInput");
+    $("svg-sub-in").textContent = t("diagInputSub");
+    $("svg-lbl-pre").textContent = t("diagPreproc");
+    $("svg-sub-pre").textContent = t("diagPreprocSub");
+    $("svg-lbl-an").textContent = t("diagAnalyses");
+    $("svg-lbl-cond").textContent = t("diagCond");
+    $("svg-sub-cond").textContent = t("diagCondSub");
+    $("svg-lbl-osc").textContent = t("diagOsc");
+    $("svg-sub-osc").textContent = t("diagOscSub");
+    $("svg-lbl-cue").textContent = t("diagCue");
+    $("svg-sub-cue").textContent = t("diagCueSub");
+
+    // Cuelist column
+    document.querySelector(".cuelist-col .panel-header h2").textContent = t("cuelistTitle");
+    $("btn-cuelist-load").textContent = t("btnLoad");
+    $("btn-cuelist-save").textContent = t("btnSave");
+    $("btn-cuelist-saveas").textContent = t("btnSaveAs");
+    $("btn-cuelist-clear").textContent = t("btnClear");
+    $("btn-go").textContent = t("btnGo");
+    $("btn-next").textContent = t("btnNext");
+    document.querySelector(".fade-inline span").textContent = t("fadeLbl");
+    $("btn-cue-new").textContent = t("btnNewCue");
+    $("btn-cue-capture").textContent = t("btnCaptureFull");
+    document.querySelector(".active-cue-mini .kicker").textContent = t("activeKicker");
+
+    // Strip tabs & Step 1..5 headings & docs
+    document.querySelector(".tabs-title").textContent = t("stripsTitle");
+    $("btn-show-all-strips").textContent = t("btnManageStrips");
+    document.querySelector("#all-strips-drawer .panel-hint").textContent = t("allStripsHint");
+
+    document.querySelector("#stage-1 .stage-title h3").innerHTML = `${t("step1Title")} (${t("stripWord")} <span id="focus-ch-num">${state.focusCh}</span>)`;
+    document.querySelector("#stage-1 .info-tag").textContent = t("pureAnalysisTag");
+    $("focus-ch-name").placeholder = t("phSourceName");
+    const testOpts = $("test-mode-select").options;
+    if (testOpts.length >= 4) {
+      testOpts[0].textContent = t("testOpt0");
+      testOpts[1].textContent = t("testOpt1");
+      testOpts[2].textContent = t("testOpt2");
+      testOpts[3].textContent = t("testOpt3");
+    }
+    const s1Labels = document.querySelectorAll("#stage-1 .field-compact span");
+    if (s1Labels[0]) s1Labels[0].textContent = t("lblHwBus");
+    if (s1Labels[1]) s1Labels[1].textContent = t("lblSourceName");
+    const meterLbl = document.querySelector(".meter-head span");
+    if (meterLbl) meterLbl.textContent = t("lblInputLevel");
+
+    document.querySelector("#stage-2 .stage-title h3").textContent = t("step2Title");
+    document.querySelector("#stage-2 .stage-desc").textContent = t("step2Desc");
+    const preLabels = document.querySelectorAll("#stage-2 .preproc-grid label > span");
+    if (preLabels[0]) preLabels[0].innerHTML = `${t("lblAnalysisGain")} (<em id="val-analysisGainDb">${$("param-analysisGainDb").value}</em> dB)`;
+    if (preLabels[1]) preLabels[1].innerHTML = `${t("lblHpf")} (<em id="val-hpfFreq">${$("param-hpfFreq").value}</em> Hz)`;
+    if (preLabels[2]) preLabels[2].innerHTML = `${t("lblGate")} (<em id="val-gateThreshDb">${$("param-gateThreshDb").value}</em> dB)`;
+
+    document.querySelector("#stage-3 .stage-title h3").textContent = t("step3Title");
+    document.querySelector("#stage-3 .stage-desc").textContent = t("step3Desc");
+    const mapBox = [
+      ["loudness", "anLoudTitle", "anLoudDoc"],
+      ["onset", "anOnsetTitle", "anOnsetDoc"],
+      ["pitch", "anPitchTitle", "anPitchDoc"],
+      ["spectral", "anSpectralTitle", "anSpectralDoc"],
+      ["mfccMel", "anMfccTitle", "anMfccDoc"],
+      ["meta", "anMetaTitle", "anMetaDoc"],
+    ];
+    mapBox.forEach(([k, tk, dk]) => {
+      const box = $(`abox-${k}`);
+      if (!box) return;
+      const st = box.querySelector(".abox-toggle strong");
+      const doc = box.querySelector(".abox-doc");
+      if (st) st.textContent = t(tk);
+      if (doc) doc.innerHTML = t(dk);
+    });
+    const onsetOpts = $("param-onsetMode").options;
+    if (onsetOpts.length >= 3) {
+      onsetOpts[0].textContent = t("onsetOpt0");
+      onsetOpts[1].textContent = t("onsetOpt1");
+      onsetOpts[2].textContent = t("onsetOpt2");
+    }
+
+    document.querySelector("#stage-4 .stage-title h3").textContent = t("step4Title");
+    document.querySelector("#stage-4 .stage-desc").innerHTML = t("step4Desc");
+    $("btn-learn-reset").textContent = t("btnReset");
+    document.querySelector("#stage-5 .stage-title h3").textContent = t("step5Title");
+    $("btn-add-target").textContent = t("btnAddTarget");
+    $("btn-add-route").textContent = t("btnAddRoute");
+
+    // Modals static texts
+    document.querySelector("#load-modal h2").textContent = t("loadTitle");
+    document.querySelector("#load-modal .modal-sub").innerHTML = t("loadSub");
+    $("btn-load-refresh").textContent = t("btnRefreshList");
+
+    document.querySelector("#setup-modal h2").textContent = t("setupTitle");
+    document.querySelector("#setup-modal .modal-sub").innerHTML = t("setupSub");
+    $("btn-setup-rescan").textContent = t("btnRefresh");
+    $("btn-setup-close").textContent = t("btnClose");
+    const setupH3 = document.querySelectorAll("#setup-modal .setup-section h3");
+    if (setupH3[0]) setupH3[0].textContent = t("setupAudioH3");
+    if (setupH3[1]) setupH3[1].textContent = t("setupNetH3");
+    document.querySelector("#setup-modal .setup-tip").innerHTML = t("setupAudioTip");
+    $("btn-apply-audio").textContent = t("btnApplyAudio");
+    $("btn-apply-network").textContent = t("btnApplyNet");
+    $("btn-fill-iface-ip").textContent = t("btnFillIp");
+    $("btn-fill-iface-bc").textContent = t("btnFillBc");
+
+    document.querySelector("#help-modal h2").textContent = t("helpTitle");
+    document.querySelector("#help-modal .modal-sub").innerHTML = t("helpSub");
+    $("btn-help-close").textContent = t("btnClose");
+    const helpSteps = document.querySelectorAll("#help-modal .help-step");
+    if (helpSteps[0]) {
+      helpSteps[0].querySelector("strong").textContent = t("help1Title");
+      helpSteps[0].querySelector("p").innerHTML = t("help1Body");
+    }
+    if (helpSteps[1]) {
+      helpSteps[1].querySelector("strong").textContent = t("help2Title");
+      helpSteps[1].querySelector("p").innerHTML = t("help2Body");
+    }
+    if (helpSteps[2]) {
+      helpSteps[2].querySelector("strong").textContent = t("help3Title");
+      helpSteps[2].querySelector("p").innerHTML = t("help3Body");
+    }
+
+    $("concepts-core-body").innerHTML = t("conceptsCoreHtml");
+
+    // Re-render dynamic state views in selected language
+    if (state.snapshot) renderSnapshotUI();
+    if (state.machineInfo) renderMachineSetup();
+    renderCuelistFiles();
+    updateBlockDiagram();
+  }
+
+  function updateBlockDiagram() {
+    const fCh = getFocusedStrip();
+    const srKhz = ((state.snapshot?.sampleRate || 48000) / 1000).toFixed(1);
+    const hw = fCh?.hwBus || state.focusCh;
+    const params = fCh?.params || {};
+    const gainDb = Number(params.analysisGainDb ?? 0).toFixed(1);
+    const hpf = Number(params.hpfFreq ?? 40).toFixed(0);
+    const an = fCh?.analyses || { loudness: true, onset: true, pitch: true, spectral: true, mfccMel: false, meta: true };
+
+    $("svg-val-in").textContent = `In ${hw} · ${srKhz} kHz`;
+    $("svg-val-pre").textContent = `${gainDb} dB · HPF ${hpf} Hz`;
+    $("svg-val-osc").textContent = `${state.udpTotalRate} msg/s`;
+
+    ["loudness", "onset", "pitch", "spectral", "mfccMel", "meta"].forEach((k) => {
+      const chip = $(`chip-${k}`);
+      if (chip) chip.classList.toggle("on", !!an[k]);
+    });
+  }
 
   function midiToNote(m) {
     if (!m || m <= 0 || m > 127) return "—";
@@ -314,7 +482,7 @@
     $("conn-dot").classList.toggle("online", state.connected);
     const lbl = $("conn-label");
     lbl.classList.toggle("online", state.connected);
-    lbl.textContent = state.connected ? "EN LIGNE" : "HORS LIGNE";
+    lbl.textContent = state.connected ? t("online") : t("offline");
   }
 
   function updateUdpRateDisplay() {
@@ -323,11 +491,12 @@
     pill.textContent = `UDP ${r} msg/s`;
     pill.classList.toggle("warn", r >= 120 && r < 250);
     pill.classList.toggle("high", r >= 250);
+    if ($("svg-val-osc")) $("svg-val-osc").textContent = `${r} msg/s`;
     if (state.snapshot) renderTargetsBar(state.snapshot.targets || []);
     if (state.snapshot?.oscStats) {
       const s = state.snapshot.oscStats;
       $("osc-stats-line").textContent =
-        `Débit UDP : ${r} msg/s · Envoyés RT : ${s.sentContinuous} · Prioritaires : ${s.sentPriority} · Filtrés (Rate/Deadband) : ${s.droppedRate + s.droppedDeadband}`;
+        `UDP: ${r} msg/s · RT: ${s.sentContinuous} · Prio: ${s.sentPriority} · Filtered (Rate/Deadband): ${s.droppedRate + s.droppedDeadband}`;
     }
   }
 
@@ -366,7 +535,7 @@
     list.innerHTML = "";
 
     if (!cues.length) {
-      list.innerHTML = `<div class="cuelist-empty"><strong>Cuelist vide.</strong><br/>Configurez vos tranches et analyses à droite, puis cliquez <strong>+ Nouvelle Cue</strong> pour mémoriser un état — ou cliquez <strong>📂 Charger…</strong> pour ouvrir un spectacle existant (ex. <code>example_show.json</code>).</div>`;
+      list.innerHTML = `<div class="cuelist-empty">${t("cuelistEmptyHtml")}</div>`;
       return;
     }
 
@@ -513,6 +682,7 @@
     syncParamSliders(fCh.params || {});
     updateOnsetModeVisibility();
     updateDynamicScopeLegend(an);
+    updateBlockDiagram();
   }
 
   function syncParamSliders(params) {
@@ -539,12 +709,12 @@
   function updateDynamicScopeLegend(an) {
     const leg = $("scope-legend");
     const items = [];
-    if (an.loudness) items.push(`<span style="color:#38bdf8">Volume</span>`);
-    if (an.onset) items.push(`<span style="color:#34d399">Enveloppe</span>`, `<span style="color:#fb7185">Attaque</span>`);
-    if (an.pitch) items.push(`<span style="color:#a78bfa">Hauteur</span>`);
-    if (an.spectral) items.push(`<span style="color:#fbbf24">Brillance</span>`);
-    if (an.meta) items.push(`<span style="color:#f472b6">Vitesse</span>`);
-    leg.innerHTML = items.length ? items.join("") : `<span style="color:var(--muted)">Aucune analyse activée</span>`;
+    if (an.loudness) items.push(`<span style="color:#38bdf8">${t("legVolume")}</span>`);
+    if (an.onset) items.push(`<span style="color:#34d399">${t("legEnv")}</span>`, `<span style="color:#fb7185">${t("legOnset")}</span>`);
+    if (an.pitch) items.push(`<span style="color:#a78bfa">${t("legPitch")}</span>`);
+    if (an.spectral) items.push(`<span style="color:#fbbf24">${t("legCentroid")}</span>`);
+    if (an.meta) items.push(`<span style="color:#f472b6">${t("legSpeed")}</span>`);
+    leg.innerHTML = items.length ? items.join("") : `<span style="color:var(--muted)">${t("legNone")}</span>`;
   }
 
   function renderTargetsBar(targets) {
@@ -949,17 +1119,54 @@
   function goCue(idx) { sendCmd("/ui/cmd/cue/go", [idx, getFadeArg()]); }
 
   function wireControls() {
+    // Language switcher (FR | EN, persisted in localStorage)
+    ["fr", "en"].forEach((code) => {
+      $(`btn-lang-${code}`).addEventListener("click", () => {
+        state.lang = code;
+        localStorage.setItem("ad_lang", code);
+        applyLanguage();
+      });
+    });
+
+    // Block diagram toggle (completely hidden when OFF, persisted)
+    $("diagram-section").classList.toggle("hidden", !state.diagramVisible);
+    $("btn-toggle-diagram").classList.toggle("is-on", state.diagramVisible);
+    $("btn-toggle-diagram").addEventListener("click", () => {
+      state.diagramVisible = !state.diagramVisible;
+      localStorage.setItem("ad_diagram", state.diagramVisible ? "on" : "off");
+      $("diagram-section").classList.toggle("hidden", !state.diagramVisible);
+      $("btn-toggle-diagram").classList.toggle("is-on", state.diagramVisible);
+      $("btn-toggle-diagram").innerHTML = state.diagramVisible ? t("diagramOn") : t("diagramOff");
+    });
+
+    // Clickable SVG diagram blocks -> scroll to & highlight target section
+    document.querySelectorAll("#block-diagram-svg .diag-node").forEach((node) => {
+      node.addEventListener("click", () => {
+        const targetId = node.dataset.jump;
+        const targetEl = targetId === "cuelist-col" ? document.querySelector(".cuelist-col") : $(targetId);
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          targetEl.classList.add("stage-flash");
+          setTimeout(() => targetEl.classList.remove("stage-flash"), 700);
+        }
+      });
+    });
+
+    // Concepts & Original Sources modal
+    $("btn-concepts").addEventListener("click", () => $("concepts-modal").classList.remove("hidden"));
+    $("btn-concepts-close").addEventListener("click", () => $("concepts-modal").classList.add("hidden"));
+
     // Graphs toggle (ON by default, completely hidden when OFF)
     $("btn-toggle-graphs").addEventListener("click", () => {
       state.graphsVisible = !state.graphsVisible;
       $("graph-section").classList.toggle("hidden", !state.graphsVisible);
       $("btn-toggle-graphs").classList.toggle("is-on", state.graphsVisible);
-      $("btn-toggle-graphs").innerHTML = state.graphsVisible ? "Graphes : <strong>ON</strong>" : "Graphes : <strong>OFF</strong>";
+      $("btn-toggle-graphs").innerHTML = state.graphsVisible ? t("graphsOn") : t("graphsOff");
     });
 
     // Clean Quit button
     $("btn-quit").addEventListener("click", () => {
-      if (window.confirm("Arrêter proprement SuperCollider (scsynth + sclang) et fermer le serveur web ?")) {
+      if (window.confirm(t("confirmQuit"))) {
         state.shuttingDown = true;
         sendCmd("/ui/cmd/system/shutdown", []);
       }
@@ -1194,7 +1401,7 @@
     $("btn-help").addEventListener("click", () => $("help-modal").classList.remove("hidden"));
     $("btn-help-close").addEventListener("click", () => $("help-modal").classList.add("hidden"));
 
-    ["load-modal", "setup-modal", "route-modal", "target-modal", "help-modal"].forEach((id) => {
+    ["load-modal", "setup-modal", "route-modal", "target-modal", "help-modal", "concepts-modal"].forEach((id) => {
       $(id).addEventListener("click", (e) => { if (e.target.id === id) $(id).classList.add("hidden"); });
     });
 
@@ -1211,6 +1418,7 @@
   }
 
   wireControls();
+  applyLanguage();
   connectWs();
   requestAnimationFrame(animationLoop);
 })();

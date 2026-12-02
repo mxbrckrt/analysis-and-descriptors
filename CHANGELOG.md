@@ -2,6 +2,13 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.1.1] - 2026-12-02
+### Bilingue FR/EN, Bloc-Diagramme SVG Interactif & Fenêtre Concepts/Sources
+- **Sélecteur bilingue `FR | EN`** en direct sans rechargement (`ui/web/i18n.js` + `ui/web/app.js`, persisté dans `localStorage`), traduisant toute l'interface, le schéma SVG, les analyses, les modales et la fenêtre Concepts/Sources.
+- **Bloc-diagramme SVG interactif et masquable** (`Schéma : ON/OFF`, persisté dans `localStorage`) : affiche en temps réel le flux complet `Entrée (In X · kHz)` → `Prétraitement (Gain · HPF)` → `Analyses (6 puces allumées dynamiquement selon les modules cochés)` → `Conditionnement` → `Routeur OSC (msg/s)` + `Cuelist` ; clic sur un bloc = défilement + mise en surbrillance de la section correspondante.
+- **Fenêtre `ⓘ Concepts & Sources`** : résume les fondements (architecture headless, unités perceptives dB/MIDI, OSC Gate vs DSP Bypass, anti-saturation UDP), liens externes vers **FluCoMa**, **FluCoMa-SC**, **SuperCollider** et **Data Knot**, plus liens directs en lecture seule vers la documentation et les fichiers sources `.scd` servis par `ui/bridge/ws_osc_bridge.py` (`/docs/*`, `/sc/*`, `/ARCHITECTURE.md`).
+- Vérification : syntaxe Python (`py_compile`) & JS (`node --check` sur `i18n.js` et `app.js`) OK ; suite E2E [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **31/31 PASS**.
+
 ## [0.1.0] - 2026-12-02
 ### Refonte Tranche de Console, Dante 64 entrées, Cuelist Autonome & Réseaux AoIP/Data
 - **Workflow visuel « Tranche de Console »** (`ui/web/index.html`, `styles.css`, `app.js`) :
