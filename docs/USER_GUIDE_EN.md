@@ -102,8 +102,8 @@ In live shows, Dante audio traffic and OSC control data should stay strictly sep
 
 ## 6. D::Light-Style Sequential Cuelist & `Edit` / `Show` Modes
 
-The left panel groups the **live indicative graph** (right above the cue list, toggleable via `Graphs: ON/OFF`) and a **4-Cue auto-scrolling viewport**:
-- **High-contrast color coding**: **ACTIVE = Green** (live on stage) · **NEXT = Yellow** (queued next — clicking any Cue sets it as Next yellow).
+The left panel displays a **4-Cue auto-scrolling viewport**; the **live indicative graph** (toggleable via `Graphs: ON/OFF`) sits **between Steps 2 and 3 in Edit mode** and moves **right above the Cuelist in Show mode**:
+- **High-contrast color coding**: **ACTIVE = Blue** (top banner under graph) + **Light Blue** (active row in list) · **NEXT = Yellow** (queued next — clicking any Cue sets it as Next yellow).
 - **D::Light-style sequential transport**:
   - **`▶ GO`** (`Space`): fades into the **Next (yellow)** Cue using its `fadeTime` (or the `Fade` override).
   - **`◀ GO-BACK`** (`Shift+Space`): **reverse-fades** back to the previous Cue using the active Cue's `fadeTime`.

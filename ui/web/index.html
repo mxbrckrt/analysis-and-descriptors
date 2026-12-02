@@ -115,15 +115,10 @@
           </button>
         </div>
 
-        <!-- LIVE INDICATIVE GRAPH (TOP OF CUELIST, RIGHT BEFORE CUE LIST — VISIBLE IN EDIT & SHOW) -->
-        <div id="graph-section" class="scope-wrap">
-          <canvas id="scope-canvas" width="760" height="118"></canvas>
-          <div id="scope-hud" class="scope-hud"></div>
-          <div id="scope-legend" class="scope-legend"></div>
-          <canvas id="mfcc-canvas" class="mfcc-canvas hidden" width="760" height="58"></canvas>
-        </div>
+        <!-- LIVE INDICATIVE GRAPH SLOT FOR SHOW MODE (TOP OF CUELIST, RIGHT ABOVE ACTIVE/NEXT) -->
+        <div id="graph-slot-show" class="graph-slot-show show-only"></div>
 
-        <!-- ACTIVE (GREEN) vs NEXT (YELLOW) STATUS BANNER -->
+        <!-- ACTIVE (BLUE) vs NEXT (YELLOW) STATUS BANNER -->
         <div class="active-cue-mini">
           <div class="active-cue-top">
             <div class="cue-slot-active">
@@ -162,12 +157,12 @@
             <span class="tabs-title">Tranches d'analyse</span>
             <div id="strip-tabs" class="strip-tabs"></div>
           </div>
-          <button class="btn btn-xs" id="btn-show-all-strips" data-i18n-title="tipManageStrips" title="Afficher ou replier les 16 tranches disponibles">
+          <button class="btn btn-xs is-on" id="btn-show-all-strips" data-i18n-title="tipManageStrips" title="Afficher ou replier les 16 tranches disponibles">
             + Gérer les 16 tranches
           </button>
         </div>
 
-        <div id="all-strips-drawer" class="panel all-strips-drawer hidden">
+        <div id="all-strips-drawer" class="panel all-strips-drawer">
           <div class="panel-hint" style="margin-bottom:6px;">
             Activez uniquement les tranches nécessaires (économie CPU). Chaque tranche peut écouter n'importe quelle entrée physique 1..64 (Dante / carte son).
           </div>
@@ -306,6 +301,8 @@
             </div>
           </div>
 
+          <div class="flow-arrow-down" aria-hidden="true"><span>↓</span></div>
+
           <!-- STEP 2: PRE-PROCESSING (BEFORE ANALYSIS) -->
           <div id="stage-2" class="panel stage-card">
             <div class="stage-head">
@@ -350,7 +347,20 @@
             </div>
           </div>
 
-          <!-- STEP 3: SELECTABLE & DOCUMENTED ANALYSES + COMPACT DYNAMIC GRAPH -->
+          <div class="flow-arrow-down" aria-hidden="true"><span>↓</span></div>
+
+          <!-- LIVE INDICATIVE GRAPH SLOT FOR EDIT MODE (BETWEEN STEP 2 AND STEP 3, ON/OFF) -->
+          <div id="graph-slot-edit" class="graph-slot-edit">
+            <div id="graph-section" class="scope-wrap">
+              <canvas id="scope-canvas" width="760" height="128"></canvas>
+              <div id="scope-hud" class="scope-hud"></div>
+              <div id="scope-legend" class="scope-legend"></div>
+              <canvas id="mfcc-canvas" class="mfcc-canvas hidden" width="760" height="58"></canvas>
+            </div>
+            <div class="flow-arrow-down" aria-hidden="true"><span>↓</span></div>
+          </div>
+
+          <!-- STEP 3: SELECTABLE & DOCUMENTED ANALYSES -->
           <div id="stage-3" class="panel stage-card">
             <div class="stage-head">
               <div class="stage-title">
@@ -702,6 +712,8 @@
             </div>
           </div>
 
+          <div class="flow-arrow-down" aria-hidden="true"><span>↓</span></div>
+
           <!-- STEP 4 & 5: CONDITIONING (LEARN) + DYNAMIC OSC ROUTING & UDP MONITOR -->
           <div class="bottom-flow-split">
             <div id="stage-4" class="panel stage-card learn-card">
@@ -777,6 +789,8 @@
                 </div>
               </div>
             </div>
+
+            <div class="flow-arrow-right" aria-hidden="true"><span>→</span></div>
 
             <div id="stage-5" class="panel stage-card osc-card">
               <div class="stage-head">

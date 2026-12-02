@@ -105,8 +105,8 @@ En live, on sépare toujours le réseau audio Dante du réseau de données OSC :
 
 ## 6. Séquentiel Cuelist (façon D::Light) & Modes `Edit` / `Show`
 
-Le panneau de gauche regroupe le **graphe indicatif en direct** (juste au-dessus de la liste, masquable via `Graphes : ON/OFF`) et la **fenêtre de 4 Cues à autoscroll automatique** :
-- **Code couleur franc** : **ACTIVE = Vert** (état sur scène) · **NEXT = Jaune** (prochaine Cue prête à partir — un clic sur n'importe quelle Cue la place en Next jaune).
+Le panneau de gauche affiche la **fenêtre de 4 Cues à autoscroll automatique** ; le **graphe indicatif en direct** (masquable via `Graphes : ON/OFF`) se place **entre les étapes 2 et 3 en mode Edit**, et **juste au-dessus de la Cuelist en mode Show** :
+- **Code couleur franc** : **ACTIVE = Bleu** (bandeau supérieur sous le graphe) + **Bleu clair** (ligne active dans la liste) · **NEXT = Jaune** (prochaine Cue prête à partir — un clic sur n'importe quelle Cue la place en Next jaune).
 - **Conduite séquentielle façon D::Light** :
   - **`▶ GO`** (`Espace`) : enchaîne vers la Cue **Next (jaune)** avec son `fadeTime` (ou le champ `Fade`).
   - **`◀ GO-BACK`** (`Shift+Espace`) : revient à la Cue précédente en **fade inversé** (utilise le `fadeTime` de la Cue active).

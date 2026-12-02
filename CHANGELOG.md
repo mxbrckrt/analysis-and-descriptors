@@ -2,6 +2,18 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.2.6] - 2026-12-02
+### Ergonomie Edit/Show : Placement Dual du Graphe, Palette Bleu / Bleu Clair / Jaune, 16 Tranches Ouvertes par Défaut & Flèches de Flux Audio
+- **Placement adaptatif du graphe (avec ON/OFF persistant)** (`ui/web/index.html`, `styles.css`, `app.js`) :
+  - En mode **Edit**, le graphe indicatif reste placé **entre les étapes 2 (Prétraitement) et 3 (Analyses)** — et non au-dessus de la Cuelist.
+  - En mode **Show**, le graphe est reporté **en haut de la Cuelist** juste au-dessus du bandeau Active/Next.
+  - Bouton **`Graphes : ON/OFF`** actif et persistant (`localStorage`) dans les deux modes, sans espace vide lorsqu'il est masqué.
+- **Contraste Cue Active Bleu / Bleu clair & Next Jaune** (`ui/web/styles.css`, `i18n.js`) :
+  - Bandeau supérieur de la Cue active en **bleu** (`--accent`), ligne active dans la Cuelist en **bleu clair** (`#7dd3fc` / `#bae6fd`, adapté aussi au thème clair OP-1), Cue Next maintenue en **jaune/ambre**.
+- **Tiroir `+ Gérer les 16 tranches` ouvert par défaut** (`ui/web/index.html`, `app.js`) : les 16 tranches sont immédiatement visibles au lancement, tout en restant repliables (état mémorisé dans `localStorage`).
+- **Lisibilité du flux audio** (`ui/web/index.html`, `styles.css`) : titres des sections 1–5 agrandis (`15px`, pastilles numérotées `24px`) et ajout de **flèches de chemin audio** (`↓` entre les étapes 1 → 2 → Graphe → 3 → 4/5, et `→` entre 4 et 5).
+- Vérification : `node --check`, audit i18n FR/EN + DOM (`I18N_AND_DOM_AUDIT_OK`).
+
 ## [0.2.5] - 2026-12-02
 ### Séquentiel Cuelist Façon D::Light, Graphe En Haut De La Cuelist, Fenêtre 4 Cues & Documentation Pédagogique Enrichie
 - **Graphe indicatif placé en haut de la colonne Cuelist** (`ui/web/index.html`, `styles.css`, `app.js`) : toujours visible juste au-dessus de la liste des Cues en modes **Edit** et **Show** (pilotable via `Graphes : ON/OFF`), avec tracé actif dans les deux modes.

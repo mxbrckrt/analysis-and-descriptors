@@ -127,7 +127,8 @@
     nextCueIdx: null,
     lastActiveCueIdx: undefined,
     focusCh: 1,
-    graphsVisible: true, // ON by default (compact, dynamically filtered by active analyses!)
+    graphsVisible: localStorage.getItem("ad_graphs") !== "off", // ON by default (Edit: between Steps 2 & 3; Show: top of Cuelist)
+    allStripsOpen: localStorage.getItem("ad_all_strips") !== "off", // Open by default so all 16 strips are immediately accessible
     condState: null,
     condDrawerOpen: false,
     oscMonOpen: false,
@@ -1893,6 +1894,27 @@
   function goCue(idx) { sendCmd("/ui/cmd/cue/go", [idx, getFadeArg()]); }
 
   function wireControls() {
+    // Sync graph slot (Edit = between Steps 2 & 3 | Show = top of Cuelist) and ON/OFF visibility
+    const syncGraphPlacementAndVisibility = () => {
+      const graphEl = $("graph-section");
+      const slotEdit = $("graph-slot-edit");
+      const slotShow = $("graph-slot-show");
+      if (graphEl && slotEdit && slotShow) {
+        if (state.workspaceMode === "show") {
+          if (graphEl.parentElement !== slotShow) slotShow.appendChild(graphEl);
+        } else {
+          if (graphEl.parentElement !== slotEdit) slotEdit.insertBefore(graphEl, slotEdit.firstChild);
+        }
+      }
+      if (graphEl) graphEl.classList.toggle("hidden", !state.graphsVisible);
+      if (slotEdit) slotEdit.classList.toggle("hidden", !state.graphsVisible || state.workspaceMode === "show");
+      if (slotShow) slotShow.classList.toggle("graph-collapsed", !state.graphsVisible);
+      if ($("btn-toggle-graphs")) {
+        $("btn-toggle-graphs").classList.toggle("is-on", state.graphsVisible);
+        $("btn-toggle-graphs").innerHTML = state.graphsVisible ? t("graphsOn") : t("graphsOff");
+      }
+    };
+
     // Workspace Mode switcher (Edit vs Show, persisted in localStorage)
     const applyWorkspaceMode = (mode) => {
       state.workspaceMode = mode === "show" ? "show" : "edit";
@@ -1900,6 +1922,7 @@
       document.body.classList.toggle("mode-show", state.workspaceMode === "show");
       if ($("btn-mode-edit")) $("btn-mode-edit").classList.toggle("active", state.workspaceMode === "edit");
       if ($("btn-mode-show")) $("btn-mode-show").classList.toggle("active", state.workspaceMode === "show");
+      syncGraphPlacementAndVisibility();
     };
     applyWorkspaceMode(state.workspaceMode);
     if ($("btn-mode-edit")) $("btn-mode-edit").addEventListener("click", () => applyWorkspaceMode("edit"));
@@ -1969,12 +1992,11 @@
     $("btn-concepts").addEventListener("click", () => $("concepts-modal").classList.remove("hidden"));
     $("btn-concepts-close").addEventListener("click", () => $("concepts-modal").classList.add("hidden"));
 
-    // Graphs toggle (ON by default, completely hidden when OFF)
+    // Graphs toggle (ON by default, completely hidden when OFF, persisted)
     $("btn-toggle-graphs").addEventListener("click", () => {
       state.graphsVisible = !state.graphsVisible;
-      $("graph-section").classList.toggle("hidden", !state.graphsVisible);
-      $("btn-toggle-graphs").classList.toggle("is-on", state.graphsVisible);
-      $("btn-toggle-graphs").innerHTML = state.graphsVisible ? t("graphsOn") : t("graphsOff");
+      localStorage.setItem("ad_graphs", state.graphsVisible ? "on" : "off");
+      syncGraphPlacementAndVisibility();
     });
 
     // Clean Quit button
@@ -2057,9 +2079,16 @@
       sendCmd("/ui/cmd/cue/capture_full", [state.snapshot.currentCueIndex]);
     });
 
-    // 16 strips drawer
+    // 16 strips drawer (open by default, persisted)
+    const syncAllStripsDrawer = () => {
+      $("all-strips-drawer").classList.toggle("hidden", !state.allStripsOpen);
+      $("btn-show-all-strips").classList.toggle("is-on", state.allStripsOpen);
+    };
+    syncAllStripsDrawer();
     $("btn-show-all-strips").addEventListener("click", () => {
-      $("all-strips-drawer").classList.toggle("hidden");
+      state.allStripsOpen = !state.allStripsOpen;
+      localStorage.setItem("ad_all_strips", state.allStripsOpen ? "on" : "off");
+      syncAllStripsDrawer();
     });
 
     // Step 1: Input controls
