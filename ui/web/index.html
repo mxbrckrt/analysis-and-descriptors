@@ -95,6 +95,9 @@
           <span class="kicker">ACTIVE :</span>
           <strong id="active-cue-label">Aucune</strong>
           <span class="muted-sm" id="cue-details"></span>
+          <div class="fade-bar-track hidden" id="fade-bar-track">
+            <div class="fade-bar-fill" id="fade-bar-fill"></div>
+          </div>
         </div>
 
         <div id="cuelist-items" class="cuelist-items"></div>
@@ -401,6 +404,9 @@
                   <span class="step-num">4</span>
                   <h3>Conditionnement (Learn)</h3>
                 </div>
+                <div class="stage-actions">
+                  <button class="btn btn-xs" id="btn-toggle-cond" data-i18n="btnToggleCond">Courbe &amp; Lissage ▾</button>
+                </div>
               </div>
               <div class="stage-desc" style="margin-bottom:8px;">
                 Adapte automatiquement les bornes min/max (quantiles 5 % / 95 %) à la dynamique réelle de l'instrument pour sortir des valeurs propres entre <code>0.0</code> et <code>1.0</code>.
@@ -408,6 +414,61 @@
               <div class="stage-actions">
                 <button class="btn btn-warn btn-sm" id="btn-learn">● Learn (Tranche 1)</button>
                 <button class="btn btn-xs" id="btn-learn-reset">Reset</button>
+              </div>
+              <div id="cond-drawer" class="cond-drawer hidden">
+                <div class="cond-drawer-head">
+                  <label class="field-compact">
+                    <span data-i18n="condDescLbl">Descripteur</span>
+                    <select id="cond-desc">
+                      <option value="loudnessDb">Volume (loudnessDb)</option>
+                      <option value="grainerEnv">Enveloppe (grainerEnv)</option>
+                      <option value="pitchMidi">Hauteur (pitchMidi)</option>
+                      <option value="centroid">Brillance (centroid)</option>
+                      <option value="flatness">Bruit (flatness)</option>
+                      <option value="novelty">Rupture (novelty)</option>
+                      <option value="spread">Dispersion (spread)</option>
+                      <option value="rolloffHigh">Rolloff Haut (95 %)</option>
+                      <option value="crest">Crête (crest)</option>
+                    </select>
+                  </label>
+                  <span class="cond-range-pill" id="cond-range-ro">[-80.0 .. 0.0]</span>
+                </div>
+                <div class="cond-grid">
+                  <label>
+                    <span data-i18n="condCurveLbl">Courbe</span>
+                    <select id="cond-curve">
+                      <option value="lin">Linéaire (lin)</option>
+                      <option value="log">Logarithmique (log)</option>
+                      <option value="exp">Exponentielle (exp)</option>
+                      <option value="inv">Inversée (inv)</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span data-i18n="condMedianLbl">Filtre médian</span>
+                    <select id="cond-median">
+                      <option value="1">1 (OFF)</option>
+                      <option value="3">3 frames</option>
+                      <option value="5">5 frames</option>
+                      <option value="7">7 frames</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span><span data-i18n="condAttackLbl">Lissage attaque</span> (<em id="val-cond-attack">10</em> ms)</span>
+                    <input type="range" id="cond-attack" min="0" max="500" step="2" value="10" />
+                  </label>
+                  <label>
+                    <span><span data-i18n="condReleaseLbl">Lissage relâchement</span> (<em id="val-cond-release">80</em> ms)</span>
+                    <input type="range" id="cond-release" min="0" max="2000" step="5" value="80" />
+                  </label>
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="cond-invert" />
+                    <span data-i18n="condInvertLbl">Inverser sortie (1 - x)</span>
+                  </label>
+                  <label>
+                    <span><span data-i18n="condPitchConfLbl">Seuil S&amp;H Pitch</span> (<em id="val-cond-pitchConf">0.65</em>)</span>
+                    <input type="range" id="cond-pitchConf" min="0" max="1" step="0.05" value="0.65" />
+                  </label>
+                </div>
               </div>
             </div>
 
@@ -418,6 +479,7 @@
                   <h3>Envois OSC &amp; Contrôle UDP</h3>
                 </div>
                 <div class="stage-actions">
+                  <button class="btn btn-xs" id="btn-toggle-osc-mon" data-i18n="btnToggleOscMon">Moniteur OSC ▾</button>
                   <button class="btn btn-xs" id="btn-add-target">+ Machine / Appli</button>
                   <button class="btn btn-accent btn-xs" id="btn-add-route">+ Route OSC</button>
                 </div>
@@ -425,6 +487,16 @@
               <div id="targets-bar" class="targets-bar"></div>
               <div class="osc-stats-line" id="osc-stats-line">Débit UDP : 0 msg/s · RateDrop : 0 · Deadband : 0</div>
               <div id="all-routes-table" class="routes-table"></div>
+              <div id="osc-mon-drawer" class="osc-mon-drawer hidden">
+                <div class="osc-mon-head">
+                  <span class="muted-sm" data-i18n="oscMonTitle">Flux OSC sortant en direct (50 derniers)</span>
+                  <div class="stage-actions">
+                    <button class="btn btn-xs" id="btn-osc-mon-pause" data-i18n="btnPause">⏸ Pause</button>
+                    <button class="btn btn-xs" id="btn-osc-mon-clear" data-i18n="btnClearLog">Effacer</button>
+                  </div>
+                </div>
+                <div id="osc-monitor" class="osc-monitor-log"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -795,7 +867,8 @@
           <div class="setup-section">
             <h3 data-i18n="conceptsSrcH3">Code Source &amp; Documentation du Projet (lecture directe)</h3>
             <div class="source-links">
-              <a class="src-pill" href="/docs/USER_GUIDE.md" target="_blank">📄 docs/USER_GUIDE.md</a>
+              <a class="src-pill" href="/docs/USER_GUIDE.md" target="_blank">📄 docs/USER_GUIDE.md (FR)</a>
+              <a class="src-pill" href="/docs/USER_GUIDE_EN.md" target="_blank">📄 docs/USER_GUIDE_EN.md (EN)</a>
               <a class="src-pill" href="/ARCHITECTURE.md" target="_blank">📄 ARCHITECTURE.md</a>
               <a class="src-pill" href="/docs/cuelist-schema.md" target="_blank">📄 docs/cuelist-schema.md</a>
               <a class="src-pill" href="/docs/osc-protocol.md" target="_blank">📄 docs/osc-protocol.md</a>
@@ -807,6 +880,65 @@
               <a class="src-pill" href="/sc/engine/cuelist.scd" target="_blank">📋 sc/engine/cuelist.scd</a>
               <a class="src-pill" href="/sc/main.scd" target="_blank">▶ sc/main.scd</a>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- MODAL 7 : ÉDITEUR VISUEL DE CUE (FADE, AUTO-FOLLOW, ONE-SHOTS, TRIGGERS) -->
+    <!-- ================================================================ -->
+    <div id="cue-edit-modal" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 data-i18n="ceTitle">Éditer la Cue</h2>
+            <div class="modal-sub" id="ce-subtitle">Transitions, Auto-Follow, messages One-Shot et Triggers audio conditionnels</div>
+          </div>
+          <button class="btn btn-sm" id="btn-ce-close" data-i18n="btnClose">✕ Fermer</button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="ce-idx" />
+          <div class="setup-section">
+            <h3 data-i18n="ceGeneralH3">1. Général &amp; Auto-Follow</h3>
+            <div class="setup-grid">
+              <label>
+                <span data-i18n="ceNameLbl">Nom de la Cue</span>
+                <input type="text" id="ce-name" />
+              </label>
+              <label>
+                <span data-i18n="ceFadeLbl">Durée de transition fadeTime (s)</span>
+                <input type="number" id="ce-fadeTime" min="0" max="60" step="0.1" value="1.0" />
+              </label>
+              <label>
+                <span data-i18n="ceAutoFollowLbl">Auto-Follow après (s — vide = désactivé)</span>
+                <input type="number" id="ce-autoFollowSec" min="0" max="3600" step="0.5" placeholder="OFF" />
+              </label>
+              <label>
+                <span data-i18n="ceAutoTargetLbl">Cue cible Auto-Follow</span>
+                <select id="ce-autoFollowTarget"></select>
+              </label>
+            </div>
+          </div>
+
+          <div class="setup-section">
+            <div class="ce-sec-head">
+              <h3 data-i18n="ceOneShotsH3">2. Messages OSC One-Shot (envoyés au rappel de la Cue)</h3>
+              <button type="button" class="btn btn-xs btn-accent" id="btn-ce-add-oneshot" data-i18n="btnAddOneShot">+ One-Shot</button>
+            </div>
+            <div id="ce-oneshots-list" class="ce-dyn-list"></div>
+          </div>
+
+          <div class="setup-section">
+            <div class="ce-sec-head">
+              <h3 data-i18n="ceTriggersH3">3. Triggers Audio Conditionnels (passage auto sur événement sonore)</h3>
+              <button type="button" class="btn btn-xs btn-accent" id="btn-ce-add-trigger" data-i18n="btnAddTrigger">+ Trigger Audio</button>
+            </div>
+            <div id="ce-triggers-list" class="ce-dyn-list"></div>
+          </div>
+
+          <div class="setup-actions">
+            <button class="btn btn-primary" id="btn-ce-save" data-i18n="btnSaveCue">Enregistrer la Cue</button>
           </div>
         </div>
       </div>

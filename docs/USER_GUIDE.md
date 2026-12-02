@@ -26,9 +26,11 @@ Chaque tranche suit le chemin intuitif d'une console audio, de haut en bas :
 
 ## 2. Démarrer & Quitter Proprement
 
-- **Démarrer** : double-cliquez sur **`launch.command`** à la racine du projet (ou `./launch.command` dans le Terminal). Le moteur démarre sur une **Cuelist vide** prête à l'emploi.
+- **App macOS (recommandée pour les usagers)** : exécutez une fois `./scripts/build_macos_app.sh` pour générer `dist/Analysis & Descriptors.app`, puis double-cliquez sur l'application (aucune fenêtre Terminal, logs dans `~/Library/Logs/analysis-and-descriptors.log`).
+- **Lanceur script** : double-cliquez sur **`launch.command`** à la racine du projet (ou `./launch.command` dans le Terminal). Le moteur démarre sur une **Cuelist vide** prête à l'emploi.
 - **Mode sans écran** : `./launch.command --headless` lance uniquement le moteur SuperCollider.
 - **Quitter proprement** : cliquez sur **`⏻ Quitter`** en haut à droite → arrête proprement `scsynth`, `sclang` et le serveur web.
+- **Langue & Schéma** : basculez **`FR | EN`** et masquez/affichez le **`Schéma`** ou les **`Graphes`** depuis la barre supérieure.
 
 ---
 
@@ -77,12 +79,13 @@ En live, on sépare toujours le réseau audio Dante du réseau de données OSC :
 ## 5. Conditionnement (*Learn*), OSC Dynamique & Anti-Saturation UDP
 
 - **Learn (`p05` / `p95`)** : cliquez **`● Learn`**, faites jouer l'instrument du plus doux au plus fort pendant 5 secondes, puis cliquez **`■ Stop Learn`**. Les descripteurs sont automatiquement calibrés entre `0.0` et `1.0`.
+- **Tiroir `Courbe & Lissage ▾`** : ajuste finement par descripteur la courbe (`lin`, `log`, `exp`, `inv`), l'inversion (`1 - x`), le lissage asymétrique attaque/relâchement (ms), le filtre médian (`1/3/5/7`) et le seuil S&H de confiance Pitch.
 - **Messages OSC dynamiques** : cliquez **`+ Machine / Appli`** (presets *Resolume*, *TouchDesigner*, *Max/MSP*, *Millumin*, *Lumière/DMX*, *QLab*, *Perso*) puis **`+ Route OSC`** (ou **`✎`**). L'adresse OSC s'adapte au logiciel cible et reste librement modifiable.
-- **Protection contre la saturation UDP** :
+- **Protection contre la saturation UDP & Moniteur** :
   1. **Plafond de débit (`maxRateHz`)** configurable par machine cible (ex. 30 Hz lumière, 60 Hz vidéo, 100 Hz audio).
   2. **Deadband (`send on change`)** : aucun paquet envoyé si la valeur ne change pas.
   3. **Priorité temps réel** : les impulsions d'attaque (`onset`), `snapshot` et *one-shots* passent immédiatement hors décimation.
-  4. **Compteur live `UDP X msg/s`** affiché en permanence en haut (vert / orange / rouge) et par destination.
+  4. **Compteur live `UDP X msg/s`** en haut et par destination + tiroir repliable **`Moniteur OSC ▾`** (avec Pause / Effacer) pour inspecter le trafic sortant en direct.
 
 ---
 
@@ -92,4 +95,5 @@ Toutes les actions Cuelist sont regroupées à gauche :
 - **`📂 Charger…`** : ouvre n'importe quel fichier `.json` du dossier `cues/` (dont la démo `example_show.json`).
 - **`💾 Sauver`** / **`Enreg. sous…`** / **`🗑 Vider`**.
 - **`+ Nouvelle Cue`** / **`Mémoriser État`** : enregistre pour chaque tranche active ses analyses cochées, tous ses paramètres (prétraitement + analyseurs) et l'état de tous les **OSC Gates**.
-- **Conduite** : `◀` / `▶ GO` / `Suiv. ▶` / `■ Stop`, raccourcis `Espace` / `→` / `←`, et pilotage OSC externe sur port `57120` (`/cue/go`, `/cue/next`, `/cue/prev`, `/cue/stop`, `/gate`).
+- **Organisation & Éditeur visuel** : **`↑`** / **`↓`** pour réordonner, **`⧉`** pour dupliquer une Cue, et **`✎`** pour ouvrir l'**Éditeur de Cue** (`name`, `fadeTime`, `autoFollowSec`, `autoFollowTarget`, **One-Shots OSC** et **Triggers audio conditionnels**).
+- **Conduite** : `◀` / `▶ GO` / `Suiv. ▶` / `■ Stop` (avec **barre de progression de fade** temps réel), raccourcis `Espace` / `→` / `←`, et pilotage OSC externe sur port `57120` (`/cue/go`, `/cue/next`, `/cue/prev`, `/cue/stop`, `/gate`).

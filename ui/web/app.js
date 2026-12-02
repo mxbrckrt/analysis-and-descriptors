@@ -106,6 +106,12 @@
     selectedCueIdx: 0,
     focusCh: 1,
     graphsVisible: true, // ON by default (compact, dynamically filtered by active analyses!)
+    condState: null,
+    condDrawerOpen: false,
+    oscMonOpen: false,
+    oscMonPaused: false,
+    oscLogLines: [],
+    fadeHideTimer: null,
     cpuAvg: 0,
     udpTotalRate: 0,
     udpPerTarget: {},
@@ -278,10 +284,13 @@
     }
 
     $("concepts-core-body").innerHTML = t("conceptsCoreHtml");
+    if ($("ce-subtitle")) $("ce-subtitle").textContent = t("ceSub");
+    if ($("btn-osc-mon-pause")) $("btn-osc-mon-pause").textContent = state.oscMonPaused ? t("btnResume") : t("btnPause");
 
     // Re-render dynamic state views in selected language
     if (state.snapshot) renderSnapshotUI();
     if (state.machineInfo) renderMachineSetup();
+    if (state.condState) renderCondDrawer();
     renderCuelistFiles();
     updateBlockDiagram();
   }
@@ -405,6 +414,29 @@
         state.cuelistFiles = JSON.parse(args[0]);
         renderCuelistFiles();
       } catch (e) { console.error("[ui] Files parse error:", e); }
+      return;
+    }
+
+    if (address === "/ui/cond/state" && typeof args[1] === "string") {
+      try {
+        const ch = Number(args[0] || 1);
+        if (ch === state.focusCh) {
+          state.condState = JSON.parse(args[1]);
+          renderCondDrawer();
+        }
+      } catch (e) { console.error("[ui] Cond state parse error:", e); }
+      return;
+    }
+
+    if (address === "/ui/telem/fade") {
+      updateFadeProgress(Number(args[1] ?? 0));
+      return;
+    }
+
+    if (address === "/ui/osc/log") {
+      if (state.oscMonOpen && !state.oscMonPaused) {
+        appendOscLog(String(args[0] ?? ""), String(args[1] ?? ""), String(args[2] ?? "rt"), String(args[3] ?? ""));
+      }
       return;
     }
 
@@ -559,6 +591,45 @@
 
       const btns = document.createElement("div");
       btns.className = "cue-row-btns";
+
+      const upBtn = document.createElement("button");
+      upBtn.className = "btn btn-xs";
+      upBtn.textContent = "↑";
+      upBtn.title = t("tipCueUp");
+      upBtn.disabled = idx === 0;
+      upBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (idx > 0) sendCmd("/ui/cmd/cue/move", [idx, idx - 1]);
+      });
+
+      const dnBtn = document.createElement("button");
+      dnBtn.className = "btn btn-xs";
+      dnBtn.textContent = "↓";
+      dnBtn.title = t("tipCueDown");
+      dnBtn.disabled = idx >= cues.length - 1;
+      dnBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (idx < cues.length - 1) sendCmd("/ui/cmd/cue/move", [idx, idx + 1]);
+      });
+
+      const dupBtn = document.createElement("button");
+      dupBtn.className = "btn btn-xs";
+      dupBtn.textContent = "⧉";
+      dupBtn.title = t("tipCueDup");
+      dupBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        sendCmd("/ui/cmd/cue/duplicate", [idx]);
+      });
+
+      const editBtn = document.createElement("button");
+      editBtn.className = "btn btn-xs";
+      editBtn.textContent = "✎";
+      editBtn.title = t("tipCueEdit");
+      editBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openCueEditModal(idx, cue);
+      });
+
       const goBtn = document.createElement("button");
       goBtn.className = `btn btn-xs ${idx === activeIdx ? "is-on" : ""}`;
       goBtn.textContent = idx === activeIdx ? "ON" : "GO";
@@ -567,16 +638,22 @@
         state.selectedCueIdx = idx;
         goCue(idx);
       });
+
       const delBtn = document.createElement("button");
       delBtn.className = "btn btn-xs";
       delBtn.textContent = "✕";
-      delBtn.title = "Supprimer cette Cue";
+      delBtn.title = t("tipCueDel");
       delBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         if (window.confirm(`Supprimer la Cue « ${cue.name || cue.id} » ?`)) {
           sendCmd("/ui/cmd/cue/delete", [idx]);
         }
       });
+
+      btns.appendChild(upBtn);
+      btns.appendChild(dnBtn);
+      btns.appendChild(dupBtn);
+      btns.appendChild(editBtn);
       btns.appendChild(goBtn);
       btns.appendChild(delBtn);
       row.appendChild(btns);
@@ -1009,6 +1086,248 @@
   }
 
   // =========================================================================
+  // Fade Progress Bar, Conditioning Drawer, Live OSC Monitor & Visual Cue Editor
+  // =========================================================================
+
+  function updateFadeProgress(p01) {
+    const track = $("fade-bar-track");
+    const fill = $("fade-bar-fill");
+    if (!track || !fill) return;
+    clearTimeout(state.fadeHideTimer);
+    const pct = clamp01(p01) * 100;
+    track.classList.remove("hidden");
+    fill.style.width = `${pct.toFixed(1)}%`;
+    if (p01 >= 0.999) {
+      state.fadeHideTimer = setTimeout(() => {
+        track.classList.add("hidden");
+        fill.style.width = "0%";
+      }, 280);
+    }
+  }
+
+  function renderCondDrawer() {
+    const cs = state.condState;
+    if (!cs || !cs.descriptors) return;
+    const descKey = $("cond-desc").value || "loudnessDb";
+    const d = cs.descriptors[descKey];
+    if (d) {
+      $("cond-range-ro").textContent = `[${Number(d.inMin).toFixed(1)} .. ${Number(d.inMax).toFixed(1)}]`;
+      if (document.activeElement !== $("cond-curve")) $("cond-curve").value = d.curve || "lin";
+      if (document.activeElement !== $("cond-median")) $("cond-median").value = String(d.medianSize ?? 1);
+      if (document.activeElement !== $("cond-attack")) {
+        $("cond-attack").value = String(Math.round(d.smoothAttackMs ?? 10));
+        $("val-cond-attack").textContent = String(Math.round(d.smoothAttackMs ?? 10));
+      }
+      if (document.activeElement !== $("cond-release")) {
+        $("cond-release").value = String(Math.round(d.smoothReleaseMs ?? 80));
+        $("val-cond-release").textContent = String(Math.round(d.smoothReleaseMs ?? 80));
+      }
+      $("cond-invert").checked = !!d.invert;
+    }
+    const pConf = Number(cs.pitchConfThresh ?? 0.65);
+    if (document.activeElement !== $("cond-pitchConf")) {
+      $("cond-pitchConf").value = pConf.toFixed(2);
+      $("val-cond-pitchConf").textContent = pConf.toFixed(2);
+    }
+  }
+
+  function appendOscLog(tid, addr, kind, argStr) {
+    const now = new Date();
+    const ts = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
+    state.oscLogLines.push({ ts, tid, addr, kind, argStr });
+    if (state.oscLogLines.length > 50) state.oscLogLines.shift();
+    renderOscMonitor();
+  }
+
+  function renderOscMonitor() {
+    const box = $("osc-monitor");
+    if (!box) return;
+    box.innerHTML = state.oscLogLines
+      .map((l) => `<div class="osc-log-line"><span style="color:var(--muted)">${l.ts}</span> [<span class="osc-tg">${l.tid}</span>] <span class="osc-addr">${l.addr}</span> <span class="osc-val">${l.argStr}</span></div>`)
+      .join("");
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function parseCsvArgs(str) {
+    const raw = (str || "").trim();
+    if (!raw) return [];
+    return raw.split(",").map((part) => {
+      const s = part.trim();
+      if (s === "true") return true;
+      if (s === "false") return false;
+      const n = Number(s);
+      return s !== "" && Number.isFinite(n) ? n : s;
+    });
+  }
+
+  function addOneShotRow(os = {}) {
+    const wrap = $("ce-oneshots-list");
+    const emptyHint = wrap.querySelector(".ce-empty-hint");
+    if (emptyHint) emptyHint.remove();
+
+    const row = document.createElement("div");
+    row.className = "ce-os-row";
+
+    const tgSel = document.createElement("select");
+    tgSel.className = "ce-os-target";
+    const targets = state.snapshot?.targets || [];
+    if (!targets.length) {
+      const o = document.createElement("option");
+      o.value = "default";
+      o.textContent = "default";
+      tgSel.appendChild(o);
+    } else {
+      targets.forEach((tg) => {
+        const o = document.createElement("option");
+        o.value = tg.id;
+        o.textContent = tg.id;
+        tgSel.appendChild(o);
+      });
+    }
+    if (os.target) tgSel.value = os.target;
+
+    const addrIn = document.createElement("input");
+    addrIn.type = "text";
+    addrIn.className = "ce-os-addr";
+    addrIn.placeholder = "/scene/load";
+    addrIn.value = os.address || "";
+
+    const argsIn = document.createElement("input");
+    argsIn.type = "text";
+    argsIn.className = "ce-os-args";
+    argsIn.placeholder = "1, intro, 0.5";
+    argsIn.value = Array.isArray(os.args) ? os.args.join(", ") : "";
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-xs btn-danger-soft";
+    delBtn.textContent = "✕";
+    delBtn.addEventListener("click", () => row.remove());
+
+    row.appendChild(tgSel);
+    row.appendChild(addrIn);
+    row.appendChild(argsIn);
+    row.appendChild(delBtn);
+    wrap.appendChild(row);
+  }
+
+  function addTriggerRow(tr = {}) {
+    const wrap = $("ce-triggers-list");
+    const emptyHint = wrap.querySelector(".ce-empty-hint");
+    if (emptyHint) emptyHint.remove();
+
+    const row = document.createElement("div");
+    row.className = "ce-tr-row";
+
+    const chSel = document.createElement("select");
+    chSel.className = "ce-tr-ch";
+    for (let i = 1; i <= NUM_STRIPS; i++) {
+      const o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = `T${i}`;
+      chSel.appendChild(o);
+    }
+    chSel.value = String(tr.ch || state.focusCh || 1);
+
+    const metSel = document.createElement("select");
+    metSel.className = "ce-tr-metric";
+    ["speed", "onsetDensity", "loudnessDb", "centroid", "pitchMidi", "timeSinceOnset", "loudness_mean", "centroid_mean"].forEach((m) => {
+      const o = document.createElement("option");
+      o.value = m;
+      o.textContent = m;
+      metSel.appendChild(o);
+    });
+    if (tr.metric) metSel.value = tr.metric;
+
+    const opSel = document.createElement("select");
+    opSel.className = "ce-tr-op";
+    [">", ">=", "<", "<="].forEach((op) => {
+      const o = document.createElement("option");
+      o.value = op;
+      o.textContent = op;
+      opSel.appendChild(o);
+    });
+    if (tr.op) opSel.value = tr.op;
+
+    const thrIn = document.createElement("input");
+    thrIn.type = "number";
+    thrIn.step = "0.05";
+    thrIn.className = "ce-tr-thresh";
+    thrIn.title = "Threshold";
+    thrIn.value = String(tr.threshold ?? 0.65);
+
+    const holdIn = document.createElement("input");
+    holdIn.type = "number";
+    holdIn.step = "0.1";
+    holdIn.min = "0";
+    holdIn.className = "ce-tr-hold";
+    holdIn.title = "Hold (s)";
+    holdIn.value = String(tr.holdSec ?? 0.5);
+
+    const tgtSel = document.createElement("select");
+    tgtSel.className = "ce-tr-targetCue";
+    (state.snapshot?.cues || []).forEach((c, i) => {
+      const o = document.createElement("option");
+      o.value = c.id;
+      o.textContent = `${i + 1}. ${c.name || c.id}`;
+      tgtSel.appendChild(o);
+    });
+    if (tr.targetCue) tgtSel.value = tr.targetCue;
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-xs btn-danger-soft";
+    delBtn.textContent = "✕";
+    delBtn.addEventListener("click", () => row.remove());
+
+    row.appendChild(chSel);
+    row.appendChild(metSel);
+    row.appendChild(opSel);
+    row.appendChild(thrIn);
+    row.appendChild(holdIn);
+    row.appendChild(tgtSel);
+    row.appendChild(delBtn);
+    wrap.appendChild(row);
+  }
+
+  function openCueEditModal(idx, cue) {
+    $("ce-idx").value = String(idx);
+    $("ce-name").value = cue.name || cue.id || "";
+    $("ce-fadeTime").value = String(cue.fadeTime ?? 0);
+    $("ce-autoFollowSec").value = cue.autoFollowSec !== null && cue.autoFollowSec !== undefined ? String(cue.autoFollowSec) : "";
+
+    const afSel = $("ce-autoFollowTarget");
+    afSel.innerHTML = `<option value="">${t("ceAutoNextOpt")}</option>`;
+    (state.snapshot?.cues || []).forEach((c, i) => {
+      const o = document.createElement("option");
+      o.value = c.id;
+      o.textContent = `${i + 1}. ${c.name || c.id}`;
+      afSel.appendChild(o);
+    });
+    afSel.value = cue.autoFollowTarget || "";
+
+    const osWrap = $("ce-oneshots-list");
+    osWrap.innerHTML = "";
+    const oneShots = Array.isArray(cue.oneShots) ? cue.oneShots : [];
+    if (!oneShots.length) {
+      osWrap.innerHTML = `<div class="panel-hint ce-empty-hint">${t("ceNoOneShots")}</div>`;
+    } else {
+      oneShots.forEach((os) => addOneShotRow(os));
+    }
+
+    const trWrap = $("ce-triggers-list");
+    trWrap.innerHTML = "";
+    const triggers = Array.isArray(cue.audioTriggers) ? cue.audioTriggers : [];
+    if (!triggers.length) {
+      trWrap.innerHTML = `<div class="panel-hint ce-empty-hint">${t("ceNoTriggers")}</div>`;
+    } else {
+      triggers.forEach((tr) => addTriggerRow(tr));
+    }
+
+    $("cue-edit-modal").classList.remove("hidden");
+  }
+
+  // =========================================================================
   // 60 fps Animation Loop (Dynamic Scope Renders ONLY Active Analyses!)
   // =========================================================================
 
@@ -1269,13 +1588,105 @@
       });
     });
 
-    // Step 4: Learn
+    // Step 4: Learn & Per-Descriptor Conditioning Drawer
     $("btn-learn").addEventListener("click", () => {
       const fCh = getFocusedStrip();
       if (fCh?.learning) sendCmd("/ui/cmd/learn/stop", [state.focusCh, 1]);
       else sendCmd("/ui/cmd/learn/start", [state.focusCh]);
     });
     $("btn-learn-reset").addEventListener("click", () => sendCmd("/ui/cmd/learn/reset", [state.focusCh]));
+
+    $("btn-toggle-cond").addEventListener("click", () => {
+      state.condDrawerOpen = !state.condDrawerOpen;
+      $("cond-drawer").classList.toggle("hidden", !state.condDrawerOpen);
+      $("btn-toggle-cond").classList.toggle("is-on", state.condDrawerOpen);
+      if (state.condDrawerOpen) sendCmd("/ui/cmd/cond/get", [state.focusCh]);
+    });
+    $("cond-desc").addEventListener("change", renderCondDrawer);
+    const sendCondPatch = (patch) => {
+      sendCmd("/ui/cmd/cond/set", [state.focusCh, $("cond-desc").value || "loudnessDb", JSON.stringify(patch)]);
+    };
+    $("cond-curve").addEventListener("change", (e) => sendCondPatch({ curve: e.target.value }));
+    $("cond-median").addEventListener("change", (e) => sendCondPatch({ medianSize: Number(e.target.value) }));
+    $("cond-invert").addEventListener("change", (e) => sendCondPatch({ invert: e.target.checked }));
+    $("cond-attack").addEventListener("input", (e) => {
+      $("val-cond-attack").textContent = e.target.value;
+      sendCondPatch({ smoothAttackMs: Number(e.target.value) });
+    });
+    $("cond-release").addEventListener("input", (e) => {
+      $("val-cond-release").textContent = e.target.value;
+      sendCondPatch({ smoothReleaseMs: Number(e.target.value) });
+    });
+    $("cond-pitchConf").addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      $("val-cond-pitchConf").textContent = v.toFixed(2);
+      sendCmd("/ui/cmd/cond/set", [state.focusCh, "_channel", JSON.stringify({ pitchConfThresh: v })]);
+    });
+
+    // Step 5: Collapsible Live OSC Monitor Drawer
+    $("btn-toggle-osc-mon").addEventListener("click", () => {
+      state.oscMonOpen = !state.oscMonOpen;
+      $("osc-mon-drawer").classList.toggle("hidden", !state.oscMonOpen);
+      $("btn-toggle-osc-mon").classList.toggle("is-on", state.oscMonOpen);
+    });
+    $("btn-osc-mon-pause").addEventListener("click", () => {
+      state.oscMonPaused = !state.oscMonPaused;
+      $("btn-osc-mon-pause").textContent = state.oscMonPaused ? t("btnResume") : t("btnPause");
+      $("btn-osc-mon-pause").classList.toggle("is-on", state.oscMonPaused);
+    });
+    $("btn-osc-mon-clear").addEventListener("click", () => {
+      state.oscLogLines = [];
+      renderOscMonitor();
+    });
+
+    // Visual Cue Editor Modal
+    $("btn-ce-close").addEventListener("click", () => $("cue-edit-modal").classList.add("hidden"));
+    $("btn-ce-add-oneshot").addEventListener("click", () => addOneShotRow({}));
+    $("btn-ce-add-trigger").addEventListener("click", () => addTriggerRow({}));
+    $("btn-ce-save").addEventListener("click", () => {
+      const idx = Number($("ce-idx").value);
+      const afRaw = $("ce-autoFollowSec").value.trim();
+      const autoFollowSec = afRaw === "" ? null : Number(afRaw);
+      const autoFollowTarget = $("ce-autoFollowTarget").value || null;
+
+      const oneShots = [];
+      document.querySelectorAll("#ce-oneshots-list .ce-os-row").forEach((row) => {
+        const address = row.querySelector(".ce-os-addr").value.trim();
+        if (!address) return;
+        oneShots.push({
+          target: row.querySelector(".ce-os-target").value || "default",
+          address,
+          args: parseCsvArgs(row.querySelector(".ce-os-args").value),
+        });
+      });
+
+      const audioTriggers = [];
+      document.querySelectorAll("#ce-triggers-list .ce-tr-row").forEach((row, ti) => {
+        const targetCue = row.querySelector(".ce-tr-targetCue").value;
+        if (!targetCue) return;
+        audioTriggers.push({
+          id: `atrig_${idx}_${ti}`,
+          ch: Number(row.querySelector(".ce-tr-ch").value || 1),
+          metric: row.querySelector(".ce-tr-metric").value || "speed",
+          op: row.querySelector(".ce-tr-op").value || ">",
+          threshold: Number(row.querySelector(".ce-tr-thresh").value || 0.5),
+          holdSec: Number(row.querySelector(".ce-tr-hold").value || 0.3),
+          targetCue,
+          cooldownSec: 2.0,
+          oneShot: true,
+        });
+      });
+
+      sendCmd("/ui/cmd/cue/edit", [idx, JSON.stringify({
+        name: $("ce-name").value.trim() || `Cue ${idx + 1}`,
+        fadeTime: Math.max(0, Number($("ce-fadeTime").value || 0)),
+        autoFollowSec: Number.isFinite(autoFollowSec) ? autoFollowSec : null,
+        autoFollowTarget,
+        oneShots,
+        audioTriggers,
+      })]);
+      $("cue-edit-modal").classList.add("hidden");
+    });
 
     // Step 5: Dynamic Route & Target Modals
     $("btn-add-route").addEventListener("click", () => openRouteModal(null));
@@ -1401,7 +1812,7 @@
     $("btn-help").addEventListener("click", () => $("help-modal").classList.remove("hidden"));
     $("btn-help-close").addEventListener("click", () => $("help-modal").classList.add("hidden"));
 
-    ["load-modal", "setup-modal", "route-modal", "target-modal", "help-modal", "concepts-modal"].forEach((id) => {
+    ["load-modal", "setup-modal", "route-modal", "target-modal", "help-modal", "concepts-modal", "cue-edit-modal"].forEach((id) => {
       $(id).addEventListener("click", (e) => { if (e.target.id === id) $(id).classList.add("hidden"); });
     });
 

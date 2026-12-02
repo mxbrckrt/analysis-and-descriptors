@@ -159,6 +159,18 @@
 			);
 		};
 
+		~pushCondState = { |self, ch|
+			var cId = (ch ?? { self[\focusCh] }).asInteger.clip(1, self[\dsp][\numChannels]);
+			var chDict = self[\cond][\channels][cId - 1];
+			var cal = self[\cond].exportCalibration(cId);
+			var payload = Dictionary[
+				"ch" -> cId,
+				"pitchConfThresh" -> (chDict[\pitchConfThresh] ?? { 0.65 }),
+				"descriptors" -> cal
+			];
+			self[\uiAddr].sendMsg('/ui/cond/state', cId, ~adJsonStringify.value(payload, 0));
+		};
+
 		~pushSnapshot = { |self|
 			var jsonStr = ~adJsonStringify.value(self.buildSnapshotDict, 0);
 			self[\uiAddr].sendMsg('/ui/state/snapshot', jsonStr);
@@ -268,6 +280,7 @@
 				self.pushSnapshot;
 				self.pushMachineInfo;
 				self.pushCuelistFiles;
+				self.pushCondState(self[\focusCh]);
 			});
 
 			addCmd.value('/ui/cmd/cuelist/list', { |msg|
@@ -285,6 +298,7 @@
 				if (msg.size >= 2) {
 					self[\focusCh] = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
 					self.pushSnapshot;
+					self.pushCondState(self[\focusCh]);
 				};
 			});
 
@@ -477,6 +491,61 @@
 				};
 			});
 
+			addCmd.value('/ui/cmd/cue/edit', { |msg|
+				if (msg.size >= 3) {
+					var idOrIdx = msg[1];
+					var patch = ~adJsonParse.value(msg[2].asString);
+					if (self[\cuelist].updateCueMetadata(idOrIdx, patch)) {
+						self.notify("ok", "Cue mise à jour");
+						self.pushSnapshot;
+					};
+				};
+			});
+
+			addCmd.value('/ui/cmd/cue/move', { |msg|
+				if (msg.size >= 3) {
+					if (self[\cuelist].moveCue(msg[1].asInteger, msg[2].asInteger)) {
+						self.pushSnapshot;
+					};
+				};
+			});
+
+			addCmd.value('/ui/cmd/cue/duplicate', { |msg|
+				if (msg.size >= 2) {
+					var newIdx = self[\cuelist].duplicateCue(msg[1]);
+					if (newIdx.notNil) {
+						self.notify("ok", "Cue dupliquée");
+						self.pushSnapshot;
+					};
+				};
+			});
+
+			// --- Per-Descriptor Conditioning Controls ---
+			addCmd.value('/ui/cmd/cond/get', { |msg|
+				var ch = if (msg.size >= 2) { msg[1].asInteger } { self[\focusCh] };
+				self.pushCondState(ch);
+			});
+
+			addCmd.value('/ui/cmd/cond/set', { |msg|
+				if (msg.size >= 4) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					var descKey = msg[2].asString;
+					var patch = ~adJsonParse.value(msg[3].asString);
+					if (descKey == "_channel") {
+						var clean = IdentityDictionary.new;
+						patch.keysValuesDo { |k, v| clean[k.asSymbol] = v };
+						self[\cond].setChannelConfig(ch, clean);
+					} {
+						var clean = IdentityDictionary.new;
+						patch.keysValuesDo { |k, v|
+							clean[k.asSymbol] = if (k.asSymbol == \curve) { v.asSymbol } { v };
+						};
+						self[\cond].setDescConfig(ch, descKey.asSymbol, clean);
+					};
+					self.pushCondState(ch);
+				};
+			});
+
 			// --- Clean System Shutdown from GUI ---
 			addCmd.value('/ui/cmd/system/shutdown', { |msg|
 				"[ui_server] Shutdown requested from GUI.".postln;
@@ -542,6 +611,7 @@
 					self[\learnActive][ch - 1] = false;
 					self.notify("ok", "Learn stopped on Ch " ++ ch ++ " (" ++ rep.size ++ " descriptors calibrated)");
 					self.pushSnapshot;
+					self.pushCondState(ch);
 				};
 			});
 
@@ -552,6 +622,7 @@
 					self[\learnActive][ch - 1] = false;
 					self.notify("info", "Calibration reset on Ch " ++ ch);
 					self.pushSnapshot;
+					self.pushCondState(ch);
 				};
 			});
 
@@ -612,12 +683,17 @@
 				};
 			});
 
-			// Hook Cue changes to automatically push fresh state snapshots
+			// Hook Cue changes & fade progress to automatically push fresh state & progress bar
 			{
 				var prevCueCb = self[\cuelist][\listeners][\cueChanged];
+				var prevFadeCb = self[\cuelist][\listeners][\fadeProgress];
 				self[\cuelist].on(\cueChanged, { |idx, cue, fadeTime|
 					if (prevCueCb.notNil) { prevCueCb.value(idx, cue, fadeTime) };
 					self.pushSnapshot;
+				});
+				self[\cuelist].on(\fadeProgress, { |idx, p|
+					if (prevFadeCb.notNil) { prevFadeCb.value(idx, p) };
+					self[\uiAddr].sendMsg('/ui/telem/fade', idx.asInteger, p.asFloat);
 				});
 			}.value;
 

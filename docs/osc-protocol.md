@@ -49,8 +49,13 @@
 | `/ui/cmd/route/upsert` | `[jsonStr: str]` | Crée ou modifie dynamiquement une route OSC (`id`, `ch`, `source`, `mode`, `target`, `address`, `outMin`, `outMax`, `raw`, `gate`). |
 | `/ui/cmd/route/delete` | `[routeId: str]` | Supprime une route OSC. |
 | `/ui/cmd/cue/add` | `[jsonStr: str]` | Crée une nouvelle Cue (capture automatiquement les Gates OSC courants si `gates` est omis). |
+| `/ui/cmd/cue/edit` | `[idOrIdx, jsonPatch: str]` | Met à jour les métadonnées d'une Cue (`name`, `fadeTime`, `autoFollowSec`, `autoFollowTarget`, `oneShots`, `audioTriggers`, `midiTrigger`). |
+| `/ui/cmd/cue/move` | `[fromIdx: int, toIdx: int]` | Réordonne une Cue dans la Cuelist tout en préservant le suivi de la Cue active. |
+| `/ui/cmd/cue/duplicate` | `[idOrIdx]` | Duplique en profondeur une Cue juste après sa position actuelle. |
 | `/ui/cmd/cue/update_gates` | `[idOrIdx]` | Mémorise l'état actuel des Gates OSC dans la Cue indiquée. |
 | `/ui/cmd/cue/delete` | `[idOrIdx]` | Supprime une Cue de la Cuelist. |
+| `/ui/cmd/cond/get` | `[ch: int 1..16]` | Demande la configuration de conditionnement du canal (`/ui/cond/state`). |
+| `/ui/cmd/cond/set` | `[ch: int, descKey: str, jsonPatch: str]` | Modifie les paramètres de conditionnement d'un descripteur (`curve`, `invert`, `smoothAttackMs`, `smoothReleaseMs`, `medianSize`) ou du canal (`descKey="_channel"`, `pitchConfThresh`). |
 | `/ui/cmd/system/shutdown` | *(aucun)* | Arrête proprement `scsynth`, `sclang` et le bridge WebSocket (émet `/ui/system/goodbye`). |
 | `/ui/cmd/dsp/channel` | `[ch: int 1..16, active: int 0\|1]` | Active ou bypass le groupe DSP complet du canal. |
 | `/ui/cmd/dsp/block` | `[ch: int 1..16, block: str, active: int 0\|1]` | Active/bypass un bloc lourd (`pitch`, `spectral`, `mfccMel`). |
@@ -79,4 +84,6 @@
 | `/ui/machine/info` | Sur `/sync` + `/machine/scan` | `[jsonStr: str]` | Configuration machine locale (`config/machine.json`) + listes live CoreAudio (`inDevices`, `outDevices`) et interfaces réseau (`networkInterfaces`). |
 | `/ui/cuelist/files` | Sur `/sync` + `/cuelist/list` | `[jsonArray: str]` | Liste triée des fichiers `.json` disponibles dans `cues/`. |
 | `/ui/telem/udp` | 2 Hz | `[totalMsgPerSec: int, perTargetJson: str]` | Débit UDP OSC sortant temps réel total et par destination. |
+| `/ui/telem/fade` | 30 Hz pendant fade | `[cueIdx: int, progress01: float]` | Progression `0.0..1.0` du fade en cours sur la Cue active. |
+| `/ui/cond/state` | Sur `/sync`, `/focus`, `/cond/*`, Learn | `[ch: int, jsonStr: str]` | Calibration `[inMin, inMax]`, courbes, lissage, médian et seuil S&H Pitch du canal `ch`. |
 | `/ui/system/goodbye` | Sur `/system/shutdown` | `[message: str]` | Confirme à l'UI l'arrêt propre du moteur et du bridge. |

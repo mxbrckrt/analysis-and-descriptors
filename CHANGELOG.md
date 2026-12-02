@@ -2,6 +2,22 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.2.0] - 2026-12-02
+### Éditeur Visuel de Cue, Tiroir Conditionnement, Barre de Fade, Moniteur OSC, Guide EN & App macOS `.app`
+- **Éditeur Visuel de Cue (`✎`) + Réorganisation (`↑`/`↓`) & Duplication (`⧉`)** (`sc/engine/cuelist.scd`, `sc/engine/ui_server.scd`, `ui/web/`) :
+  - Nouvelles méthodes moteur `updateCueMetadata`, `moveCue`, `duplicateCue` exposées via `/ui/cmd/cue/edit`, `/ui/cmd/cue/move`, `/ui/cmd/cue/duplicate`.
+  - Modale visuelle dédiée dans l'UI pour éditer sans toucher au JSON : `name`, `fadeTime`, `autoFollowSec`, `autoFollowTarget`, liste dynamique de **messages OSC One-Shot** (cible, adresse, arguments typés) et **Triggers audio conditionnels** (tranche, métrique, opérateur, seuil, `holdSec`, Cue cible).
+- **Tiroir de Conditionnement par Descripteur (`Courbe & Lissage ▾`)** (`sc/engine/ui_server.scd`, `ui/web/`) :
+  - Nouvelles commandes `/ui/cmd/cond/get`, `/ui/cmd/cond/set` et état `/ui/cond/state`.
+  - Réglage fin par descripteur dans l'étape 4 : courbe (`lin`, `log`, `exp`, `inv`), inversion (`1 - x`), lissage asymétrique attaque/relâchement (ms), filtre médian (`1/3/5/7`), seuil S&H de confiance Pitch et affichage des bornes calibrées `[inMin .. inMax]`.
+- **Barre de progression de Fade & Moniteur OSC en direct** (`sc/engine/cuelist.scd`, `sc/engine/ui_server.scd`, `ui/web/`) :
+  - Flux `/ui/telem/fade` pilotant une barre de progression temps réel dans le bloc Cue active.
+  - Tiroir repliable **`Moniteur OSC ▾`** (étape 5) affichant les 50 derniers paquets OSC sortants avec boutons **Pause** et **Effacer**.
+- **Documentation bilingue complète & Bundle macOS `.app`** :
+  - Création du guide utilisateur anglais [`docs/USER_GUIDE_EN.md`](docs/USER_GUIDE_EN.md) (relié dans *Concepts & Sources* et l'aide EN), mise à jour de [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md), [`docs/osc-protocol.md`](docs/osc-protocol.md) et [`ui/web/i18n.js`](ui/web/i18n.js).
+  - Création du générateur de bundle macOS [`scripts/build_macos_app.sh`](scripts/build_macos_app.sh) produisant `dist/Analysis & Descriptors.app` (icône générée `AppIcon.icns`, `NSMicrophoneUsageDescription`, zéro fenêtre Terminal, logs dans `~/Library/Logs/analysis-and-descriptors.log`, `dist/` ignoré dans `.gitignore`).
+- Vérification : syntaxe Python (`py_compile`), JS (`node --check`), JSON (`json.tool`), Bash (`bash -n`) et `plutil -lint` sur `Info.plist` OK ; suite E2E live [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **36/36 PASS** ; régression [`sc/tests/test_cuelist_osc.scd`](sc/tests/test_cuelist_osc.scd) → **24/24 PASS**.
+
 ## [0.1.1] - 2026-12-02
 ### Bilingue FR/EN, Bloc-Diagramme SVG Interactif & Fenêtre Concepts/Sources
 - **Sélecteur bilingue `FR | EN`** en direct sans rechargement (`ui/web/i18n.js` + `ui/web/app.js`, persisté dans `localStorage`), traduisant toute l'interface, le schéma SVG, les analyses, les modales et la fenêtre Concepts/Sources.

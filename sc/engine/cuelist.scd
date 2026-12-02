@@ -330,6 +330,61 @@
 			self
 		};
 
+		// Update Cue metadata (name, fadeTime, autoFollowSec, autoFollowTarget, oneShots, audioTriggers)
+		~updateCueMetadata = { |self, idOrIndex, patchDict|
+			var idx = self.resolveCueIndex(idOrIndex);
+			if (idx.notNil and: { patchDict.isKindOf(Dictionary) }) {
+				var cue = self[\cues][idx];
+				["name", "fadeTime", "autoFollowSec", "autoFollowTarget", "oneShots", "audioTriggers", "midiTrigger"].do { |k|
+					if (patchDict.includesKey(k)) {
+						cue[k] = patchDict[k];
+					};
+				};
+				true
+			} {
+				false
+			}
+		};
+
+		// Reorder a Cue from `fromIdx` to `toIdx` while preserving active Cue index tracking
+		~moveCue = { |self, fromIdx, toIdx|
+			var f = fromIdx.asInteger;
+			var t = toIdx.asInteger;
+			var n = self[\cues].size;
+			if ((f >= 0) and: { f < n } and: { t >= 0 } and: { t < n } and: { f != t }) {
+				var item = self[\cues].removeAt(f);
+				var activeId = self[\currentCueId];
+				self[\cues].insert(t, item);
+				if (activeId.notNil) {
+					self[\currentCueIndex] = self.resolveCueIndex(activeId);
+				};
+				true
+			} {
+				false
+			}
+		};
+
+		// Deep-copy an existing Cue right after its current position
+		~duplicateCue = { |self, idOrIndex|
+			var idx = self.resolveCueIndex(idOrIndex);
+			if (idx.notNil) {
+				var orig = self[\cues][idx];
+				var copyJson = ~adJsonStringify.value(orig, 0);
+				var cloned = ~adJsonParse.value(copyJson);
+				var newId = (orig["id"].asString ++ "_copy_" ++ (Main.elapsedTime * 100).asInteger);
+				var activeId = self[\currentCueId];
+				cloned["id"] = newId;
+				cloned["name"] = ((orig["name"] ?? { orig["id"] }).asString ++ " (copy)");
+				self[\cues].insert(idx + 1, cloned);
+				if (activeId.notNil) {
+					self[\currentCueIndex] = self.resolveCueIndex(activeId);
+				};
+				idx + 1
+			} {
+				nil
+			}
+		};
+
 		// --- Cue Recall, Fades, One-Shots, Auto-Follow & Audio Triggers ---
 
 		~prCancelTimers = { |self|
@@ -496,8 +551,8 @@
 					};
 				};
 
-				// Launch smooth fade Routine if any interpolated jobs exist
-				if ((fadeTime > 0.001) and: { interpJobs.notEmpty }) {
+				// Launch smooth fade Routine whenever fadeTime > 0 (drives interpJobs + UI fade bar)
+				if (fadeTime > 0.001) {
 					var stepDt = 1.0 / 30.0;
 					var startTime = Main.elapsedTime;
 					self[\fadeRoutine] = Routine({

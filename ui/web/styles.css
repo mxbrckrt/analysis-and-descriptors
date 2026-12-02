@@ -804,3 +804,153 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   text-decoration: none;
 }
 .src-pill:hover { border-color: var(--green); color: var(--green); }
+
+/* ---------- FADE PROGRESS BAR ---------- */
+.fade-bar-track {
+  margin-top: 5px;
+  height: 5px;
+  background: var(--bg);
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+}
+.fade-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent), var(--green));
+  transition: width 0.06s linear;
+}
+
+/* ---------- COMPACT CUE ROW BUTTONS ---------- */
+.cue-row-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  max-width: 118px;
+}
+.cue-row-btns .btn-xs {
+  padding: 2px 5px;
+  font-size: 10px;
+  min-width: 20px;
+}
+
+/* ---------- STEP 4 CONDITIONING DRAWER ---------- */
+.cond-drawer {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cond-drawer-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cond-drawer-head .field-compact { flex: 1; min-width: 140px; }
+.cond-range-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  white-space: nowrap;
+}
+.cond-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px 10px;
+}
+.cond-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.cond-grid em {
+  font-style: normal;
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+/* ---------- STEP 5 LIVE OSC MONITOR DRAWER ---------- */
+.osc-mon-drawer {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.osc-mon-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.osc-monitor-log {
+  background: #070a0f;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 6px 8px;
+  height: 130px;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.osc-log-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #cbd5e1;
+}
+.osc-log-line .osc-tg { color: var(--accent); font-weight: 700; }
+.osc-log-line .osc-addr { color: var(--green); }
+.osc-log-line .osc-val { color: var(--amber); }
+
+/* ---------- VISUAL CUE EDITOR MODAL ---------- */
+.ce-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ce-dyn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ce-os-row {
+  display: grid;
+  grid-template-columns: 110px 1.2fr 1fr auto;
+  gap: 6px;
+  align-items: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 6px;
+}
+.ce-tr-row {
+  display: grid;
+  grid-template-columns: 74px 125px 54px 66px 64px 1fr auto;
+  gap: 5px;
+  align-items: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 6px;
+}
+@media (max-width: 720px) {
+  .ce-os-row, .ce-tr-row { grid-template-columns: 1fr 1fr; }
+}

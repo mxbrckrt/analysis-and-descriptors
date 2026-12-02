@@ -10,10 +10,11 @@
 *.swp
 *.swo
 
-# Runtime / Logs / Temp
+# Runtime / Logs / Temp / Built App Bundles
 *.log
 tmp/
 .cache/
+dist/
 
 # Node / Python (for HTML UI bridge if used)
 node_modules/

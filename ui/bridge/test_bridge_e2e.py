@@ -90,6 +90,7 @@ async def run_e2e():
             ("/i18n.js", "AD_I18N"),
             ("/app.js", "requestAnimationFrame"),
             ("/docs/USER_GUIDE.md", "Tranche de Console"),
+            ("/docs/USER_GUIDE_EN.md", "Analysis Console Strip"),
             ("/sc/main.scd", "adLoadSynthDefs"),
         ]:
             with urllib.request.urlopen(f"http://127.0.0.1:{HTTP_PORT}{path}", timeout=3) as resp:
@@ -116,6 +117,8 @@ async def run_e2e():
             "snapshots": [],
             "machine_infos": [],
             "cuelist_files": [],
+            "cond_states": [],
+            "fade_events": [],
             "udp_telem": [],
             "overview_count": 0,
             "focus_samples": [],
@@ -143,6 +146,10 @@ async def run_e2e():
                             received["machine_infos"].append(json.loads(args[0]))
                         elif addr == "/ui/cuelist/files" and args:
                             received["cuelist_files"].append(json.loads(args[0]))
+                        elif addr == "/ui/cond/state" and len(args) >= 2:
+                            received["cond_states"].append(json.loads(args[1]))
+                        elif addr == "/ui/telem/fade" and len(args) >= 2:
+                            received["fade_events"].append((args[0], args[1]))
                         elif addr == "/ui/telem/udp" and args:
                             received["udp_telem"].append(args)
                         elif addr == "/ui/system/goodbye":
@@ -195,13 +202,29 @@ async def run_e2e():
         check(abs(med_pitch - 69.0) < 1.5, f"Live /ui/telem/focus pitch near 69 MIDI for 440Hz (got {med_pitch:.2f})")
         check(len(received["osc_logs"]) >= 1, f"Outgoing external OSC monitor /ui/osc/log streaming (n={len(received['osc_logs'])})")
 
-        # 6. Trigger Cue Next via WS -> verify snapshot updates to cue_2_active
+        # 6. Trigger Cue Next via WS -> verify snapshot updates to cue_2_active & fade telemetry streams
+        received["fade_events"].clear()
         send_cmd("/ui/cmd/cue/next", [-1.0])
         await writer.drain()
-        await pump(0.3)
+        await pump(0.35)
         snap1 = received["snapshots"][-1]
         check(snap1.get("currentCueId") == "cue_2_active",
               f"/ui/cmd/cue/next switched active cue to cue_2_active (got {snap1.get('currentCueId')})")
+        check(len(received["fade_events"]) >= 2,
+              f"Live /ui/telem/fade progress streamed during Cue transition (n={len(received['fade_events'])})")
+
+        # 6b. Per-descriptor Conditioning drawer commands (/ui/cmd/cond/set -> /ui/cond/state)
+        send_cmd("/ui/cmd/cond/set", [1, "loudnessDb", json.dumps({"curve": "exp", "smoothReleaseMs": 180.0, "invert": True})])
+        send_cmd("/ui/cmd/cond/set", [1, "_channel", json.dumps({"pitchConfThresh": 0.75})])
+        await writer.drain()
+        await pump(0.3)
+        cs = received["cond_states"][-1] if received["cond_states"] else {}
+        ld_cfg = cs.get("descriptors", {}).get("loudnessDb", {})
+        check(
+            ld_cfg.get("curve") == "exp" and abs(ld_cfg.get("smoothReleaseMs", 0) - 180.0) < 0.1
+            and ld_cfg.get("invert") is True and abs(cs.get("pitchConfThresh", 0) - 0.75) < 0.01,
+            f"/ui/cmd/cond/set updated curve/release/invert/pitchConfThresh ({ld_cfg.get('curve')}, {ld_cfg.get('smoothReleaseMs')}, pConf={cs.get('pitchConfThresh')})"
+        )
 
         # 7. Toggle OSC Gate, physical hwBus patch, and Analysis toggle via WS
         send_cmd("/ui/cmd/gate", ["ch1_loud_video", 0])
@@ -291,6 +314,36 @@ async def run_e2e():
         check(has_res_target and has_res_route, "Dynamic Resolume target & route created live via WS")
         check(len(snap4.get("cues", [])) == 5 and snap4.get("currentCueId") == "cue_5_live",
               f"Dynamic Cue created & activated (cues={len(snap4.get('cues', []))}, active={snap4.get('currentCueId')})")
+
+        # 10a. Visual Cue Editor (/ui/cmd/cue/edit), Duplicate (/ui/cmd/cue/duplicate) & Move (/ui/cmd/cue/move)
+        send_cmd("/ui/cmd/cue/edit", [4, json.dumps({
+            "name": "5. Edited Climax",
+            "fadeTime": 2.5,
+            "autoFollowSec": 8.0,
+            "oneShots": [{"target": "resolume", "address": "/scene/go", "args": [5, "go"]}],
+            "audioTriggers": [{"id": "at1", "ch": 1, "metric": "speed", "op": ">", "threshold": 0.7, "holdSec": 0.4, "targetCue": "cue_1_intro", "cooldownSec": 2.0, "oneShot": True}]
+        })])
+        await writer.drain()
+        await pump(0.3)
+        snap4e = received["snapshots"][-1]
+        c4 = snap4e["cues"][4]
+        check(
+            c4.get("name") == "5. Edited Climax" and abs(c4.get("fadeTime", 0) - 2.5) < 0.01
+            and len(c4.get("oneShots", [])) == 1 and len(c4.get("audioTriggers", [])) == 1,
+            f"/ui/cmd/cue/edit updated metadata, oneShots & audioTriggers ({c4.get('name')})"
+        )
+
+        send_cmd("/ui/cmd/cue/duplicate", [4])
+        await writer.drain()
+        await pump(0.25)
+        send_cmd("/ui/cmd/cue/move", [5, 0])
+        await writer.drain()
+        await pump(0.25)
+        snap4m = received["snapshots"][-1]
+        check(
+            len(snap4m.get("cues", [])) == 6 and "(copy)" in snap4m["cues"][0].get("name", ""),
+            f"/ui/cmd/cue/duplicate + /ui/cmd/cue/move worked (n={len(snap4m.get('cues', []))}, first={snap4m['cues'][0].get('name')})"
+        )
 
         # 10b. Clear Cuelist -> 0 cues
         send_cmd("/ui/cmd/cuelist/clear", [])
