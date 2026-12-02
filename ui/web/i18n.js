@@ -2,7 +2,8 @@
 
 window.AD_I18N = {
   fr: {
-    pageTitle: "analysis-and-descriptors — Analyse Audio & Cuelist OSC",
+    pageTitle: "Analyse Audio, Descripteurs & Connexion Inter-Applis",
+    brandTitle: "Analyse Audio, Descripteurs & Connexion Inter-Applis",
     subtitleEmpty: "Nouveau Projet (Cuelist vide)",
     newProject: "Nouveau Projet",
     notSaved: "non sauvegardée",
@@ -11,7 +12,7 @@ window.AD_I18N = {
     graphsOn: "Graphes : <strong>ON</strong>",
     graphsOff: "Graphes : <strong>OFF</strong>",
     btnSetup: "⚙ Audio & Réseau",
-    btnConcepts: "ⓘ Concepts & Sources",
+    btnConcepts: "ⓘ Concepts & Usages",
     btnHelp: "? Aide",
     btnQuit: "⏻ Arrêter Moteur",
     online: "EN LIGNE",
@@ -447,9 +448,18 @@ window.AD_I18N = {
     help3Body: "L'outil démarre sur une Cuelist vide. Cliquez <strong>📂 Charger…</strong> pour ouvrir <code>example_show.json</code> ou vos propres spectacles, ou cliquez <strong>+ Nouvelle Cue</strong> pour mémoriser l'état complet (tranches actives, analyses, paramètres et OSC Gates).",
 
     // Modal 6: Concepts & Sources
-    conceptsTitle: "Concepts, Architecture & Code Source",
-    conceptsSub: "Fondements DSP, inspirations open-source et accès direct au code source du moteur",
-    conceptsCoreH3: "Concepts Fondamentaux",
+    conceptsTitle: "Concepts, Usages & Code Source",
+    conceptsSub: "À quoi servent ces scripts, quels usages ils couvrent (analyse, interopérabilité, conduite) et accès direct au code",
+    conceptsMissionH3: "À quoi servent ces scripts ? (Usages attendus)",
+    conceptsMissionHtml: `
+      <p>Cette suite de scripts est une <strong>station d'analyse audio temps réel et de conduite OSC</strong> conçue pour transformer des signaux sonores vivants en données propres, musicales et directement exploitables par d'autres logiciels de création ou de régie.</p>
+      <ul>
+        <li><strong>1. Analyse audio dédiée (0 son en sortie)</strong> : écouter jusqu'à <strong>16 sources audio simultanées</strong> (micros, instruments, bus console Dante/AoIP ou sorties de DAW) et en extraire des descripteurs fiables normalisés <code>0.0 – 1.0</code> : volume, enveloppe, attaques/transitoires, hauteur MIDI, couleur spectrale, empreinte timbrale (MFCC/Mel) et vitesse/tempo de jeu.</li>
+        <li><strong>2. Interopérabilité entre applications (Passerelle OSC universelle)</strong> : connecter le son en direct à n'importe quelle application sur la même machine ou sur le réseau local — <strong>vidéo / scénographie</strong> (TouchDesigner, Resolume, MadMapper, Millumin), <strong>audio / synthèse</strong> (Max/MSP, Pure Data, Ableton Live, Reaper, SuperCollider), <strong>lumière &amp; conduite</strong> (D::Light, QLab, Chataigne) ou <strong>3D temps réel</strong> (Unreal, Unity) — avec protection anti-saturation UDP.</li>
+        <li><strong>3. Conduite de spectacle (Séquentiel Cuelist)</strong> : organiser les comportements d'analyse et de routage tableau par tableau (<code>GO</code>, <code>GO-BACK</code> à fades inversés, <code>Step +/-</code>, <em>Auto-Follow</em>, messages <em>One-Shot</em> et <em>Triggers audio conditionnels</em>) afin que l'interaction son ↔ image/lumière évolue proprement tout au long de la pièce.</li>
+        <li><strong>4. Outil de scène fiable &amp; autonome</strong> : le moteur SuperCollider tourne indépendamment du navigateur ; on peut ouvrir, fermer ou piloter l'interface à distance (autre ordinateur, tablette) sans jamais interrompre l'analyse, et basculer en mode <strong>🎬 Show</strong> pour verrouiller toute modification accidentelle en représentation.</li>
+      </ul>`,
+    conceptsCoreH3: "Concepts Fondamentaux (Architecture & DSP)",
     conceptsCoreHtml: `
       <ul>
         <li><strong>Architecture découplée (Headless ↔ UI)</strong> : toute l'analyse audio (<code>scsynth</code>) et la logique Cuelist/OSC (<code>sclang</code>) tournent indépendamment du navigateur. L'interface web n'est qu'une télécommande réseau via OSC/WebSocket.</li>
@@ -504,7 +514,8 @@ window.AD_I18N = {
   },
 
   en: {
-    pageTitle: "analysis-and-descriptors — Real-Time Audio Analysis & OSC Cuelist",
+    pageTitle: "Audio Analysis, Descriptors & Inter-App Connection",
+    brandTitle: "Audio Analysis, Descriptors & Inter-App Connection",
     subtitleEmpty: "New Project (Empty Cuelist)",
     newProject: "New Project",
     notSaved: "unsaved",
@@ -513,7 +524,7 @@ window.AD_I18N = {
     graphsOn: "Graphs: <strong>ON</strong>",
     graphsOff: "Graphs: <strong>OFF</strong>",
     btnSetup: "⚙ Audio & Network",
-    btnConcepts: "ⓘ Concepts & Sources",
+    btnConcepts: "ⓘ Concepts & Uses",
     btnHelp: "? Help",
     btnQuit: "⏻ Stop Engine",
     online: "ONLINE",
@@ -949,9 +960,18 @@ window.AD_I18N = {
     help3Body: "Starts with an empty Cuelist. Click <strong>📂 Load…</strong> to open <code>example_show.json</code> or your own shows, or click <strong>+ New Cue</strong> to store the full state (active strips, enabled analyses, parameters, and OSC Gates).",
 
     // Modal 6: Concepts & Sources
-    conceptsTitle: "Concepts, Architecture & Original Sources",
-    conceptsSub: "DSP foundations, open-source inspirations, and direct links to the engine source code",
-    conceptsCoreH3: "Core Concepts",
+    conceptsTitle: "Concepts, Uses & Original Sources",
+    conceptsSub: "What these scripts are built for (audio analysis, inter-app interoperability, live show control) and direct engine source links",
+    conceptsMissionH3: "What Are These Scripts For? (Expected Workflows)",
+    conceptsMissionHtml: `
+      <p>This script suite is a <strong>real-time audio analysis &amp; OSC show-control station</strong> designed to turn live sound into clean, musical control data ready to drive any creative or stage application.</p>
+      <ul>
+        <li><strong>1. Dedicated Real-Time Audio Analysis (Zero Audio Output)</strong>: listen to up to <strong>16 simultaneous audio sources</strong> (microphones, acoustic instruments, Dante/AoIP console buses, or DAW outputs) and extract calibrated <code>0.0 – 1.0</code> descriptors: loudness, envelope, attacks/transients, MIDI pitch, spectral color, timbre fingerprint (MFCC/Mel), and playing speed/tempo.</li>
+        <li><strong>2. Inter-App Interoperability (Universal OSC Bridge)</strong>: link live sound seamlessly to any application on the same computer or across a local network — <strong>video / visuals</strong> (TouchDesigner, Resolume, MadMapper, Millumin), <strong>audio / synthesis</strong> (Max/MSP, Pure Data, Ableton Live, Reaper, SuperCollider), <strong>lighting &amp; show control</strong> (D::Light, QLab, Chataigne), or <strong>real-time 3D</strong> (Unreal, Unity) — with built-in UDP anti-saturation protection.</li>
+        <li><strong>3. Live Show Control (Sequential Cuelist)</strong>: organize analysis states and OSC routing scene by scene (<code>GO</code>, reverse-fade <code>GO-BACK</code>, instant <code>Step +/-</code>, <em>Auto-Follow</em>, <em>One-Shot</em> commands, and <em>Audio-Conditional Triggers</em>) so sound ↔ visual/lighting interactions evolve cleanly throughout a performance.</li>
+        <li><strong>4. Stage-Ready Reliability (Decoupled Headless Engine)</strong>: the SuperCollider engine runs independently from the web browser — you can open, reload, close, or remote-control the UI from another computer/tablet without ever interrupting audio analysis, and switch to <strong>🎬 Show Mode</strong> to lock out accidental edits on stage.</li>
+      </ul>`,
+    conceptsCoreH3: "Core Concepts (Architecture & DSP)",
     conceptsCoreHtml: `
       <ul>
         <li><strong>Decoupled Architecture (Headless ↔ UI)</strong>: all audio analysis (<code>scsynth</code>) and Cuelist/OSC logic (<code>sclang</code>) run independently from the browser. The Web UI is purely a network remote via OSC/WebSocket.</li>

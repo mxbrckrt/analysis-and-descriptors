@@ -2,6 +2,18 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.2.7] - 2026-12-02
+### Bandeau Supérieur Clarifié (2 Rangées), Nouveau Titre Principal & Modale Concepts / Usages Enrichie
+- **Nouveau titre principal bilingue** (`ui/web/index.html`, `i18n.js`) : **« Analyse Audio, Descripteurs & Connexion Inter-Applis »** / **« Audio Analysis, Descriptors & Inter-App Connection »** (remplace le nom technique du dépôt dans l'en-tête).
+- **Bandeau supérieur réorganisé en 2 rangées lisibles** (`ui/web/index.html`, `styles.css`) :
+  - **Rangée 1** : Titre & projet à gauche · Télémétrie moteur (Audio, SR, CPU, UDP, statut) + `⏻ Arrêter Moteur` à droite.
+  - **Rangée 2 (grille 3 zones)** :
+    - **Gauche** : `[FR | EN]` → `[ⓘ Concepts & Usages]` → `[? Aide]`.
+    - **Centre (agrandi & mis en avant)** : `[✎ Edit | 🎬 Show]`.
+    - **Droite** : `[⚙ Audio & Réseau]` (agrandi et surligné) → `[Graphes : ON/OFF]` → `[Schéma : ON/OFF]` → `[Thèmes]` tout à fait à droite.
+- **Modale `ⓘ Concepts & Usages` enrichie (FR & EN)** (`ui/web/index.html`, `i18n.js`) : nouvelle section d'introduction claire expliquant les usages attendus des scripts (analyse audio temps réel dédiée, interopérabilité inter-applications OSC, conduite séquentielle de spectacle, fiabilité scénique headless).
+- Vérification : `node --check` + audit i18n FR/EN & DOM (`I18N_AND_DOM_AUDIT_OK`).
+
 ## [0.2.6] - 2026-12-02
 ### Ergonomie Edit/Show : Placement Dual du Graphe, Palette Bleu / Bleu Clair / Jaune, 16 Tranches Ouvertes par Défaut & Flèches de Flux Audio
 - **Placement adaptatif du graphe (avec ON/OFF persistant)** (`ui/web/index.html`, `styles.css`, `app.js`) :
