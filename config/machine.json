@@ -1,12 +1,13 @@
 {
   "audio": {
-    "hardwareBufferSize": 512,
+    "hardwareBufferSize": 0,
     "inDevice": "",
     "numInputBusChannels": 16,
     "outDevice": "",
     "sampleRate": 0
   },
   "network": {
+    "aoipInterface": "",
     "broadcastEnabled": false,
     "oscControlPort": 57120,
     "oscInterface": "lo0",

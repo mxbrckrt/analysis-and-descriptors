@@ -108,6 +108,8 @@ async def run_e2e():
         received = {
             "snapshots": [],
             "machine_infos": [],
+            "cuelist_files": [],
+            "udp_telem": [],
             "overview_count": 0,
             "focus_samples": [],
             "onsets": 0,
@@ -132,6 +134,10 @@ async def run_e2e():
                             received["snapshots"].append(json.loads(args[0]))
                         elif addr == "/ui/machine/info" and args:
                             received["machine_infos"].append(json.loads(args[0]))
+                        elif addr == "/ui/cuelist/files" and args:
+                            received["cuelist_files"].append(json.loads(args[0]))
+                        elif addr == "/ui/telem/udp" and args:
+                            received["udp_telem"].append(args)
                         elif addr == "/ui/system/goodbye":
                             received["goodbyes"].append(args)
                         elif addr == "/ui/telem/overview":
@@ -151,15 +157,25 @@ async def run_e2e():
         def send_cmd(address, args):
             writer.write(ws_pack_client_text(json.dumps({"address": address, "args": args})))
 
-        # Wait for initial sync snapshot & telemetry
+        # Wait for initial empty-startup sync snapshot, file list & telemetry
         await pump(0.8)
         check(len(received["snapshots"]) >= 1, f"Received initial /ui/state/snapshot (n={len(received['snapshots'])})")
         snap0 = received["snapshots"][-1] if received["snapshots"] else {}
-        check(len(snap0.get("channels", [])) == 16 and len(snap0.get("cues", [])) == 4,
-              f"Snapshot contains 16 channels & 4 cues (ch={len(snap0.get('channels', []))}, cues={len(snap0.get('cues', []))})")
-        check(snap0.get("currentCueId") == "cue_1_intro", f"Initial active cue is cue_1_intro (got {snap0.get('currentCueId')})")
+        check(len(snap0.get("channels", [])) == 16 and len(snap0.get("cues", [])) == 0,
+              f"Clean empty startup: 16 strips & 0 cues (ch={len(snap0.get('channels', []))}, cues={len(snap0.get('cues', []))})")
+        files0 = received["cuelist_files"][-1] if received["cuelist_files"] else []
+        check("example_show.json" in files0, f"Cuelist browser listed example_show.json ({files0})")
+
+        # Load example_show.json dynamically via /ui/cmd/cuelist/load
+        send_cmd("/ui/cmd/cuelist/load", ["example_show.json"])
+        await writer.drain()
+        await pump(0.35)
+        snap_loaded = received["snapshots"][-1]
+        check(len(snap_loaded.get("cues", [])) == 4 and snap_loaded.get("currentCueId") == "cue_1_intro",
+              f"Loaded example_show.json -> 4 cues, active cue_1_intro (got {snap_loaded.get('currentCueId')})")
         check(received["overview_count"] >= 5 and received.get("last_overview_len") == 49,
               f"16-ch overview telemetry streaming (frames={received['overview_count']}, args={received.get('last_overview_len')})")
+        check(len(received["udp_telem"]) >= 1, f"Live UDP throughput /ui/telem/udp streaming (n={len(received['udp_telem'])})")
 
         # 5. Start internal synthetic test source on Ch 1 via WS -> sclang
         send_cmd("/ui/cmd/test/source", [1, 1, 0, 440.0, 3.0])
@@ -180,9 +196,10 @@ async def run_e2e():
         check(snap1.get("currentCueId") == "cue_2_active",
               f"/ui/cmd/cue/next switched active cue to cue_2_active (got {snap1.get('currentCueId')})")
 
-        # 7. Toggle OSC Gate & DSP Pitch Block via WS -> verify authoritative snapshot reflects both
+        # 7. Toggle OSC Gate, physical hwBus patch, and Analysis toggle via WS
         send_cmd("/ui/cmd/gate", ["ch1_loud_video", 0])
-        send_cmd("/ui/cmd/dsp/block", [1, "pitch", 0])
+        send_cmd("/ui/cmd/channel/hwbus", [1, 12])
+        send_cmd("/ui/cmd/channel/analysis", [1, "pitch", 0])
         await writer.drain()
         await pump(0.3)
         snap2 = received["snapshots"][-1]
@@ -190,8 +207,10 @@ async def run_e2e():
         ch1 = next((c for c in snap2.get("channels", []) if c["ch"] == 1), None)
         check(loud_route is not None and loud_route["gate"] is False,
               "/ui/cmd/gate closed ch1_loud_video instantaneously")
-        check(ch1 is not None and ch1["blocks"]["pitch"] is False,
-              "/ui/cmd/dsp/block bypassed Ch 1 pitch block cleanly")
+        check(ch1 is not None and ch1.get("hwBus") == 12,
+              f"/ui/cmd/channel/hwbus patched Strip 1 to physical input 12 (got {ch1.get('hwBus') if ch1 else None})")
+        check(ch1 is not None and ch1["blocks"]["pitch"] is False and ch1["analyses"]["pitch"] is False,
+              "/ui/cmd/channel/analysis disabled pitch analysis & bypassed heavy DSP block")
 
         # 8. Test Learn start & stop via WS
         send_cmd("/ui/cmd/learn/start", [1])
@@ -265,6 +284,14 @@ async def run_e2e():
         check(has_res_target and has_res_route, "Dynamic Resolume target & route created live via WS")
         check(len(snap4.get("cues", [])) == 5 and snap4.get("currentCueId") == "cue_5_live",
               f"Dynamic Cue created & activated (cues={len(snap4.get('cues', []))}, active={snap4.get('currentCueId')})")
+
+        # 10b. Clear Cuelist -> 0 cues
+        send_cmd("/ui/cmd/cuelist/clear", [])
+        await writer.drain()
+        await pump(0.3)
+        snap5 = received["snapshots"][-1]
+        check(len(snap5.get("cues", [])) == 0 and snap5.get("currentCueId") is None,
+              f"/ui/cmd/cuelist/clear emptied cuelist (cues={len(snap5.get('cues', []))})")
 
         # 11. Clean GUI shutdown: /ui/cmd/system/shutdown stops both sclang/scsynth and bridge!
         send_cmd("/ui/cmd/system/shutdown", [])

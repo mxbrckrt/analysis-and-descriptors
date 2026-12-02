@@ -40,9 +40,37 @@
 				\maxRateHz -> maxRateHz.asFloat.max(0.5),
 				\defaultDeadband -> defaultDeadband.asFloat.max(0.0),
 				\enabled -> enabled.asBoolean,
-				\appPreset -> (appPreset ?? { "custom" }).asString
+				\appPreset -> (appPreset ?? { "custom" }).asString,
+				\sentTimestamps -> List.new
 			];
 			self[\targets][tid]
+		};
+
+		// Record an outgoing UDP packet timestamp on target `t` for live msg/s metering
+		~prRecordSend = { |self, t, now|
+			var ts = t[\sentTimestamps];
+			if (ts.notNil) {
+				ts.add(now);
+				while { ts.size > 500 } { ts.removeAt(0) };
+			};
+		};
+
+		// Compute live UDP throughput (msg/s over last 1.0 s) per target and total
+		~getThroughput = { |self, now|
+			var cutoff, perTarget = Dictionary.new, total = 0;
+			now = now ?? { Main.elapsedTime };
+			cutoff = now - 1.0;
+			self[\targets].keysValuesDo { |tid, t|
+				var ts = t[\sentTimestamps];
+				var cnt = 0;
+				if (ts.notNil) {
+					while { ts.notEmpty and: { ts[0] < cutoff } } { ts.removeAt(0) };
+					cnt = ts.size;
+				};
+				perTarget[tid] = cnt;
+				total = total + cnt;
+			};
+			IdentityDictionary[\total -> total, \perTarget -> perTarget]
 		};
 
 		// Machine-local network override (never modifies baseHost/basePort saved in Cuelists)
@@ -160,6 +188,7 @@
 			};
 			if (t.notNil and: { t[\enabled] }) {
 				t[\netAddr].sendMsg(address.asString, *argArr);
+				self.prRecordSend(t, Main.elapsedTime);
 				self[\stats][\sentPriority] = self[\stats][\sentPriority] + 1;
 				if (self[\monitorCallback].notNil) {
 					self[\monitorCallback].value(t[\id], address.asString, argArr, kind);
@@ -282,6 +311,7 @@
 									if (val.isKindOf(SequenceableCollection)) {
 										// Vector stream (MFCC / MelBands): rate-limited, no scalar deadband
 										t[\netAddr].sendMsg(r[\address], *val);
+										self.prRecordSend(t, now);
 										r[\lastSentTime] = now;
 										self[\stats][\sentContinuous] = self[\stats][\sentContinuous] + 1;
 										if (self[\monitorCallback].notNil) {
@@ -293,6 +323,7 @@
 										var changed = r[\lastSentVal].isNil or: { (outVal - r[\lastSentVal]).abs >= db };
 										if (changed) {
 											t[\netAddr].sendMsg(r[\address], outVal);
+											self.prRecordSend(t, now);
 											r[\lastSentTime] = now;
 											r[\lastSentVal] = outVal;
 											self[\stats][\sentContinuous] = self[\stats][\sentContinuous] + 1;

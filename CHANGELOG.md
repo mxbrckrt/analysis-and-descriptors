@@ -2,6 +2,25 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.1.0] - 2026-12-02
+### Refonte Tranche de Console, Dante 64 entrées, Cuelist Autonome & Réseaux AoIP/Data
+- **Workflow visuel « Tranche de Console »** (`ui/web/index.html`, `styles.css`, `app.js`) :
+  - Rééquilibrage graphique : **Cuelist compacte et autonome à gauche (~33 %)** et **Tranche d'analyse complète à droite (~67 %)** structurée en 5 étapes numérotées : `1. Entrée` → `2. Prétraitement` → `3. Analyses activables & documentées` → `4. Conditionnement Learn` → `5. Envois OSC & Contrôle UDP`.
+  - **Renommage complet** : suppression du terme *Grainer* au profit de **« Enveloppe & Transitoires (Zéro-latence) »**, classé avec `FluidAmpSlice` et `FluidOnsetSlice` dans la section *Enveloppe & Détection d'Attaques*.
+  - **Documentation intégrée** sur chaque famille d'analyse (`Loudness`, `Enveloppe & Attaques`, `Pitch`, `Spectre & Timbre`, `MFCC & Bandes Mel`, `Méta-descripteurs`).
+  - **Graphe compact `ON` par défaut** (toujours masquable complètement via `Graphes : ON/OFF`), n'affichant **dynamiquement que les courbes et marqueurs des analyses cochées** sur la tranche focalisée.
+- **Cuelist autonome & démarrage à vide** (`sc/main.scd`, `sc/engine/cuelist.scd`, `sc/engine/ui_server.scd`) :
+  - Démarrage par défaut sur une Cuelist vierge (`0 Cue`) ; navigateur intégré **📂 Charger…** listant les fichiers `cues/*.json` (dont `example_show.json`), + **💾 Sauver**, **Enreg. sous…**, **🗑 Vider (Clear)**.
+  - **Capture & rappel complet Cue-par-Cue** (`buildFullCueSnapshot` / `captureFullStateToCue`) : chaque Cue mémorise les tranches actives, les analyses cochées, les paramètres DSP/prétraitement et tous les OSC Gates.
+- **Support Dante 16 / 32 / 64 entrées & Analyse pure (sans Audio Out)** (`sc/engine/dsp_manager.scd`, `sc/engine/machine_config.scd`) :
+  - Capacité réglable `16 / 32 / 64` entrées physiques dans `config/machine.json` + patch libre **`Entrée physique 1..64`** sur chacune des 16 tranches d'analyse (`/ui/cmd/channel/hwbus`).
+  - Suppression du sélecteur *Audio Out* dans l'UI (géré silencieusement pour l'horloge CoreAudio, zéro sortie audio = zéro risque de larsen).
+- **Séparation réseau AoIP (Dante) vs Data (OSC) & Contrôle anti-saturation UDP** (`sc/engine/osc_router.scd`, `sc/engine/machine_config.scd`, `ui/web/`) :
+  - Déclaration explicite de l'interface **AoIP / Dante** vs l'interface **Data OSC** dans `⚙ Audio & Réseau` avec détection de collision de sous-réseau et broadcast ciblé uniquement sur le sous-réseau Data.
+  - **Compteur de débit UDP en direct** (`UDP X msg/s` total + par destination via `/ui/telem/udp`).
+- Mise à jour complète de [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) et [`docs/osc-protocol.md`](docs/osc-protocol.md).
+- Vérification : syntaxe Python/JS/JSON OK ; suite E2E [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **28/28 PASS** ; régression [`sc/tests/test_cuelist_osc.scd`](sc/tests/test_cuelist_osc.scd) → **24/24 PASS**.
+
 ## [0.0.9] - 2026-12-01
 ### Ergonomie Régie/Novice, 96 kHz sans conflit, OSC Dynamique & Arrêt GUI
 - **Support 96 kHz & cohabitation multi-applis** (`sc/engine/machine_config.scd`) :

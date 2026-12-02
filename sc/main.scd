@@ -1,26 +1,26 @@
 // analysis-and-descriptors — Headless Engine Entrypoint (SuperCollider)
 //
 // Reads machine-local hardware & network settings from `config/machine.json`
-// (strictly separate from Cuelist JSON files), boots scsynth (16 input channels),
-// loads all DSP, conditioning, meta-descriptor, OSC routing, Cuelist, and UI server
-// modules, and runs 100% headless (no browser required).
+// (strictly separate from Cuelist JSON files), boots scsynth (16/32/64 physical inputs
+// for audio interfaces & Dante), loads all DSP, conditioning, meta-descriptor, OSC routing,
+// Cuelist, and UI server modules.
 //
-// Usage:
-//   /Applications/supercollider/SuperCollider.app/Contents/MacOS/sclang sc/main.scd
-// Or double-click `launch.command` at the project root.
+// Starts with an EMPTY Cuelist by default (unless `~adConfig[\cuelistPath]` is provided);
+// saved Cuelists (including `example_show.json`) can be loaded from `cues/` via UI or OSC.
 
 (
 var scDir = thisProcess.nowExecutingPath.dirname;
 var projectRoot = scDir.dirname;
+var cuesDir = projectRoot +/+ "cues";
 var cfg = ~adConfig ?? { IdentityDictionary.new };
 var server = cfg[\server] ?? { Server.default };
 var machineConfigPath = cfg[\machineConfigPath] ?? { projectRoot +/+ "config/machine.json" };
-var cuelistPath = cfg[\cuelistPath] ?? { projectRoot +/+ "cues/example_show.json" };
+var cuelistPath = cfg[\cuelistPath]; // nil by default -> start with clean empty Cuelist!
 var enableUiServer = (cfg[\enableUiServer] ?? { true }).asBoolean;
 var enableMidi = (cfg[\enableMidi] ?? { false }).asBoolean;
 var initialCue = cfg[\initialCue] ?? { 0 };
 var machineConfig, netCfg, audioCfg;
-var numChannels, oscControlPort, uiRecvPort, uiPushHost, uiPushPort;
+var numStrips, oscControlPort, uiRecvPort, uiPushHost, uiPushPort;
 var startEngineAfterBoot, bootAndWait;
 
 // Deterministic boot helper: resolves immediately when serverRunning == true,
@@ -37,7 +37,6 @@ bootAndWait = { |srv, timeoutSec = 6.0|
 			ok = true;
 		} {
 			if ((elapsed >= 0.75) and: { srv.serverBooting.not }) {
-				// scsynth exited immediately (e.g. unsupported CoreAudio sample rate)
 				elapsed = timeoutSec;
 			};
 		};
@@ -65,7 +64,8 @@ machineConfig = ~adCreateMachineConfig.value(machineConfigPath);
 audioCfg = machineConfig[\data]["audio"];
 netCfg = machineConfig[\data]["network"];
 
-numChannels = (cfg[\numChannels] ?? { audioCfg["numInputBusChannels"] ?? { 16 } }).asInteger;
+// Analysis strips (16 independent strips, each freely assignable to physical inputs 1..64!)
+numStrips = (cfg[\numChannels] ?? { 16 }).asInteger.clip(1, 32);
 oscControlPort = cfg[\oscControlPort] ?? { (netCfg["oscControlPort"] ?? { 57120 }).asInteger };
 uiRecvPort = (cfg[\uiRecvPort] ?? { netCfg["uiRecvPort"] ?? { 57121 } }).asInteger;
 uiPushHost = (cfg[\uiPushHost] ?? { "127.0.0.1" }).asString;
@@ -79,25 +79,50 @@ startEngineAfterBoot = {
 		~adLoadSynthDefs.value(server);
 		server.sync;
 
-		dsp = ~adCreateDspManager.value(server, numChannels);
+		dsp = ~adCreateDspManager.value(server, numStrips);
 		dsp.init([1]);
 
-		cond = ~adCreateConditioner.value(numChannels);
-		meta = ~adCreateMetaEngine.value(numChannels);
+		cond = ~adCreateConditioner.value(numStrips);
+		meta = ~adCreateMetaEngine.value(numStrips);
 		pipe = ~adAttachAnalysisPipeline.value(dsp, cond, meta);
 
 		router = ~adCreateOscRouter.value;
 		cuelist = ~adCreateCuelistEngine.value(dsp, cond, meta, router);
 		cuelist.attachToPipeline(pipe);
 
-		if (File.exists(cuelistPath)) {
+		if (cuelistPath.notNil and: { File.exists(cuelistPath) }) {
 			cuelist.loadFile(cuelistPath);
 			machineConfig.applyNetworkOverrides(router);
 			if (initialCue.notNil and: { cuelist[\cues].notEmpty }) {
 				cuelist.go(initialCue);
 			};
 		} {
-			("WARNING [main]: Cuelist file not found: " ++ cuelistPath).postln;
+			// Clean empty startup: seed machine's configured destination targets so user can route right away
+			var ov = machineConfig[\data]["network"]["targetOverrides"];
+			cuelist.clearCuelist("Nouveau Projet");
+			if (ov.isKindOf(Dictionary) and: { ov.notEmpty }) {
+				ov.keys.asArray.sort.do { |tid|
+					var cfgT = ov[tid];
+					var preset = switch (tid.asString,
+						"video", { "touchdesigner" },
+						"audio", { "max" },
+						"lights", { "lights" },
+						{ "custom" }
+					);
+					router.setTarget(
+						tid,
+						cfgT["host"] ?? { "127.0.0.1" },
+						cfgT["port"] ?? { 9000 },
+						if (tid == "lights") { 30.0 } { if (tid == "audio") { 100.0 } { 60.0 } },
+						0.002,
+						true,
+						preset
+					);
+				};
+			} {
+				router.setTarget("video", "127.0.0.1", 9000, 60.0, 0.002, true, "touchdesigner");
+			};
+			machineConfig.applyNetworkOverrides(router);
 		};
 
 		cuelist.enableOscControl(oscControlPort);
@@ -109,13 +134,17 @@ startEngineAfterBoot = {
 				if (uiSrv.notNil) { uiSrv.notify("warn", "Redémarrage audio déjà en cours...") };
 			} {
 				var savedCueId = cuelist[\currentCueId];
-				var savedActive = (1..numChannels).select { |ch|
+				var savedActive = (1..numStrips).select { |ch|
 					var c = dsp.getChannel(ch);
 					c.notNil and: { c[\active] === true }
 				};
-				var savedNames = (1..numChannels).collect { |ch|
+				var savedNames = (1..numStrips).collect { |ch|
 					var c = dsp.getChannel(ch);
-					if (c.notNil) { c[\name] } { "Ch " ++ ch }
+					if (c.notNil) { c[\name] } { "Tranche " ++ ch }
+				};
+				var savedHwBuses = (1..numStrips).collect { |ch|
+					var c = dsp.getChannel(ch);
+					if (c.notNil) { (c[\hwBus] ?? { ch - 1 }) + 1 } { ch }
 				};
 				var finishRebuild = { |statusLevel, statusMsg|
 					Routine({
@@ -123,6 +152,7 @@ startEngineAfterBoot = {
 						server.sync;
 						dsp.init(if (savedActive.notEmpty) { savedActive } { [1] });
 						savedNames.do { |nm, idx| dsp.setChannelName(idx + 1, nm) };
+						savedHwBuses.do { |hb, idx| dsp.setHwBus(idx + 1, hb) };
 						pipe = ~adAttachAnalysisPipeline.value(dsp, cond, meta);
 						cuelist.attachToPipeline(pipe);
 						if (uiSrv.notNil) { uiSrv.reattachPipe(pipe) };
@@ -161,7 +191,8 @@ startEngineAfterBoot = {
 						finishRebuild.value("ok",
 							"Audio actif : "
 							++ (server.options.inDevice ?? { "Défaut système" })
-							++ " @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz");
+							++ " @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz ("
+							++ server.options.numInputBusChannels ++ " in)");
 					} {
 						var failMsg = "Échec audio ("
 							++ (if (reqDev.asString.notEmpty) { reqDev } { "Défaut" })
@@ -170,7 +201,6 @@ startEngineAfterBoot = {
 						("WARNING [main]: " ++ failMsg).postln;
 						if (uiSrv.notNil) { uiSrv.notify("error", failMsg) };
 
-						// Fallback 1: restore previous working audio config
 						if (prevAudio.isKindOf(Dictionary)) {
 							machineConfig.updateAudio(prevAudio);
 						} {
@@ -187,7 +217,6 @@ startEngineAfterBoot = {
 								++ (server.options.inDevice ?? { "Défaut système" })
 								++ " @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz");
 						} {
-							// Fallback 2: pure macOS system default + Auto sample rate
 							machineConfig.updateAudio(Dictionary[
 								"inDevice" -> "", "outDevice" -> "", "sampleRate" -> 0, "hardwareBufferSize" -> 0
 							]);
@@ -224,7 +253,7 @@ startEngineAfterBoot = {
 			uiSrv = ~adCreateUiServer.value(
 				server, dsp, cond, meta, pipe, router, cuelist,
 				uiRecvPort, uiPushHost, uiPushPort, cuelistPath,
-				machineConfig, rebootAudioFunc, shutdownFunc
+				machineConfig, rebootAudioFunc, shutdownFunc, cuesDir
 			);
 			uiSrv.start;
 		};
@@ -249,8 +278,9 @@ startEngineAfterBoot = {
 
 		"[main] analysis-and-descriptors headless engine ready.".postln;
 		("[main] Audio IN: " ++ (server.options.inDevice ?? { "System Default" })
-			++ " @ " ++ (server.sampleRate ?? { 48000 }).asInteger ++ " Hz"
-			++ " | Active Cue: " ++ (cuelist[\currentCueId] ?? { "none" })
+			++ " @ " ++ (server.sampleRate ?? { 48000 }).asInteger ++ " Hz ("
+			++ server.options.numInputBusChannels ++ " physical inputs)"
+			++ " | Cues: " ++ cuelist[\cues].size
 			++ " | OSC ctrl: " ++ oscControlPort).postln;
 	}).play(SystemClock);
 };

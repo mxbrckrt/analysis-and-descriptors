@@ -34,8 +34,13 @@
 | `/ui/cmd/cue/next` | `[fadeSec: float]` | Cue suivante (`fadeSec < 0` = défaut Cue). |
 | `/ui/cmd/cue/prev` | `[fadeSec: float]` | Cue précédente. |
 | `/ui/cmd/cue/stop` | *(aucun)* | Arrête fades, auto-follow et triggers audio en cours. |
-| `/ui/cmd/cuelist/save` | `[path: str]` | Sauvegarde la Cuelist JSON v1 sur disque (défaut : fichier courant). |
-| `/ui/cmd/cuelist/load` | `[path: str]` | Charge une Cuelist JSON v1 depuis le disque. |
+| `/ui/cmd/cuelist/save` | `[pathOrFile: str]` | Sauvegarde la Cuelist JSON v1 (nom relatif dans `cues/` ou chemin absolu). |
+| `/ui/cmd/cuelist/load` | `[pathOrFile: str]` | Charge une Cuelist JSON v1 depuis `cues/` (ou chemin absolu). |
+| `/ui/cmd/cuelist/list` | *(aucun)* | Liste les fichiers `.json` de `cues/` et renvoie `/ui/cuelist/files`. |
+| `/ui/cmd/cuelist/clear` | *(aucun)* | Vide la Cuelist courante (`Nouveau Projet`, 0 Cue). |
+| `/ui/cmd/cue/capture_full` | `[idOrIdx]` | Mémorise l'état complet (tranches actives, analyses cochées, paramètres DSP et OSC Gates) dans la Cue. |
+| `/ui/cmd/channel/hwbus` | `[ch: int 1..16, hwIn: int 1..64]` | Assigne l'entrée physique (carte son / Dante `1..64`) de la tranche `ch`. |
+| `/ui/cmd/channel/analysis` | `[ch: int, key: str, enabled: 0\|1]` | Active/désactive une analyse (`loudness`, `onset`, `pitch`, `spectral`, `mfccMel`, `meta`) sur la tranche `ch` (bypass DSP automatique des blocs lourds). |
 | `/ui/cmd/gate` | `[routeId: str, open: int 0\|1]` | Ouvre/ferme instantanément un **OSC Gate** (0 ms, DSP chaud). |
 | `/ui/cmd/route/range` | `[routeId: str, outMin: float, outMax: float]` | Met à jour la plage de sortie d'une route OSC. |
 | `/ui/cmd/target/enable` | `[targetId: str, enabled: int 0\|1]` | Active/désactive une destination OSC externe. |
@@ -72,4 +77,6 @@
 | `/ui/osc/log` | Événementiel (capé 30/s) | `[targetId: str, address: str, kind: str, argsStr: str]` | Moniteur OSC sortant en direct (`rt`, `onset`, `snapshot`, `oneshot`). |
 | `/ui/notify` | Sur action | `[level: str, message: str]` | Notification de statut (`info`, `ok`, `warn`, `error`). |
 | `/ui/machine/info` | Sur `/sync` + `/machine/scan` | `[jsonStr: str]` | Configuration machine locale (`config/machine.json`) + listes live CoreAudio (`inDevices`, `outDevices`) et interfaces réseau (`networkInterfaces`). |
+| `/ui/cuelist/files` | Sur `/sync` + `/cuelist/list` | `[jsonArray: str]` | Liste triée des fichiers `.json` disponibles dans `cues/`. |
+| `/ui/telem/udp` | 2 Hz | `[totalMsgPerSec: int, perTargetJson: str]` | Débit UDP OSC sortant temps réel total et par destination. |
 | `/ui/system/goodbye` | Sur `/system/shutdown` | `[message: str]` | Confirme à l'UI l'arrêt propre du moteur et du bridge. |

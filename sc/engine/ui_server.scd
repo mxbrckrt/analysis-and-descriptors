@@ -11,7 +11,7 @@
 (
 ~adCreateUiServer = { |server, dsp, cond, meta, pipe, router, cuelist,
 		recvPort = 57121, uiHost = "127.0.0.1", uiPort = 57122, currentFilePath = nil,
-		machineConfig = nil, rebootAudioFunc = nil, shutdownFunc = nil|
+		machineConfig = nil, rebootAudioFunc = nil, shutdownFunc = nil, cuesDir = nil|
 	var ui = Environment.make;
 
 	ui.use {
@@ -25,6 +25,7 @@
 		~machineConfig = machineConfig;
 		~rebootAudioFunc = rebootAudioFunc;
 		~shutdownFunc = shutdownFunc;
+		~cuesDir = cuesDir ?? { PathName(thisProcess.nowExecutingPath).pathOnly.dirname.dirname +/+ "cues" };
 
 		~recvPort = recvPort.asInteger;
 		~uiAddr = NetAddr(uiHost.asString, uiPort.asInteger);
@@ -46,11 +47,17 @@
 				var chInfo = self[\dsp].getChannel(chId);
 				var pDict = Dictionary.new;
 				if (chInfo.notNil) {
+					var aDict = Dictionary.new;
 					chInfo[\params].keysValuesDo { |k, v| pDict[k.asString] = v };
+					if (chInfo[\analyses].notNil) {
+						chInfo[\analyses].keysValuesDo { |k, v| aDict[k.asString] = v.asBoolean };
+					};
 					Dictionary[
 						"ch" -> chId,
+						"hwBus" -> ((chInfo[\hwBus] ?? { i }).asInteger + 1),
 						"name" -> chInfo[\name],
 						"active" -> chInfo[\active],
+						"analyses" -> aDict,
 						"blocks" -> Dictionary[
 							"pitch" -> chInfo[\blockActive][\pitch],
 							"spectral" -> chInfo[\blockActive][\spectral],
@@ -63,8 +70,10 @@
 				} {
 					Dictionary[
 						"ch" -> chId,
-						"name" -> ("Ch " ++ chId),
+						"hwBus" -> chId,
+						"name" -> ("Tranche " ++ chId),
 						"active" -> false,
+						"analyses" -> Dictionary["loudness" -> true, "onset" -> true, "pitch" -> false, "spectral" -> false, "mfccMel" -> false, "meta" -> true],
 						"blocks" -> Dictionary["pitch" -> false, "spectral" -> false, "mfccMel" -> false],
 						"learning" -> false,
 						"testSource" -> false,
@@ -108,6 +117,8 @@
 			Dictionary[
 				"projectName" -> self[\cuelist][\projectName],
 				"filePath" -> (self[\currentFilePath] ?? { "" }),
+				"cuesDir" -> self[\cuesDir],
+				"maxPhysicalInputs" -> ((self[\server].options.numInputBusChannels ?? { 16 }).asInteger),
 				"currentCueIndex" -> self[\cuelist][\currentCueIndex],
 				"currentCueId" -> self[\cuelist][\currentCueId],
 				"focusCh" -> self[\focusCh],
@@ -125,6 +136,27 @@
 					"droppedGate" -> self[\router][\stats][\droppedGate]
 				]
 			]
+		};
+
+		~pushCuelistFiles = { |self|
+			var dir = self[\cuesDir];
+			var files = List.new;
+			if (dir.notNil and: { File.exists(dir) }) {
+				PathName(dir).files.do { |pn|
+					if (pn.extension == "json") {
+						files.add(pn.fileName);
+					};
+				};
+			};
+			self[\uiAddr].sendMsg('/ui/cuelist/files', ~adJsonStringify.value(files.asArray.sort, 0));
+		};
+
+		~pushUdpThroughput = { |self|
+			var tp = self[\router].getThroughput;
+			self[\uiAddr].sendMsg('/ui/telem/udp',
+				tp[\total].asInteger,
+				~adJsonStringify.value(tp[\perTarget], 0)
+			);
 		};
 
 		~pushSnapshot = { |self|
@@ -235,6 +267,18 @@
 			addCmd.value('/ui/cmd/sync', { |msg|
 				self.pushSnapshot;
 				self.pushMachineInfo;
+				self.pushCuelistFiles;
+			});
+
+			addCmd.value('/ui/cmd/cuelist/list', { |msg|
+				self.pushCuelistFiles;
+			});
+
+			addCmd.value('/ui/cmd/cuelist/clear', { |msg|
+				self[\cuelist].clearCuelist("Nouveau Projet");
+				self[\currentFilePath] = nil;
+				self.notify("info", "Cuelist vidée");
+				self.pushSnapshot;
 			});
 
 			addCmd.value('/ui/cmd/focus', { |msg|
@@ -269,24 +313,33 @@
 			});
 
 			addCmd.value('/ui/cmd/cuelist/save', { |msg|
-				var path = if ((msg.size >= 2) and: { msg[1].asString.notEmpty }) {
+				var rawArg = if ((msg.size >= 2) and: { msg[1].asString.notEmpty }) {
 					msg[1].asString
 				} {
 					self[\currentFilePath]
 				};
-				if (path.notNil and: { path.notEmpty }) {
+				if (rawArg.notNil and: { rawArg.notEmpty }) {
+					var path = if (rawArg.beginsWith("/")) {
+						rawArg
+					} {
+						var fn = if (rawArg.endsWith(".json")) { rawArg } { rawArg ++ ".json" };
+						self[\cuesDir] +/+ fn
+					};
+					if (File.exists(self[\cuesDir]).not) { File.mkdir(self[\cuesDir]) };
 					self[\cuelist].saveFile(path);
 					self[\currentFilePath] = path;
-					self.notify("ok", "Saved Cuelist to " ++ path.basename);
+					self.notify("ok", "Cuelist sauvegardée : " ++ path.basename);
+					self.pushCuelistFiles;
 					self.pushSnapshot;
 				} {
-					self.notify("warn", "No file path specified for save");
+					self.notify("warn", "Indiquez un nom de fichier (Enregistrer sous)");
 				};
 			});
 
 			addCmd.value('/ui/cmd/cuelist/load', { |msg|
 				if (msg.size >= 2) {
-					var path = msg[1].asString;
+					var rawArg = msg[1].asString;
+					var path = if (rawArg.beginsWith("/")) { rawArg } { self[\cuesDir] +/+ rawArg };
 					if (File.exists(path)) {
 						self[\cuelist].loadFile(path);
 						if (self[\machineConfig].notNil) {
@@ -294,10 +347,10 @@
 						};
 						self[\currentFilePath] = path;
 						if (self[\cuelist][\cues].notEmpty) { self[\cuelist].go(0) };
-						self.notify("ok", "Loaded Cuelist " ++ path.basename);
+						self.notify("ok", "Cuelist chargée : " ++ path.basename);
 						self.pushSnapshot;
 					} {
-						self.notify("error", "File not found: " ++ path);
+						self.notify("error", "Fichier introuvable : " ++ path);
 					};
 				};
 			});
@@ -376,16 +429,18 @@
 			addCmd.value('/ui/cmd/cue/add', { |msg|
 				if (msg.size >= 2) {
 					var cDict = ~adJsonParse.value(msg[1].asString);
-					var idx;
-					// Automatically capture current live OSC gates if none provided
-					if (cDict["gates"].isNil) {
-						var g = Dictionary.new;
-						self[\router][\routes].keysValuesDo { |rid, r| g[rid.asString] = r[\gate].asBoolean };
-						cDict["gates"] = g;
-					};
-					idx = self[\cuelist].addCue(cDict);
+					var fullCue = self[\cuelist].buildFullCueSnapshot(cDict);
+					var idx = self[\cuelist].addCue(fullCue);
 					self[\cuelist].go(idx, 0.0);
-					self.notify("ok", "Cue créée : " ++ self[\cuelist][\cues][idx]["name"]);
+					self.notify("ok", "Cue créée (état complet mémorisé) : " ++ self[\cuelist][\cues][idx]["name"]);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/cue/capture_full', { |msg|
+				var target = if (msg.size >= 2) { msg[1] } { self[\cuelist][\currentCueIndex] };
+				if (target.notNil and: { self[\cuelist].captureFullStateToCue(target) }) {
+					self.notify("ok", "État complet (analyses, paramètres & gates) mémorisé dans la Cue");
 					self.pushSnapshot;
 				};
 			});
@@ -394,6 +449,20 @@
 				var target = if (msg.size >= 2) { msg[1] } { self[\cuelist][\currentCueIndex] };
 				if (target.notNil and: { self[\cuelist].updateCueGatesFromRouter(target) }) {
 					self.notify("ok", "Gates OSC mémorisés dans la Cue active");
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/channel/hwbus', { |msg|
+				if (msg.size >= 3) {
+					self[\dsp].setHwBus(msg[1].asInteger, msg[2].asInteger);
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/channel/analysis', { |msg|
+				if (msg.size >= 4) {
+					self[\dsp].setAnalysisEnabled(msg[1].asInteger, msg[2].asSymbol, msg[3].asFloat > 0.5);
 					self.pushSnapshot;
 				};
 			});
@@ -579,13 +648,14 @@
 				};
 			});
 
-			// Start lightweight 30 Hz telemetry loop (15 Hz 16-ch overview + 30 Hz focused channel)
+			// Start lightweight 30 Hz telemetry loop (15 Hz overview + 30 Hz focus + 2 Hz UDP throughput)
 			self[\telemRoutine] = Routine({
 				var tick = 0;
 				loop {
 					if (self[\server].serverRunning) {
 						self.pushFocus;
 						if (tick.even) { self.pushOverview };
+						if ((tick % 15) == 0) { self.pushUdpThroughput };
 					};
 					tick = tick + 1;
 					(1.0 / 30.0).wait;

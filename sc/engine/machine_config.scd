@@ -24,6 +24,7 @@
 					"numInputBusChannels" -> 16
 				],
 				"network" -> Dictionary[
+					"aoipInterface" -> "",
 					"oscInterface" -> "lo0",
 					"oscControlPort" -> 57120,
 					"uiRecvPort" -> 57121,
@@ -181,7 +182,7 @@
 
 		~updateNetwork = { |self, netDict|
 			var n = self[\data]["network"];
-			["oscInterface", "oscControlPort", "uiRecvPort", "uiPushPort", "webHost", "webPort", "broadcastEnabled"].do { |k|
+			["aoipInterface", "oscInterface", "oscControlPort", "uiRecvPort", "uiPushPort", "webHost", "webPort", "broadcastEnabled"].do { |k|
 				if (netDict[k].notNil) { n[k] = netDict[k] };
 			};
 			if (netDict["targetOverrides"].isKindOf(Dictionary)) {

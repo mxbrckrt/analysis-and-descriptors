@@ -90,6 +90,9 @@
 					var ch = chKey.asInteger;
 					if ((ch >= 1) and: { ch <= self[\dsp][\numChannels] }) {
 						if (chCfg["name"].notNil) { self[\dsp].setChannelName(ch, chCfg["name"]) };
+						if (chCfg["hwBus"].notNil) {
+							self[\dsp].setHwBus(ch, chCfg["hwBus"].asInteger + 1);
+						};
 						if (chCfg["inputSource"].notNil) {
 							self[\dsp].setInputSource(ch, chCfg["inputSource"].asSymbol, chCfg["hwBus"]);
 						};
@@ -175,7 +178,8 @@
 				if (chInfo.notNil) {
 					channelsDict[chId.asString] = Dictionary[
 						"name" -> chInfo[\name],
-						"active" -> chInfo[\active]
+						"active" -> chInfo[\active],
+						"hwBus" -> (chInfo[\hwBus] ?? { i })
 					];
 				};
 			};
@@ -258,6 +262,74 @@
 			}
 		};
 
+		// Capture full live state (active channels, analyses/blocks, DSP params, OSC gates, route ranges)
+		// into an existing Cue dict or by Cue index/id
+		~buildFullCueSnapshot = { |self, baseDict = nil|
+			var cue = if (baseDict.notNil) { baseDict.copy } { Dictionary.new };
+			var activeChs = List.new;
+			var blocksDict = Dictionary.new;
+			var analysesDict = Dictionary.new;
+			var dspParamsDict = Dictionary.new;
+			var gatesDict = Dictionary.new;
+			var routeOvDict = Dictionary.new;
+
+			self[\dsp][\numChannels].do { |i|
+				var chId = i + 1;
+				var chInfo = self[\dsp].getChannel(chId);
+				if (chInfo.notNil and: { chInfo[\active] }) {
+					var pDict = Dictionary.new;
+					var aDict = Dictionary.new;
+					activeChs.add(chId);
+					blocksDict[chId.asString] = Dictionary[
+						"pitch" -> chInfo[\blockActive][\pitch],
+						"spectral" -> chInfo[\blockActive][\spectral],
+						"mfccMel" -> chInfo[\blockActive][\mfccMel]
+					];
+					chInfo[\analyses].keysValuesDo { |ak, av| aDict[ak.asString] = av.asBoolean };
+					analysesDict[chId.asString] = aDict;
+					chInfo[\params].keysValuesDo { |pk, pv|
+						if (pk != \useExtBus) { pDict[pk.asString] = pv };
+					};
+					if (pDict.notEmpty) { dspParamsDict[chId.asString] = pDict };
+				};
+			};
+
+			self[\osc][\routes].keysValuesDo { |rid, r|
+				gatesDict[rid.asString] = r[\gate].asBoolean;
+				routeOvDict[rid.asString] = Dictionary["outMin" -> r[\outMin], "outMax" -> r[\outMax]];
+			};
+
+			cue["dsp"] = Dictionary[
+				"activeChannels" -> activeChs.asArray,
+				"blocks" -> blocksDict,
+				"analyses" -> analysesDict
+			];
+			cue["dspParams"] = dspParamsDict;
+			cue["gates"] = gatesDict;
+			cue["routeOverrides"] = routeOvDict;
+			cue
+		};
+
+		~captureFullStateToCue = { |self, idOrIndex|
+			var idx = self.resolveCueIndex(idOrIndex);
+			if (idx.notNil) {
+				self[\cues][idx] = self.buildFullCueSnapshot(self[\cues][idx]);
+				true
+			} {
+				false
+			}
+		};
+
+		// Empty the current Cuelist cleanly (does not touch machine config)
+		~clearCuelist = { |self, newName = "Nouveau Projet"|
+			self.stopSequencer;
+			self[\cues].clear;
+			self[\currentCueIndex] = nil;
+			self[\currentCueId] = nil;
+			self[\projectName] = newName.asString;
+			self
+		};
+
 		// --- Cue Recall, Fades, One-Shots, Auto-Follow & Audio Triggers ---
 
 		~prCancelTimers = { |self|
@@ -295,11 +367,12 @@
 				self[\currentCueIndex] = idx;
 				self[\currentCueId] = cue["id"].asString;
 
-				// 1. Optional granular DSP Bypass (channels & heavy blocks)
+				// 1. Optional granular DSP Bypass (channels, analyses & heavy blocks)
 				dspSec = cue["dsp"];
 				if (dspSec.isKindOf(Dictionary)) {
 					var actCh = dspSec["activeChannels"];
 					var blocks = dspSec["blocks"];
+					var analyses = dspSec["analyses"];
 					if (actCh.isKindOf(SequenceableCollection)) {
 						var actSet = actCh.collect(_.asInteger);
 						self[\dsp][\numChannels].do { |i|
@@ -313,6 +386,16 @@
 							if (blkDict.isKindOf(Dictionary)) {
 								blkDict.keysValuesDo { |blkName, isOn|
 									self[\dsp].setBlockActive(chId, blkName.asSymbol, isOn.asBoolean);
+								};
+							};
+						};
+					};
+					if (analyses.isKindOf(Dictionary)) {
+						analyses.keysValuesDo { |chKey, aDict|
+							var chId = chKey.asInteger;
+							if (aDict.isKindOf(Dictionary)) {
+								aDict.keysValuesDo { |aName, isOn|
+									self[\dsp].setAnalysisEnabled(chId, aName.asSymbol, isOn.asBoolean);
 								};
 							};
 						};

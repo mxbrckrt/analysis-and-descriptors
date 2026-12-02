@@ -167,12 +167,21 @@
 
 				self[\channels][i] = IdentityDictionary[
 					\chId -> chId,
-					\name -> ("Ch " ++ chId),
+					\hwBus -> i, // 0-based physical input bus (0..63 for Dante/interfaces)
+					\name -> ("Tranche " ++ chId),
 					\group -> chGroup,
 					\buses -> buses,
 					\synths -> synths,
 					\testSynth -> nil,
 					\active -> false,
+					\analyses -> IdentityDictionary[
+						\loudness -> true,
+						\onset -> true,
+						\pitch -> true,
+						\spectral -> true,
+						\mfccMel -> false,
+						\meta -> true
+					],
 					\blockActive -> IdentityDictionary[
 						\pitch -> true,
 						\spectral -> true,
@@ -336,9 +345,33 @@
 				Error(("Unknown bypassable block: " ++ blockSym ++ " (expected \\pitch, \\spectral, \\mfccMel)")).throw;
 			};
 			chDict[\blockActive][blockSym] = bool.asBoolean;
+			if (chDict[\analyses].includesKey(blockSym)) {
+				chDict[\analyses][blockSym] = bool.asBoolean;
+			};
 			if (chDict[\active]) {
 				chDict[\synths][blockSym].run(chDict[\blockActive][blockSym]);
 			};
+		};
+
+		// Enable/disable any logical analysis module (\loudness, \onset, \pitch, \spectral, \mfccMel, \meta)
+		~setAnalysisEnabled = { |self, ch, keySym, bool|
+			var idx = self.prCheckCh(ch);
+			var chDict = self[\channels][idx];
+			var sym = keySym.asSymbol;
+			var flag = bool.asBoolean;
+			chDict[\analyses][sym] = flag;
+			if ([\pitch, \spectral, \mfccMel].includes(sym)) {
+				self.setBlockActive(ch, sym, flag);
+			};
+		};
+
+		// Assign physical input bus (1-based: 1..64 for Dante / multi-channel audio interfaces)
+		~setHwBus = { |self, ch, hwIn1Based|
+			var idx = self.prCheckCh(ch);
+			var maxIn = (self[\server].options.numInputBusChannels ?? { 16 }).asInteger.max(1);
+			var bus0 = (hwIn1Based.asInteger - 1).clip(0, maxIn - 1);
+			self[\channels][idx][\hwBus] = bus0;
+			self.setParam(ch, \inBus, bus0);
 		};
 
 		// Set any DSP parameter by name; routes automatically to the owning Synth(s)
