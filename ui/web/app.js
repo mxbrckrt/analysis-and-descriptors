@@ -12,30 +12,35 @@
   const SCOPE_LEN = 160;
   const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
-  const SOURCE_LABELS = {
-    loudnessDb: "Volume",
-    onset: "Attaque (Onset)",
-    grainerEnv: "Enveloppe zéro-latence",
-    pitchMidi: "Hauteur (MIDI)",
-    pitchHz: "Hauteur (Hz)",
-    centroid: "Brillance (Centroid)",
-    flatness: "Bruit (Flatness)",
-    novelty: "Rupture timbre (Novelty)",
-    speed: "Vitesse / Activité",
-    onsetDensity: "Densité (evts/s)",
-    tempoBpm: "Tempo (BPM)",
-    loudness_mean: "Volume moyen",
-    loudness_slope: "Tendance Volume",
-    centroid_mean: "Brillance moyenne",
-    centroid_slope: "Tendance Brillance",
-    spread: "Dispersion (Spread)",
-    rolloffLow: "Rolloff Bas",
-    rolloffMid: "Rolloff Médian",
-    rolloffHigh: "Rolloff Haut",
-    crest: "Crête (Crest)",
-    mfcc: "MFCC (13)",
-    mel: "Bandes Mel (16)",
+  // Clean semantic OSC address segment per analyzed parameter
+  const SOURCE_OSC_SLUGS = {
+    loudnessDb: "loudness",
+    onset: "onset",
+    grainerEnv: "envelope",
+    pitchMidi: "pitch/midi",
+    pitchHz: "pitch/hz",
+    centroid: "centroid",
+    flatness: "flatness",
+    novelty: "novelty",
+    spread: "spread",
+    rolloffLow: "rolloff/low",
+    rolloffMid: "rolloff/mid",
+    rolloffHigh: "rolloff/high",
+    crest: "crest",
+    speed: "speed",
+    onsetDensity: "onset_density",
+    tempoBpm: "tempo/bpm",
+    loudness_mean: "loudness/mean",
+    loudness_slope: "loudness/slope",
+    centroid_mean: "centroid/mean",
+    centroid_slope: "centroid/slope",
+    mfcc: "mfcc",
+    mel: "mel",
   };
+
+  function oscSlugFor(source) {
+    return SOURCE_OSC_SLUGS[source] || String(source || "val").toLowerCase();
+  }
 
   const APP_PRESETS = {
     resolume: {
@@ -46,20 +51,21 @@
         if (mode === "onset" || source === "onset") return `/composition/layers/${ch}/clips/1/connect`;
         if (source === "loudnessDb") return `/composition/layers/${ch}/video/opacity/values`;
         if (source === "centroid") return `/composition/layers/${ch}/video/effects/colorize/color/hue`;
-        return `/composition/layers/${ch}/video/${source.toLowerCase()}`;
+        const slug = oscSlugFor(source);
+        return `/composition/layers/${ch}/video/${mode === "snapshot" ? "snap/" : ""}${slug}`;
       },
     },
     touchdesigner: {
       label: "TouchDesigner",
       defaultPort: 9000,
       defaultRate: 60,
-      addressFor: (ch, source, mode) => `/td/ch${ch}/${mode === "snapshot" ? "snap_" : ""}${source}`,
+      addressFor: (ch, source, mode) => `/td/ch${ch}/${mode === "snapshot" ? "snap/" : ""}${oscSlugFor(source)}`,
     },
     max: {
       label: "Max/MSP",
       defaultPort: 8000,
       defaultRate: 100,
-      addressFor: (ch, source, mode) => `/max/ch${ch}/${mode === "snapshot" ? "snap/" : ""}${source}`,
+      addressFor: (ch, source, mode) => `/max/ch${ch}/${mode === "snapshot" ? "snap/" : ""}${oscSlugFor(source)}`,
     },
     millumin: {
       label: "Millumin",
@@ -68,30 +74,30 @@
       addressFor: (ch, source, mode) => {
         if (mode === "onset" || source === "onset") return `/millumin/action/launchNextColumn`;
         if (source === "loudnessDb") return `/millumin/layer:layer${ch}/opacity`;
-        return `/millumin/layer:layer${ch}/${source}`;
+        return `/millumin/layer:layer${ch}/${mode === "snapshot" ? "snap/" : ""}${oscSlugFor(source)}`;
       },
     },
     lights: {
-      label: "Lumière",
+      labelKey: "presetLights",
       defaultPort: 7000,
       defaultRate: 30,
       addressFor: (ch, source, mode) => {
         if (mode === "onset" || source === "onset") return `/lights/ch${ch}/flash`;
         if (source === "loudnessDb") return `/lights/ch${ch}/dimmer`;
-        return `/lights/ch${ch}/${source}`;
+        return `/lights/ch${ch}/${mode === "snapshot" ? "snap/" : ""}${oscSlugFor(source)}`;
       },
     },
     qlab: {
       label: "QLab",
       defaultPort: 53000,
       defaultRate: 40,
-      addressFor: (ch, source, mode) => (mode === "onset" || source === "onset" ? `/cue/${ch}/start` : `/ad/ch${ch}/${source}`),
+      addressFor: (ch, source, mode) => (mode === "onset" || source === "onset" ? `/cue/${ch}/start` : `/ch${ch}/${mode === "snapshot" ? "snap/" : ""}${oscSlugFor(source)}`),
     },
     custom: {
-      label: "Perso",
+      labelKey: "presetCustom",
       defaultPort: 9000,
       defaultRate: 60,
-      addressFor: (ch, source, mode) => `/ad/ch${ch}/${mode === "snapshot" ? "snap_" : ""}${source}`,
+      addressFor: (ch, source, mode) => `/ch${ch}/${mode === "snapshot" ? "snap/" : ""}${oscSlugFor(source)}`,
     },
   };
 
@@ -142,25 +148,67 @@
 
   let ws = null;
   let reconnectTimer = null;
+  let routeAddrManual = false;
 
   const $ = (id) => document.getElementById(id);
   const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-  const t = (key) => (window.AD_I18N?.[state.lang]?.[key]) ?? (window.AD_I18N?.fr?.[key]) ?? key;
+  const t = (key, vars = null) => {
+    let str = (window.AD_I18N?.[state.lang]?.[key]) ?? (window.AD_I18N?.fr?.[key]) ?? key;
+    if (vars && typeof str === "string") {
+      Object.keys(vars).forEach((k) => {
+        str = str.replaceAll(`{${k}}`, String(vars[k]));
+      });
+    }
+    return str;
+  };
+  const sourceLabel = (srcKey) =>
+    window.AD_I18N?.[state.lang]?.sources?.[srcKey] ?? window.AD_I18N?.fr?.sources?.[srcKey] ?? srcKey;
+  const presetDisplayLabel = (presetKey) => {
+    const p = APP_PRESETS[presetKey];
+    if (!p) return presetKey || t("presetCustom");
+    return p.labelKey ? t(p.labelKey) : p.label;
+  };
+  const translateBackend = (msg) =>
+    window.AD_TRANSLATE_BACKEND ? window.AD_TRANSLATE_BACKEND(msg, state.lang) : String(msg || "");
+  const formatStripDisplayName = (chObj) => {
+    if (!chObj) return "";
+    const nm = chObj.name || "";
+    if (!nm || /^Tranche \d+$/.test(nm) || /^Strip \d+$/.test(nm)) {
+      return `${t("stripWord")} ${chObj.ch}`;
+    }
+    return nm;
+  };
 
   function applyLanguage() {
     document.documentElement.lang = state.lang;
+    document.title = t("pageTitle");
     $("btn-lang-fr").classList.toggle("active", state.lang === "fr");
     $("btn-lang-en").classList.toggle("active", state.lang === "en");
 
-    // Generic data-i18n attributes
+    // Generic declarative i18n attributes (text, html, tooltips, optgroup labels)
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       el.textContent = t(el.dataset.i18n);
+    });
+    document.querySelectorAll("[data-i18n-html]").forEach((el) => {
+      el.innerHTML = t(el.dataset.i18nHtml);
+    });
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+      el.title = t(el.dataset.i18nTitle);
+    });
+    document.querySelectorAll("[data-i18n-label]").forEach((el) => {
+      el.label = t(el.dataset.i18nLabel);
+    });
+
+    // Translate every <option> inside Route modal source selector
+    document.querySelectorAll("#rt-source option").forEach((opt) => {
+      opt.textContent = sourceLabel(opt.value);
     });
 
     // Topbar toggles
     $("btn-toggle-diagram").innerHTML = state.diagramVisible ? t("diagramOn") : t("diagramOff");
     $("btn-toggle-graphs").innerHTML = state.graphsVisible ? t("graphsOn") : t("graphsOff");
     $("btn-quit").textContent = t("btnQuit");
+    if (!state.machineInfo) $("in-dev-readout").textContent = `${t("audioPrefix")}: ${t("audioDefault")}`;
     updateConnectionBadge();
 
     // SVG block diagram static labels
@@ -170,6 +218,7 @@
     $("svg-sub-pre").textContent = t("diagPreprocSub");
     $("svg-lbl-an").textContent = t("diagAnalyses");
     $("svg-lbl-cond").textContent = t("diagCond");
+    $("svg-val-cond").textContent = t("diagCondVal");
     $("svg-sub-cond").textContent = t("diagCondSub");
     $("svg-lbl-osc").textContent = t("diagOsc");
     $("svg-sub-osc").textContent = t("diagOscSub");
@@ -287,12 +336,24 @@
     $("concepts-core-body").innerHTML = t("conceptsCoreHtml");
     if ($("ce-subtitle")) $("ce-subtitle").textContent = t("ceSub");
     if ($("btn-osc-mon-pause")) $("btn-osc-mon-pause").textContent = state.oscMonPaused ? t("btnResume") : t("btnPause");
+    if ($("shutdown-msg") && !state.shuttingDown) $("shutdown-msg").textContent = t("shutdownMsgDefault");
+
+    // Force physical input dropdown labels to refresh in active language
+    const hwSel = $("focus-hwbus");
+    if (hwSel) hwSel.dataset.lang = "";
 
     // Re-render dynamic state views in selected language
     if (state.snapshot) renderSnapshotUI();
+    else {
+      $("project-name").textContent = t("subtitleEmpty");
+      $("active-cue-label").textContent = t("none");
+      $("osc-stats-line").textContent = t("oscStatsFmt", { rate: 0, rt: 0, prio: 0, filt: 0 });
+    }
     if (state.machineInfo) renderMachineSetup();
     if (state.condState) renderCondDrawer();
     renderCuelistFiles();
+    updateOscMonButtonLabel();
+    if (state.oscMonOpen) renderOscMonitor();
     updateBlockDiagram();
   }
 
@@ -341,7 +402,7 @@
 
   function sendCmd(address, args = []) {
     if (!ws || ws.readyState !== WebSocket.OPEN) {
-      if (!state.shuttingDown) showToast("warn", "Non connecté au moteur");
+      if (!state.shuttingDown) showToast("warn", t("toastOffline"));
       return;
     }
     ws.send(JSON.stringify({ address, args }));
@@ -384,7 +445,7 @@
       state.shuttingDown = true;
       state.connected = false;
       updateConnectionBadge();
-      $("shutdown-msg").textContent = String(args[0] || "SuperCollider et le serveur web sont arrêtés.");
+      $("shutdown-msg").textContent = args[0] ? translateBackend(args[0]) : t("shutdownMsgDefault");
       $("shutdown-overlay").classList.remove("hidden");
       try { ws.close(); } catch (_) {}
       return;
@@ -507,7 +568,7 @@
     }
 
     if (address === "/ui/notify") {
-      showToast(String(args[0] ?? "info"), String(args[1] ?? ""));
+      showToast(String(args[0] ?? "info"), translateBackend(args[1] ?? ""));
     }
   }
 
@@ -528,8 +589,12 @@
     if (state.snapshot) renderTargetsBar(state.snapshot.targets || []);
     if (state.snapshot?.oscStats) {
       const s = state.snapshot.oscStats;
-      $("osc-stats-line").textContent =
-        `UDP: ${r} msg/s · RT: ${s.sentContinuous} · Prio: ${s.sentPriority} · Filtered (Rate/Deadband): ${s.droppedRate + s.droppedDeadband}`;
+      $("osc-stats-line").textContent = t("oscStatsFmt", {
+        rate: r,
+        rt: s.sentContinuous,
+        prio: s.sentPriority,
+        filt: s.droppedRate + s.droppedDeadband,
+      });
     }
   }
 
@@ -541,17 +606,18 @@
     const snap = state.snapshot;
     if (!snap) return;
 
-    const fname = snap.filePath ? snap.filePath.split("/").pop() : "non sauvegardée";
-    $("project-name").textContent = `${snap.projectName || "Nouveau Projet"} (${fname})`;
+    const fname = snap.filePath ? snap.filePath.split("/").pop() : t("notSaved");
+    const pName = !snap.projectName || snap.projectName === "Nouveau Projet" ? t("newProject") : snap.projectName;
+    $("project-name").textContent = `${pName} (${fname})`;
     $("sr-readout").textContent = `${((snap.sampleRate || 48000) / 1000).toFixed(1)} kHz · ${snap.maxPhysicalInputs || 16} in`;
 
     const activeCue =
       snap.currentCueIndex !== null && snap.currentCueIndex !== undefined
         ? snap.cues[snap.currentCueIndex]
         : null;
-    $("active-cue-label").textContent = activeCue ? activeCue.name : "Aucune";
+    $("active-cue-label").textContent = activeCue ? activeCue.name : t("none");
     $("cue-details").textContent = activeCue
-      ? `fade ${activeCue.fadeTime ?? 0}s${activeCue.autoFollowSec ? " · auto " + activeCue.autoFollowSec + "s" : ""}${activeCue.audioTriggers?.length ? " · " + activeCue.audioTriggers.length + " trig audio" : ""}`
+      ? `fade ${activeCue.fadeTime ?? 0}s${activeCue.autoFollowSec ? " · auto " + activeCue.autoFollowSec + "s" : ""}${activeCue.audioTriggers?.length ? " · " + activeCue.audioTriggers.length + " " + t("audioTrigUnit") : ""}`
       : "";
 
     renderCuelist(snap.cues || [], snap.currentCueIndex);
@@ -646,7 +712,7 @@
       delBtn.title = t("tipCueDel");
       delBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (window.confirm(`Supprimer la Cue « ${cue.name || cue.id} » ?`)) {
+        if (window.confirm(t("confirmDeleteCue", { name: cue.name || cue.id }))) {
           sendCmd("/ui/cmd/cue/delete", [idx]);
         }
       });
@@ -679,7 +745,7 @@
       .forEach((c) => {
         const el = document.createElement("div");
         el.className = `strip-tab ${c.ch === state.focusCh ? "focused" : ""}`;
-        el.innerHTML = `<span>${c.name || "Tranche " + c.ch}</span><span class="tab-in">In ${c.hwBus || c.ch}</span>`;
+        el.innerHTML = `<span>${formatStripDisplayName(c)}</span><span class="tab-in">In ${c.hwBus || c.ch}</span>`;
         el.addEventListener("click", () => {
           state.focusCh = c.ch;
           clearScope();
@@ -695,7 +761,8 @@
     channels.forEach((c) => {
       const btn = document.createElement("div");
       btn.className = `mini-strip-btn ${c.active ? "active" : ""}`;
-      btn.innerHTML = `<span>T${c.ch} (In ${c.hwBus || c.ch})</span><strong style="color:${c.active ? "var(--green)" : "var(--muted)"}">${c.active ? "ON" : "OFF"}</strong>`;
+      const shortPrefix = state.lang === "en" ? "S" : "T";
+      btn.innerHTML = `<span>${shortPrefix}${c.ch} (In ${c.hwBus || c.ch})</span><strong style="color:${c.active ? "var(--green)" : "var(--muted)"}">${c.active ? "ON" : "OFF"}</strong>`;
       btn.addEventListener("click", () => {
         sendCmd("/ui/cmd/dsp/channel", [c.ch, c.active ? 0 : 1]);
         if (!c.active) {
@@ -716,31 +783,34 @@
     // Physical Input dropdown (1..maxPhysicalInputs, e.g. 1..64 for Dante!)
     const maxIn = state.snapshot?.maxPhysicalInputs || 16;
     const hwSel = $("focus-hwbus");
-    if (hwSel.options.length !== maxIn) {
+    if (hwSel.options.length !== maxIn || hwSel.dataset.lang !== state.lang) {
       hwSel.innerHTML = "";
       for (let i = 1; i <= maxIn; i++) {
         const opt = document.createElement("option");
         opt.value = String(i);
-        opt.textContent = `Entrée physique ${i}`;
+        opt.textContent = `${t("physInputPrefix")} ${i}`;
         hwSel.appendChild(opt);
       }
+      hwSel.dataset.lang = state.lang;
     }
     hwSel.value = String(fCh.hwBus || fCh.ch);
 
     const nameIn = $("focus-ch-name");
-    if (document.activeElement !== nameIn) nameIn.value = fCh.name || `Tranche ${fCh.ch}`;
+    if (document.activeElement !== nameIn) nameIn.value = formatStripDisplayName(fCh);
 
     const btnDsp = $("btn-focus-dsp");
-    btnDsp.textContent = fCh.active ? "Tranche ON" : "Tranche BYPASS";
+    btnDsp.textContent = fCh.active ? t("stripOn") : t("stripBypass");
     btnDsp.classList.toggle("is-on", !!fCh.active);
 
     const btnTest = $("btn-test-source");
     btnTest.classList.toggle("is-on", !!fCh.testSource);
-    btnTest.textContent = fCh.testSource ? "Test ON" : "Test OFF";
+    btnTest.textContent = fCh.testSource ? t("testOn") : t("testOff");
 
     const btnLearn = $("btn-learn");
     btnLearn.classList.toggle("is-learning", !!fCh.learning);
-    btnLearn.textContent = fCh.learning ? `■ Stop Learn (Tranche ${fCh.ch})` : `● Learn (Tranche ${fCh.ch})`;
+    btnLearn.textContent = fCh.learning
+      ? `■ Stop Learn (${t("stripWord")} ${fCh.ch})`
+      : `● Learn (${t("stripWord")} ${fCh.ch})`;
 
     // Analyses checkboxes & cards
     const an = fCh.analyses || { loudness: true, onset: true, pitch: true, spectral: true, mfccMel: false, meta: true };
@@ -821,25 +891,25 @@
   function renderTargetsBar(targets) {
     const wrap = $("targets-bar");
     wrap.innerHTML = "";
-    targets.forEach((t) => {
+    targets.forEach((tg) => {
       const chip = document.createElement("div");
-      chip.className = `target-chip ${t.enabled ? "" : "off"}`;
-      const presetLabel = APP_PRESETS[t.appPreset]?.label || t.appPreset || "Perso";
-      const rateNow = state.udpPerTarget[t.id] ?? 0;
+      chip.className = `target-chip ${tg.enabled ? "" : "off"}`;
+      const pLbl = presetDisplayLabel(tg.appPreset);
+      const rateNow = state.udpPerTarget[tg.id] ?? 0;
       chip.innerHTML = `
-        <strong>${t.id}</strong>
-        <span class="preset-tag">${presetLabel}</span>
-        <span style="color:var(--muted)">${t.host}:${t.port}</span>
-        <span class="rate-tag" title="Débit UDP actuel / plafond">${rateNow}/s</span>
+        <strong>${tg.id}</strong>
+        <span class="preset-tag">${pLbl}</span>
+        <span style="color:var(--muted)">${tg.host}:${tg.port}</span>
+        <span class="rate-tag" title="${t("tipRateTag")}">${rateNow}/s</span>
       `;
       const toggleBtn = document.createElement("button");
-      toggleBtn.className = `btn btn-xs ${t.enabled ? "is-on" : ""}`;
-      toggleBtn.textContent = t.enabled ? "ON" : "OFF";
-      toggleBtn.addEventListener("click", () => sendCmd("/ui/cmd/target/enable", [t.id, t.enabled ? 0 : 1]));
+      toggleBtn.className = `btn btn-xs ${tg.enabled ? "is-on" : ""}`;
+      toggleBtn.textContent = tg.enabled ? "ON" : "OFF";
+      toggleBtn.addEventListener("click", () => sendCmd("/ui/cmd/target/enable", [tg.id, tg.enabled ? 0 : 1]));
       const editBtn = document.createElement("button");
       editBtn.className = "btn btn-xs";
       editBtn.textContent = "✎";
-      editBtn.addEventListener("click", () => openTargetModal(t));
+      editBtn.addEventListener("click", () => openTargetModal(tg));
       chip.appendChild(toggleBtn);
       chip.appendChild(editBtn);
       wrap.appendChild(chip);
@@ -850,7 +920,7 @@
     const tbl = $("all-routes-table");
     tbl.innerHTML = "";
     if (!routes.length) {
-      tbl.innerHTML = `<div class="panel-hint" style="padding:6px;">Aucune route OSC définie. Cliquez <strong>+ Route OSC</strong> pour envoyer une analyse vers un logiciel cible.</div>`;
+      tbl.innerHTML = `<div class="panel-hint" style="padding:6px;">${t("noRoutesHint")}</div>`;
       return;
     }
     routes.forEach((r) => {
@@ -859,15 +929,15 @@
       const gBtn = document.createElement("button");
       gBtn.className = `btn btn-xs ${r.gate ? "is-on" : ""}`;
       gBtn.textContent = r.gate ? "ON" : "OFF";
-      gBtn.title = "OSC Gate instantané";
+      gBtn.title = t("tipOscGate");
       gBtn.addEventListener("click", () => sendCmd("/ui/cmd/gate", [r.id, r.gate ? 0 : 1]));
 
-      const srcLabel = SOURCE_LABELS[r.source] || r.source;
-      const modeLabel = r.mode === "onset" ? "Attaque" : r.mode === "snapshot" ? "Snapshot" : "Continu";
+      const srcLabel = sourceLabel(r.source);
+      const modeLabel = r.mode === "onset" ? t("modeOnset") : r.mode === "snapshot" ? t("modeSnap") : t("modeRt");
       const info = document.createElement("div");
       info.innerHTML = `
         <div class="route-addr">${r.address}</div>
-        <div class="route-sub">Tranche ${r.ch} · ${srcLabel} (${modeLabel}) → <strong>${r.target}</strong> ${r.raw ? "· brut" : `· [${Number(r.outMin).toFixed(1)}..${Number(r.outMax).toFixed(1)}]`}</div>
+        <div class="route-sub">${t("stripWord")} ${r.ch} · ${srcLabel} (${modeLabel}) → <strong>${r.target}</strong> ${r.raw ? "· " + t("rawUnit") : `· [${Number(r.outMin).toFixed(1)}..${Number(r.outMax).toFixed(1)}]`}</div>
       `;
 
       const editBtn = document.createElement("button");
@@ -886,7 +956,7 @@
     const wrap = $("cuelist-files-list");
     wrap.innerHTML = "";
     if (!state.cuelistFiles.length) {
-      wrap.innerHTML = `<div class="panel-hint">Aucun fichier .json trouvé dans cues/.</div>`;
+      wrap.innerHTML = `<div class="panel-hint">${t("noFilesHint")}</div>`;
       return;
     }
     state.cuelistFiles.forEach((fname) => {
@@ -895,7 +965,7 @@
       row.innerHTML = `<span>${fname}</span>`;
       const btn = document.createElement("button");
       btn.className = "btn btn-accent btn-xs";
-      btn.textContent = "Charger";
+      btn.textContent = t("btnLoadFile");
       btn.addEventListener("click", () => {
         sendCmd("/ui/cmd/cuelist/load", [fname]);
         $("load-modal").classList.add("hidden");
@@ -916,13 +986,13 @@
     const audio = cfg.audio || {};
     const net = cfg.network || {};
 
-    $("in-dev-readout").textContent = `Audio : ${audio.inDevice || "défaut"}`;
+    $("in-dev-readout").textContent = `${t("audioPrefix")}: ${audio.inDevice || t("audioDefault")}`;
 
     const selIn = $("cfg-inDevice");
     selIn.innerHTML = "";
     const defOpt = document.createElement("option");
     defOpt.value = "";
-    defOpt.textContent = "(Défaut système macOS)";
+    defOpt.textContent = t("optDefaultSys");
     selIn.appendChild(defOpt);
     (info.inDevices || []).forEach((name) => {
       const opt = document.createElement("option");
@@ -933,7 +1003,7 @@
     if (audio.inDevice && !(info.inDevices || []).includes(audio.inDevice)) {
       const m = document.createElement("option");
       m.value = audio.inDevice;
-      m.textContent = `${audio.inDevice} (débranché)`;
+      m.textContent = `${audio.inDevice} ${t("optDisconnected")}`;
       selIn.appendChild(m);
     }
     selIn.value = audio.inDevice || "";
@@ -945,7 +1015,7 @@
     const ifaces = info.networkInterfaces || [];
     const aoipSel = $("cfg-aoipInterface");
     const dataSel = $("cfg-oscInterface");
-    aoipSel.innerHTML = `<option value="">Aucune (pas de réseau Dante dédié)</option>`;
+    aoipSel.innerHTML = `<option value="">${t("optNoAoip")}</option>`;
     dataSel.innerHTML = "";
 
     ifaces.forEach((ni) => {
@@ -974,10 +1044,10 @@
     ovWrap.innerHTML = "";
     const targets = state.snapshot?.targets || [];
     const overrides = net.targetOverrides || {};
-    const targetIds = Array.from(new Set([...targets.map((t) => t.id), ...Object.keys(overrides)])).sort();
+    const targetIds = Array.from(new Set([...targets.map((tg) => tg.id), ...Object.keys(overrides)])).sort();
 
     targetIds.forEach((tid) => {
-      const tCur = targets.find((t) => t.id === tid);
+      const tCur = targets.find((tg) => tg.id === tid);
       const ov = overrides[tid] || {};
       const host = ov.host || tCur?.host || "127.0.0.1";
       const port = ov.port || tCur?.port || 9000;
@@ -1001,7 +1071,7 @@
       const isAoip = aoipId && ni.id === aoipId;
       const isData = dataId && ni.id === dataId;
       const badgeClass = isAoip ? "role-aoip" : isData ? "role-data" : "role-idle";
-      const badgeTxt = isAoip && isData ? "CONFLIT AoIP+DATA" : isAoip ? "AoIP / DANTE" : isData ? "DATA OSC" : "Disponible";
+      const badgeTxt = isAoip && isData ? t("roleConflict") : isAoip ? "AoIP / DANTE" : isData ? "DATA OSC" : t("roleAvailable");
       const row = document.createElement("div");
       row.className = "iface-row";
       row.innerHTML = `
@@ -1024,13 +1094,13 @@
     const aoipObj = ifaces.find((n) => n.id === aoipId);
     const msgs = [];
     if (aoipId === dataId) {
-      msgs.push(`L'interface ${aoipId} est sélectionnée à la fois pour AoIP (Dante) et Data (OSC). Choisissez une autre interface pour séparer les flux.`);
+      msgs.push(t("warnSameIface", { id: aoipId }));
     }
     if (aoipObj) {
       const prefix = aoipObj.ip.split(".").slice(0, 3).join(".") + ".";
       document.querySelectorAll("#cfg-targets-overrides .ov-host").forEach((inp) => {
         if (inp.value.trim().startsWith(prefix)) {
-          msgs.push(`La cible ${inp.value.trim()} est dans le même sous-réseau (${prefix}*) que l'interface Dante ${aoipId}.`);
+          msgs.push(t("warnSameSubnet", { ip: inp.value.trim(), prefix, id: aoipId }));
         }
       });
     }
@@ -1053,16 +1123,17 @@
       const c = state.snapshot?.channels?.find((x) => x.ch === i);
       const opt = document.createElement("option");
       opt.value = String(i);
-      opt.textContent = `Tranche ${i} — ${c?.name || "Tranche " + i} (In ${c?.hwBus || i})`;
+      const disp = c ? formatStripDisplayName(c) : `${t("stripWord")} ${i}`;
+      opt.textContent = `${t("stripWord")} ${i} — ${disp} (In ${c?.hwBus || i})`;
       chSel.appendChild(opt);
     }
     const tgSel = $("rt-target");
     tgSel.innerHTML = "";
-    (state.snapshot?.targets || []).forEach((t) => {
-      const preset = APP_PRESETS[t.appPreset]?.label || "Perso";
+    (state.snapshot?.targets || []).forEach((tg) => {
+      const preset = presetDisplayLabel(tg.appPreset);
       const opt = document.createElement("option");
-      opt.value = t.id;
-      opt.textContent = `${t.id} (${preset} — ${t.host}:${t.port})`;
+      opt.value = tg.id;
+      opt.textContent = `${tg.id} (${preset} — ${tg.host}:${tg.port})`;
       tgSel.appendChild(opt);
     });
   }
@@ -1072,7 +1143,7 @@
     const source = $("rt-source").value || "loudnessDb";
     const mode = $("rt-mode").value || "rt";
     const tid = $("rt-target").value;
-    const tObj = (state.snapshot?.targets || []).find((t) => t.id === tid);
+    const tObj = (state.snapshot?.targets || []).find((tg) => tg.id === tid);
     const presetKey = tObj?.appPreset || "custom";
     $("rt-address").value = (APP_PRESETS[presetKey] || APP_PRESETS.custom).addressFor(ch, source, mode);
   }
@@ -1080,7 +1151,8 @@
   function openRouteModal(routeObj = null) {
     populateRouteDropdowns();
     const isEdit = !!routeObj;
-    $("route-modal-title").textContent = isEdit ? `Modifier la route : ${routeObj.id}` : "Nouvelle Route OSC";
+    routeAddrManual = false;
+    $("route-modal-title").textContent = isEdit ? `${t("routeEditPrefix")} ${routeObj.id}` : t("routeNewTitle");
     $("rt-id").value = isEdit ? routeObj.id : "";
     $("rt-ch").value = String(isEdit ? routeObj.ch : state.focusCh);
     if (isEdit && routeObj.target) $("rt-target").value = routeObj.target;
@@ -1624,17 +1696,17 @@
       if (state.snapshot?.filePath) {
         sendCmd("/ui/cmd/cuelist/save", [state.snapshot.filePath]);
       } else {
-        const name = window.prompt("Nom du fichier Cuelist (enregistré dans cues/) :", "mon_spectacle.json");
+        const name = window.prompt(t("promptSaveAs"), t("defaultSaveFile"));
         if (name) sendCmd("/ui/cmd/cuelist/save", [name]);
       }
     });
     $("btn-cuelist-saveas").addEventListener("click", () => {
-      const defName = state.snapshot?.filePath ? state.snapshot.filePath.split("/").pop() : "mon_spectacle.json";
-      const name = window.prompt("Enregistrer sous (dans cues/) :", defName);
+      const defName = state.snapshot?.filePath ? state.snapshot.filePath.split("/").pop() : t("defaultSaveFile");
+      const name = window.prompt(t("promptSaveAsShort"), defName);
       if (name) sendCmd("/ui/cmd/cuelist/save", [name]);
     });
     $("btn-cuelist-clear").addEventListener("click", () => {
-      if (window.confirm("Vider toute la Cuelist courante ?")) {
+      if (window.confirm(t("confirmClear"))) {
         sendCmd("/ui/cmd/cuelist/clear", []);
       }
     });
@@ -1647,16 +1719,16 @@
 
     $("btn-cue-new").addEventListener("click", () => {
       const n = (state.snapshot?.cues?.length || 0) + 1;
-      const name = window.prompt("Nom de la Cue (mémorise les tranches, analyses, paramètres et OSC Gates) :", `${n}. Nouvelle Cue`);
+      const name = window.prompt(t("promptCueName"), t("defaultCueName", { n }));
       if (!name) return;
-      const fadeStr = window.prompt("Durée de transition fadeTime (secondes) :", "1.0");
+      const fadeStr = window.prompt(t("promptCueFade"), "1.0");
       const fade = Number.isFinite(Number(fadeStr)) ? Number(fadeStr) : 1.0;
       const id = `cue_${n}_${Date.now().toString(36).slice(-4)}`;
       sendCmd("/ui/cmd/cue/add", [JSON.stringify({ id, name, fadeTime: fade })]);
     });
     $("btn-cue-capture").addEventListener("click", () => {
       if (state.snapshot?.currentCueIndex === null || state.snapshot?.currentCueIndex === undefined) {
-        showToast("warn", "Aucune Cue active — utilisez « + Nouvelle Cue »");
+        showToast("warn", t("toastNoActiveCue"));
         return;
       }
       sendCmd("/ui/cmd/cue/capture_full", [state.snapshot.currentCueIndex]);
@@ -1861,9 +1933,26 @@
     // Step 5: Dynamic Route & Target Modals
     $("btn-add-route").addEventListener("click", () => openRouteModal(null));
     $("btn-route-close").addEventListener("click", () => $("route-modal").classList.add("hidden"));
-    $("btn-rt-autogen").addEventListener("click", autoGenerateRouteAddress);
-    ["rt-ch", "rt-target", "rt-source", "rt-mode"].forEach((id) => {
-      $(id).addEventListener("change", () => { if (!$("rt-id").value) autoGenerateRouteAddress(); });
+    $("btn-rt-autogen").addEventListener("click", () => {
+      routeAddrManual = false;
+      autoGenerateRouteAddress();
+    });
+    $("rt-address").addEventListener("input", () => {
+      routeAddrManual = true;
+    });
+    $("rt-source").addEventListener("change", () => {
+      const src = $("rt-source").value;
+      if (src === "onset") {
+        $("rt-mode").value = "onset";
+      } else if ($("rt-mode").value === "onset") {
+        $("rt-mode").value = "rt";
+      }
+      if (!routeAddrManual) autoGenerateRouteAddress();
+    });
+    ["rt-ch", "rt-target", "rt-mode"].forEach((id) => {
+      $(id).addEventListener("change", () => {
+        if (!routeAddrManual) autoGenerateRouteAddress();
+      });
     });
     $("btn-rt-save").addEventListener("click", () => {
       const ch = Number($("rt-ch").value || 1);
@@ -1873,7 +1962,7 @@
       const id = $("rt-id").value || `ch${ch}_${source}_${target}_${Date.now().toString(36).slice(-3)}`;
       sendCmd("/ui/cmd/route/upsert", [JSON.stringify({
         id, ch, source, mode, target,
-        address: $("rt-address").value.trim() || `/ad/ch${ch}/${source}`,
+        address: $("rt-address").value.trim() || `/ch${ch}/${oscSlugFor(source)}`,
         outMin: Number($("rt-outMin").value || 0),
         outMax: Number($("rt-outMax").value || 1),
         raw: $("rt-raw").checked,
@@ -1898,7 +1987,7 @@
     });
     $("btn-tg-save").addEventListener("click", () => {
       const id = $("tg-id").value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_");
-      if (!id) { showToast("warn", "Saisissez un identifiant"); return; }
+      if (!id) { showToast("warn", t("toastEnterTargetId")); return; }
       sendCmd("/ui/cmd/target/upsert", [JSON.stringify({
         id,
         appPreset: $("tg-preset").value,
@@ -1912,7 +2001,7 @@
     });
     $("btn-tg-delete").addEventListener("click", () => {
       const tid = $("tg-id").value.trim();
-      if (tid && window.confirm(`Supprimer la destination « ${tid} » ?`)) {
+      if (tid && window.confirm(t("confirmDeleteTarget", { id: tid }))) {
         sendCmd("/ui/cmd/target/delete", [tid]);
         $("target-modal").classList.add("hidden");
       }

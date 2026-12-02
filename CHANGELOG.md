@@ -2,6 +2,16 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.2.2] - 2026-12-02
+### Traduction Intégrale FR/EN (Menus, Modales, Pop-ups & Toasts) + Formatage OSC Sémantique Automatique
+- **Couverture i18n FR/EN à 100 %** (`ui/web/i18n.js`, `index.html`, `app.js`) :
+  - Annotation complète de tous les menus déroulants (`<option>` / `<optgroup>`), tooltips (`data-i18n-title`), paramètres DSP/FluCoMa, modales (*Audio & Réseau*, *Route OSC*, *Destination*, *Éditeur de Cue*, *Concepts & Sources*, *Aide*), boîtes `prompt`/`confirm`, messages d'alerte AoIP et toasts côté moteur via `window.AD_TRANSLATE_BACKEND`.
+  - Audit automatisé confirmant 0 clé manquante entre FR et EN et 0 chaîne française codée en dur résiduelle dans `app.js`.
+- **Formatage OSC sémantique et dynamique par paramètre** (`ui/web/app.js`) :
+  - Slugs OSC propres par descripteur (`SOURCE_OSC_SLUGS`) : ex. `mfcc` → `/ch1/mfcc` (ou `/max/ch1/mfcc`, `/td/ch1/mfcc`, `/composition/layers/1/video/mfcc`), `mel` → `/ch1/mel`, `pitchMidi` → `/ch1/pitch/midi`, `loudnessDb` → `/ch1/loudness`, `onset` → `/ch1/onset`, mode snapshot → `.../snap/<slug>`.
+  - Mise à jour automatique de l'adresse OSC dès qu'on change le paramètre, la tranche, le mode ou la destination (y compris lors de l'édition d'une route existante, sauf si l'utilisateur a saisi une adresse manuellement) + synchronisation automatique du mode d'envoi sur *Attaque* lorsqu'on sélectionne `onset`.
+- Vérification : audit i18n Node (`I18N_AUDIT_OK`), `node --check ui/web/i18n.js ui/web/app.js` OK, et suite E2E live [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **39/39 PASS**.
+
 ## [0.2.1] - 2026-12-02
 ### Paramètres Complets d'Analyse / Enveloppe / FluCoMa, Moniteur OSC Fiabilisé, Détachement UI & Thèmes DAW
 - **Exposition complète des réglages DSP, Enveloppe & FluCoMa** (`sc/engine/ui_server.scd`, `ui/web/index.html`, `app.js`, `i18n.js`) :

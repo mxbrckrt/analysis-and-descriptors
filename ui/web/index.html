@@ -13,29 +13,29 @@
     <!-- ================================================================ -->
     <header class="topbar">
       <div class="brand">
-        <span class="brand-dot" id="conn-dot" title="Statut moteur SuperCollider"></span>
+        <span class="brand-dot" id="conn-dot" data-i18n-title="tipConnDot" title="Statut moteur SuperCollider"></span>
         <div>
           <div class="brand-title">analysis-and-descriptors</div>
-          <div class="brand-sub" id="project-name">Nouveau Projet (Cuelist vide)</div>
+          <div class="brand-sub" id="project-name" data-i18n="subtitleEmpty">Nouveau Projet (Cuelist vide)</div>
         </div>
       </div>
 
       <div class="topbar-center">
-        <button class="btn btn-sm is-on" id="btn-toggle-diagram" title="Afficher ou masquer le bloc-diagramme du signal">
+        <button class="btn btn-sm is-on" id="btn-toggle-diagram" data-i18n-title="tipDiagram" title="Afficher ou masquer le bloc-diagramme du signal">
           Schéma : <strong>ON</strong>
         </button>
-        <button class="btn btn-sm is-on" id="btn-toggle-graphs" title="Afficher ou masquer totalement le graphe indicatif">
+        <button class="btn btn-sm is-on" id="btn-toggle-graphs" data-i18n-title="tipGraphs" title="Afficher ou masquer totalement le graphe indicatif">
           Graphes : <strong>ON</strong>
         </button>
         <button class="btn btn-sm" id="btn-setup" data-i18n="btnSetup">⚙ Audio &amp; Réseau</button>
         <button class="btn btn-sm" id="btn-concepts" data-i18n="btnConcepts">ⓘ Concepts &amp; Sources</button>
         <button class="btn btn-sm" id="btn-help" data-i18n="btnHelp">? Aide</button>
-        <select id="theme-select" class="theme-select" title="Thème visuel de l'interface (sans impact audio)">
-          <option value="default">Thème : Stage Dark</option>
-          <option value="ableton">Thème : Ableton Live</option>
-          <option value="max">Thème : Max / MSP</option>
-          <option value="fl">Thème : FL Studio</option>
-          <option value="reaper">Thème : Reaper</option>
+        <select id="theme-select" class="theme-select" data-i18n-title="tipTheme" title="Thème visuel de l'interface (sans impact audio)">
+          <option value="default" data-i18n="themeDefault">Thème : Stage Dark</option>
+          <option value="ableton" data-i18n="themeAbleton">Thème : Ableton Live</option>
+          <option value="max" data-i18n="themeMax">Thème : Max / MSP</option>
+          <option value="fl" data-i18n="themeFl">Thème : FL Studio</option>
+          <option value="reaper" data-i18n="themeReaper">Thème : Reaper</option>
         </select>
         <div class="lang-switch" role="group" aria-label="Language">
           <button class="lang-btn active" id="btn-lang-fr" data-lang="fr">FR</button>
@@ -45,13 +45,13 @@
 
       <div class="topbar-right">
         <div class="engine-metrics">
-          <span id="in-dev-readout" title="Carte son d'entrée (analyse pure, aucun audio en sortie)">Audio : défaut</span>
+          <span id="in-dev-readout" data-i18n-title="tipInDev" title="Carte son d'entrée (analyse pure, aucun audio en sortie)">Audio : défaut</span>
           <span id="sr-readout">— kHz</span>
           <span>CPU <strong id="cpu-readout">0.0%</strong></span>
-          <span class="udp-pill" id="udp-rate-pill" title="Débit UDP OSC sortant total (anti-saturation active)">UDP 0 msg/s</span>
-          <span class="conn-badge" id="conn-label" title="Le moteur audio tourne indépendamment du navigateur : fermer cet onglet ne coupe pas l'audio.">HORS LIGNE</span>
+          <span class="udp-pill" id="udp-rate-pill" data-i18n-title="tipUdpPill" title="Débit UDP OSC sortant total (anti-saturation active)">UDP 0 msg/s</span>
+          <span class="conn-badge" id="conn-label" data-i18n-title="tipConnBadge" title="Le moteur audio tourne indépendamment du navigateur : fermer cet onglet ne coupe pas l'audio.">HORS LIGNE</span>
         </div>
-        <button class="btn btn-danger btn-sm" id="btn-quit" title="Arrêter complètement le moteur audio SuperCollider (fermer simplement l'onglet laisse l'audio actif)">
+        <button class="btn btn-danger btn-sm" id="btn-quit" data-i18n-title="tipQuit" title="Arrêter complètement le moteur audio SuperCollider (fermer simplement l'onglet laisse l'audio actif)">
           ⏻ Arrêter Moteur
         </button>
       </div>
@@ -70,19 +70,19 @@
 
         <!-- ALL CUELIST FILE ACTIONS GROUPED HERE -->
         <div class="cuelist-filebar">
-          <button class="btn btn-xs" id="btn-cuelist-load" title="Charger une Cuelist depuis le dossier cues/">📂 Charger…</button>
-          <button class="btn btn-xs" id="btn-cuelist-save" title="Enregistrer dans le fichier courant">💾 Sauver</button>
-          <button class="btn btn-xs" id="btn-cuelist-saveas" title="Enregistrer sous un nouveau nom dans cues/">Enreg. sous…</button>
-          <button class="btn btn-xs btn-danger-soft" id="btn-cuelist-clear" title="Vider toute la Cuelist">🗑 Vider</button>
+          <button class="btn btn-xs" id="btn-cuelist-load" data-i18n-title="tipLoad" title="Charger une Cuelist depuis le dossier cues/">📂 Charger…</button>
+          <button class="btn btn-xs" id="btn-cuelist-save" data-i18n-title="tipSave" title="Enregistrer dans le fichier courant">💾 Sauver</button>
+          <button class="btn btn-xs" id="btn-cuelist-saveas" data-i18n-title="tipSaveAs" title="Enregistrer sous un nouveau nom dans cues/">Enreg. sous…</button>
+          <button class="btn btn-xs btn-danger-soft" id="btn-cuelist-clear" data-i18n-title="tipClear" title="Vider toute la Cuelist">🗑 Vider</button>
         </div>
 
         <!-- TRANSPORT -->
         <div class="cue-transport">
-          <button class="btn btn-sm" id="btn-prev" title="Cue précédente (←)">◀</button>
-          <button class="btn btn-primary btn-sm" id="btn-go" title="Activer la Cue sélectionnée">▶ GO</button>
-          <button class="btn btn-accent btn-sm" id="btn-next" title="Cue suivante (Espace / →)">Suiv. ▶</button>
-          <button class="btn btn-danger btn-sm" id="btn-stop" title="Stopper fades, auto-follow et triggers audio">■</button>
-          <label class="fade-inline" title="Forcer la durée de transition (s)">
+          <button class="btn btn-sm" id="btn-prev" data-i18n-title="tipPrev" title="Cue précédente (←)">◀</button>
+          <button class="btn btn-primary btn-sm" id="btn-go" data-i18n-title="tipGo" title="Activer la Cue sélectionnée">▶ GO</button>
+          <button class="btn btn-accent btn-sm" id="btn-next" data-i18n-title="tipNext" title="Cue suivante (Espace / →)">Suiv. ▶</button>
+          <button class="btn btn-danger btn-sm" id="btn-stop" data-i18n-title="tipStop" title="Stopper fades, auto-follow et triggers audio">■</button>
+          <label class="fade-inline" data-i18n-title="tipFadeInline" title="Forcer la durée de transition (s)">
             <span>Fade</span>
             <input type="number" id="fade-override" min="0" max="60" step="0.1" placeholder="auto" />
           </label>
@@ -90,10 +90,10 @@
 
         <!-- CUE CREATION / FULL CAPTURE -->
         <div class="cue-editbar">
-          <button class="btn btn-accent btn-xs" id="btn-cue-new" title="Créer une Cue en mémorisant toutes les tranches actives, leurs analyses, paramètres et OSC Gates">
+          <button class="btn btn-accent btn-xs" id="btn-cue-new" data-i18n-title="tipNewCue" title="Créer une Cue en mémorisant toutes les tranches actives, leurs analyses, paramètres et OSC Gates">
             + Nouvelle Cue
           </button>
-          <button class="btn btn-xs" id="btn-cue-capture" title="Mettre à jour la Cue active avec l'état complet actuel (analyses, paramètres et Gates)">
+          <button class="btn btn-xs" id="btn-cue-capture" data-i18n-title="tipCaptureFull" title="Mettre à jour la Cue active avec l'état complet actuel (analyses, paramètres et Gates)">
             Mémoriser État
           </button>
         </div>
@@ -118,7 +118,7 @@
             <span class="tabs-title">Tranches d'analyse</span>
             <div id="strip-tabs" class="strip-tabs"></div>
           </div>
-          <button class="btn btn-xs" id="btn-show-all-strips" title="Afficher ou replier les 16 tranches disponibles">
+          <button class="btn btn-xs" id="btn-show-all-strips" data-i18n-title="tipManageStrips" title="Afficher ou replier les 16 tranches disponibles">
             + Gérer les 16 tranches
           </button>
         </div>
@@ -223,11 +223,11 @@
               <div class="stage-title">
                 <span class="step-num">1</span>
                 <h3>Entrée Audio (Tranche <span id="focus-ch-num">1</span>)</h3>
-                <span class="info-tag" title="Sélectionne le canal physique de la carte son ou Dante Virtual Soundcard (1..64). Aucun son n'est renvoyé vers les sorties audio.">Analyse pure — 0 sortie audio</span>
+                <span class="info-tag" data-i18n-title="tipPureAnalysis">Analyse pure — 0 sortie audio</span>
               </div>
               <div class="stage-actions">
                 <button class="btn btn-xs" id="btn-focus-dsp">Tranche ON</button>
-                <select id="test-mode-select" title="Signal synthétique interne silencieux pour tester sans micro">
+                <select id="test-mode-select" data-i18n-title="tipTestSelect">
                   <option value="0">Test : 440 Hz pulsé</option>
                   <option value="1">Test : Sustain + transitoires</option>
                   <option value="2">Test : Legato (timbre)</option>
@@ -250,7 +250,7 @@
                 <div class="meter-head">
                   <span>Niveau entrée</span>
                   <span id="focus-rms-db">-∞ dB</span>
-                  <span class="ch-onset-led" id="focus-onset-led" title="Détection d'attaque"></span>
+                  <span class="ch-onset-led" id="focus-onset-led" data-i18n-title="tipOnsetLed"></span>
                 </div>
                 <div class="ch-meter-track"><div class="ch-meter-fill" id="focus-meter-fill"></div></div>
               </div>
@@ -268,15 +268,15 @@
               <button class="btn btn-xs drawer-toggle" data-drawer="adv-preproc" data-i18n="btnAdvPreproc">⚙ Gate / HPF ▾</button>
             </div>
             <div class="preproc-grid">
-              <label title="Amplifie ou atténue le signal uniquement pour l'analyse (n'affecte aucun son audible).">
+              <label data-i18n-title="tipGain">
                 <span>Gain d'analyse (<em id="val-analysisGainDb">0.0</em> dB)</span>
                 <input type="range" id="param-analysisGainDb" min="-24" max="36" step="0.5" value="0" />
               </label>
-              <label title="Filtre coupe-bas éliminant les bruits de scène, bruits de pas et ronflements graves avant analyse.">
+              <label data-i18n-title="tipHpf">
                 <span>Coupe-bas HPF (<em id="val-hpfFreq">40</em> Hz)</span>
                 <input type="range" id="param-hpfFreq" min="20" max="500" step="5" value="40" />
               </label>
-              <label title="Coupe les bruits de fond sous ce seuil pour éviter que le silence ne fausse la hauteur ou le spectre.">
+              <label data-i18n-title="tipGate">
                 <span>Noise Gate (<em id="val-gateThreshDb">-90</em> dB)</span>
                 <input type="range" id="param-gateThreshDb" min="-120" max="-10" step="1" value="-90" />
               </label>
@@ -286,15 +286,15 @@
                 <input type="checkbox" id="param-hpfBypass" />
                 <span data-i18n="lblHpfBypass">Bypass Coupe-bas (HPF OFF)</span>
               </label>
-              <label title="Marge en dB sous le seuil avant fermeture du gate (évite le pompage).">
+              <label data-i18n-title="tipGateHyst">
                 <span><span data-i18n="lblGateHyst">Hystérésis Gate</span> (<em id="val-gateHystDb">3.0</em> dB)</span>
                 <input type="range" id="param-gateHystDb" min="0" max="24" step="0.5" value="3" />
               </label>
-              <label title="Temps d'ouverture du Noise Gate (ms).">
+              <label data-i18n-title="tipGateAtt">
                 <span><span data-i18n="lblGateAtt">Attaque Gate</span> (<em id="val-gateAttackMs">2.0</em> ms)</span>
                 <input type="range" id="param-gateAttackMs" min="0.2" max="200" step="0.5" value="2" />
               </label>
-              <label title="Temps de fermeture du Noise Gate (ms).">
+              <label data-i18n-title="tipGateRel">
                 <span><span data-i18n="lblGateRel">Relâchement Gate</span> (<em id="val-gateReleaseMs">80</em> ms)</span>
                 <input type="range" id="param-gateReleaseMs" min="5" max="2000" step="5" value="80" />
               </label>
@@ -321,7 +321,7 @@
                   </label>
                   <div class="abox-right">
                     <span class="abox-val" id="ro-loud">-∞ dB</span>
-                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-loudness" title="Régler lissage & cadence">⚙</button>
+                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-loudness" data-i18n-title="tipLoudGear">⚙</button>
                   </div>
                 </div>
                 <div class="abox-doc">Mesure la puissance sonore perçue (FluCoMa <code>FluidLoudness</code> en dB) et sa dynamique. Utile pour piloter une opacité, une intensité lumineuse ou une taille.</div>
@@ -353,7 +353,7 @@
                 <div class="abox-doc">Détecte les transitoires / frappes / changements de note et envoie une impulsion OSC immédiate (hors rate-limiter).</div>
                 <div class="abox-params" id="params-onset">
                   <label class="full-span">
-                    <span>Type de détecteur</span>
+                    <span data-i18n="lblOnsetAlgo">Type de détecteur</span>
                     <select id="param-onsetMode">
                       <option value="0">Enveloppe &amp; Transitoires (Zéro-latence) — suiveur rapide + seuil, idéal percussions/attaques nettes</option>
                       <option value="1">FluidAmpSlice (Différentiel) — détecte une attaque même par-dessus un son tenu</option>
@@ -362,57 +362,57 @@
                   </label>
 
                   <!-- Mode 0: Zero-Latency Envelope Follower & Transients -->
-                  <label class="onset-m0" title="Temps de montée du suiveur d'enveloppe (ms). Court = percussif, long = lisse.">
+                  <label class="onset-m0" data-i18n-title="tipSlideAtt">
                     <span><span data-i18n="lblSlideAtt">Attaque env.</span> (<em id="val-slideAttackMs">5.0</em> ms)</span>
                     <input type="range" id="param-slideAttackMs" min="0.1" max="250" step="0.5" value="5" />
                   </label>
-                  <label class="onset-m0" title="Temps de descente / decay du suiveur d'enveloppe (ms).">
+                  <label class="onset-m0" data-i18n-title="tipSlideDec">
                     <span><span data-i18n="lblSlideDec">Decay env.</span> (<em id="val-slideDecayMs">50</em> ms)</span>
                     <input type="range" id="param-slideDecayMs" min="1" max="2000" step="2" value="50" />
                   </label>
                   <label class="onset-m0">
-                    <span>Sensibilité env. (<em id="val-grainerGain">4.0</em>×)</span>
+                    <span><span data-i18n="lblEnvSens">Sensibilité env.</span> (<em id="val-grainerGain">4.0</em>×)</span>
                     <input type="range" id="param-grainerGain" min="1" max="10" step="0.2" value="4" />
                   </label>
                   <label class="onset-m0">
-                    <span>Seuil transitoire (<em id="val-grainerThresh">40</em> %)</span>
+                    <span><span data-i18n="lblEnvThresh">Seuil transitoire</span> (<em id="val-grainerThresh">40</em> %)</span>
                     <input type="range" id="param-grainerThresh" min="1" max="100" step="1" value="40" />
                   </label>
-                  <label class="onset-m0 full-span" title="Écart sous le seuil pour réarmer la détection (évite les faux doubles déclenchements).">
+                  <label class="onset-m0 full-span" data-i18n-title="tipEnvHyst">
                     <span><span data-i18n="lblEnvHyst">Hystérésis réarmement</span> (<em id="val-grainerHyst">2.0</em> %)</span>
                     <input type="range" id="param-grainerHyst" min="0" max="25" step="0.5" value="2" />
                   </label>
 
                   <!-- Mode 1: FluidAmpSlice (Differential Envelope) -->
-                  <label class="onset-m1 hidden" title="Écart positif (dB) entre enveloppe rapide et lente pour déclencher une attaque.">
-                    <span>Seuil ON (<em id="val-ampOnThresh">6.0</em> dB)</span>
+                  <label class="onset-m1 hidden" data-i18n-title="tipAmpOn">
+                    <span><span data-i18n="lblAmpOn">Seuil ON</span> (<em id="val-ampOnThresh">6.0</em> dB)</span>
                     <input type="range" id="param-ampOnThresh" min="0.5" max="30" step="0.5" value="6" />
                   </label>
-                  <label class="onset-m1 hidden" title="Écart (dB) pour réarmer FluidAmpSlice.">
-                    <span>Seuil OFF (<em id="val-ampOffThresh">3.0</em> dB)</span>
+                  <label class="onset-m1 hidden" data-i18n-title="tipAmpOff">
+                    <span><span data-i18n="lblAmpOff">Seuil OFF</span> (<em id="val-ampOffThresh">3.0</em> dB)</span>
                     <input type="range" id="param-ampOffThresh" min="0" max="25" step="0.5" value="3" />
                   </label>
-                  <label class="onset-m1 hidden" title="Niveau minimal (dB) en dessous duquel FluidAmpSlice ignore le signal.">
-                    <span>Plancher Floor (<em id="val-ampFloor">-60</em> dB)</span>
+                  <label class="onset-m1 hidden" data-i18n-title="tipAmpFloor">
+                    <span><span data-i18n="lblAmpFloor">Plancher Floor</span> (<em id="val-ampFloor">-60</em> dB)</span>
                     <input type="range" id="param-ampFloor" min="-90" max="-10" step="1" value="-60" />
                   </label>
-                  <label class="onset-m1 hidden" title="Filtre coupe-bas interne à FluidAmpSlice (Hz).">
-                    <span>HPF interne (<em id="val-ampHpf">85</em> Hz)</span>
+                  <label class="onset-m1 hidden" data-i18n-title="tipAmpHpf">
+                    <span><span data-i18n="lblAmpHpf">HPF interne</span> (<em id="val-ampHpf">85</em> Hz)</span>
                     <input type="range" id="param-ampHpf" min="20" max="2000" step="5" value="85" />
                   </label>
-                  <label class="onset-m1 hidden" title="Temps de montée rapide (samples).">
+                  <label class="onset-m1 hidden" data-i18n-title="tipFastUp">
                     <span>Fast Ramp ↑ (<em id="val-ampFastUp">10</em> smp)</span>
                     <input type="range" id="param-ampFastUp" min="1" max="500" step="1" value="10" />
                   </label>
-                  <label class="onset-m1 hidden" title="Temps de descente rapide (samples).">
+                  <label class="onset-m1 hidden" data-i18n-title="tipFastDown">
                     <span>Fast Ramp ↓ (<em id="val-ampFastDown">200</em> smp)</span>
                     <input type="range" id="param-ampFastDown" min="10" max="2000" step="10" value="200" />
                   </label>
-                  <label class="onset-m1 hidden" title="Temps de montée lent (samples) — référence de fond.">
+                  <label class="onset-m1 hidden" data-i18n-title="tipSlowUp">
                     <span>Slow Ramp ↑ (<em id="val-ampSlowUp">500</em> smp)</span>
                     <input type="range" id="param-ampSlowUp" min="50" max="5000" step="25" value="500" />
                   </label>
-                  <label class="onset-m1 hidden" title="Temps de descente lent (samples).">
+                  <label class="onset-m1 hidden" data-i18n-title="tipSlowDown">
                     <span>Slow Ramp ↓ (<em id="val-ampSlowDown">500</em> smp)</span>
                     <input type="range" id="param-ampSlowDown" min="50" max="5000" step="25" value="500" />
                   </label>
@@ -423,7 +423,7 @@
                     <select id="param-onsetMetric">
                       <option value="0">0 — Energy</option>
                       <option value="1">1 — High Frequency Content (HFC)</option>
-                      <option value="2">2 — Spectral Flux (défaut)</option>
+                      <option value="2" data-i18n="optMetricFlux">2 — Spectral Flux (défaut)</option>
                       <option value="3">3 — Modified Kullback-Leibler</option>
                       <option value="4">4 — Itakura-Saito</option>
                       <option value="5">5 — Cosine</option>
@@ -434,29 +434,29 @@
                     </select>
                   </label>
                   <label class="onset-m2 hidden">
-                    <span>Seuil spectral (<em id="val-specThresh">0.50</em>)</span>
+                    <span><span data-i18n="lblSpecThresh">Seuil spectral</span> (<em id="val-specThresh">0.50</em>)</span>
                     <input type="range" id="param-specThresh" min="0.05" max="3.0" step="0.05" value="0.5" />
                   </label>
-                  <label class="onset-m2 hidden" title="Taille du filtre médian de seuillage adaptatif (impair).">
+                  <label class="onset-m2 hidden" data-i18n-title="tipSpecFilter">
                     <span>Filter Size (<em id="val-specFilterSize">5</em>)</span>
                     <input type="range" id="param-specFilterSize" min="1" max="15" step="2" value="5" />
                   </label>
-                  <label class="onset-m2 hidden" title="Distance minimale entre deux détections (frames FFT).">
+                  <label class="onset-m2 hidden" data-i18n-title="tipSpecMinSlice">
                     <span>Min Slice (<em id="val-specMinSlice">10</em> fr)</span>
                     <input type="range" id="param-specMinSlice" min="1" max="60" step="1" value="10" />
                   </label>
-                  <label class="onset-m2 hidden" title="Décalage en frames pour la différence spectrale.">
+                  <label class="onset-m2 hidden" data-i18n-title="tipSpecFrameDelta">
                     <span>Frame Delta (<em id="val-specFrameDelta">0</em>)</span>
                     <input type="range" id="param-specFrameDelta" min="0" max="10" step="1" value="0" />
                   </label>
 
                   <!-- Shared onset controls -->
                   <label>
-                    <span>Antibis / Verrouillage (<em id="val-antibisMs">150</em> ms)</span>
+                    <span><span data-i18n="lblAntibis">Antibis / Verrouillage</span> (<em id="val-antibisMs">150</em> ms)</span>
                     <input type="range" id="param-antibisMs" min="0" max="2000" step="10" value="150" />
                   </label>
                   <label>
-                    <span>Probabilité d'envoi (<em id="val-proba">100</em> %)</span>
+                    <span><span data-i18n="lblProba">Probabilité d'envoi</span> (<em id="val-proba">100</em> %)</span>
                     <input type="range" id="param-proba" min="0" max="100" step="1" value="100" />
                   </label>
                   <label class="checkbox-label full-span">
@@ -475,7 +475,7 @@
                   </label>
                   <div class="abox-right">
                     <span class="abox-val" id="ro-pitch">—</span>
-                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-pitch" title="Réglages FluidPitch & lissage">⚙</button>
+                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-pitch" data-i18n-title="tipPitchGear">⚙</button>
                   </div>
                 </div>
                 <div class="abox-doc">Suit la hauteur musicale (<code>FluidPitch</code>) avec filtre médian anti-saut d'octave et maintien sur silence (Sample &amp; Hold). Désactiver libère du CPU.</div>
@@ -483,17 +483,17 @@
                   <label class="full-span">
                     <span data-i18n="lblPitchAlgo">Algorithme FluidPitch</span>
                     <select id="param-pitchAlgo">
-                      <option value="2">YinFFT (recommandé — polyvalent)</option>
+                      <option value="2" data-i18n="optPitchYin">YinFFT (recommandé — polyvalent)</option>
                       <option value="1">Harmonic Product Spectrum</option>
                       <option value="0">Cepstrum</option>
                     </select>
                   </label>
                   <label>
-                    <span>Fréq. Min (<em id="val-pitchMinFreq">20</em> Hz)</span>
+                    <span><span data-i18n="lblFreqMin">Fréq. Min</span> (<em id="val-pitchMinFreq">20</em> Hz)</span>
                     <input type="range" id="param-pitchMinFreq" min="20" max="1000" step="5" value="20" />
                   </label>
                   <label>
-                    <span>Fréq. Max (<em id="val-pitchMaxFreq">10000</em> Hz)</span>
+                    <span><span data-i18n="lblFreqMax">Fréq. Max</span> (<em id="val-pitchMaxFreq">10000</em> Hz)</span>
                     <input type="range" id="param-pitchMaxFreq" min="200" max="12000" step="50" value="10000" />
                   </label>
                   <label>
@@ -524,7 +524,7 @@
                   </label>
                   <div class="abox-right">
                     <span class="abox-val" id="ro-cent">—</span>
-                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-spectral" title="Réglages FluidSpectralShape & Novelty">⚙</button>
+                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-spectral" data-i18n-title="tipSpecGear">⚙</button>
                   </div>
                 </div>
                 <div class="abox-doc">Extrait la brillance (<em>Centroid</em> MIDI), le caractère tonal vs bruité (<em>Flatness</em> dB), les 3 <em>Rolloffs</em> et les ruptures timbrales (<em>Novelty</em>).</div>
@@ -532,19 +532,19 @@
                   <label class="full-span">
                     <span data-i18n="lblNovAlgo">Algorithme FluidNoveltyFeature</span>
                     <select id="param-noveltyAlgo">
-                      <option value="0">0 — Spectrum (défaut)</option>
-                      <option value="1">1 — MFCC (timbre)</option>
-                      <option value="2">2 — Chroma (harmonie)</option>
+                      <option value="0" data-i18n="optNovSpec">0 — Spectrum (défaut)</option>
+                      <option value="1" data-i18n="optNovMfcc">1 — MFCC (timbre)</option>
+                      <option value="2" data-i18n="optNovChroma">2 — Chroma (harmonie)</option>
                       <option value="3">3 — Pitch</option>
                       <option value="4">4 — Loudness</option>
                     </select>
                   </label>
                   <label>
-                    <span>Bande Min (<em id="val-specMinFreq">20</em> Hz)</span>
+                    <span><span data-i18n="lblBandMin">Bande Min</span> (<em id="val-specMinFreq">20</em> Hz)</span>
                     <input type="range" id="param-specMinFreq" min="20" max="2000" step="10" value="20" />
                   </label>
                   <label>
-                    <span>Bande Max (<em id="val-specMaxFreq">20000</em> Hz)</span>
+                    <span><span data-i18n="lblBandMax">Bande Max</span> (<em id="val-specMaxFreq">20000</em> Hz)</span>
                     <input type="range" id="param-specMaxFreq" min="500" max="20000" step="100" value="20000" />
                   </label>
                   <label>
@@ -567,13 +567,13 @@
                   </label>
                   <div class="abox-right">
                     <span class="abox-val" id="ro-mfcc">OFF</span>
-                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-mfcc" title="Cadence MFCC / Mel">⚙</button>
+                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-mfcc" data-i18n-title="tipMfccGear">⚙</button>
                   </div>
                 </div>
                 <div class="abox-doc">Empreinte timbrale multi-bandes (13 coefficients MFCC + 16 bandes Mel perceptives) pour reconnaissance de timbre ou contrôle graphique avancé. OFF par défaut (CPU).</div>
                 <div class="abox-params hidden" id="params-mfcc">
                   <label class="full-span">
-                    <span class="panel-hint">Les 13 MFCC (c1..c13) et 16 bandes Mel suivent la cadence DSP et le délai Snapshot réglés sur la tranche.</span>
+                    <span class="panel-hint" data-i18n="mfccInfoHint">Les 13 MFCC (c1..c13) et 16 bandes Mel suivent la cadence DSP et le délai Snapshot réglés sur la tranche.</span>
                   </label>
                 </div>
               </div>
@@ -587,28 +587,28 @@
                   </label>
                   <div class="abox-right">
                     <span class="abox-val" id="ro-speed">0.0/s · 0 BPM</span>
-                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-meta" title="Fenêtres & lissage méta-descripteurs">⚙</button>
+                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-meta" data-i18n-title="tipMetaGear">⚙</button>
                   </div>
                 </div>
                 <div class="abox-doc">Analyse l'évolution dans le temps : densité de jeu (evts/s), tempo estimé (BPM), variance rythmique et tendances (crescendo/decrescendo).</div>
                 <div class="abox-params hidden" id="params-meta">
-                  <label title="Durée de la fenêtre glissante pour compter les attaques/seconde.">
+                  <label data-i18n-title="tipMetaWin">
                     <span><span data-i18n="lblMetaWin">Fenêtre densité</span> (<em id="val-meta-densityWindowSec">2.0</em> s)</span>
                     <input type="range" id="meta-densityWindowSec" min="0.5" max="10" step="0.5" value="2.0" />
                   </label>
-                  <label title="Nombre d'attaques/s correspondant à speed = 1.0.">
+                  <label data-i18n-title="tipMetaMaxHz">
                     <span><span data-i18n="lblMetaMaxHz">Densité max (1.0)</span> (<em id="val-meta-maxDensityHz">12</em> /s)</span>
                     <input type="range" id="meta-maxDensityHz" min="2" max="30" step="1" value="12" />
                   </label>
-                  <label title="Lissage (inertie) de la courbe de vitesse / activité.">
+                  <label data-i18n-title="tipMetaSlew">
                     <span><span data-i18n="lblMetaSlew">Lissage Vitesse</span> (<em id="val-meta-slewMs">500</em> ms)</span>
                     <input type="range" id="meta-slewMs" min="50" max="3000" step="25" value="500" />
                   </label>
-                  <label title="Nombre d'intervalles utilisés pour lisser l'estimation BPM.">
+                  <label data-i18n-title="tipMetaHist">
                     <span><span data-i18n="lblMetaHist">Historique Tempo</span> (<em id="val-meta-history">7</em>)</span>
                     <input type="range" id="meta-history" min="3" max="15" step="1" value="7" />
                   </label>
-                  <label class="full-span" title="Taille de la fenêtre de calcul des tendances (mean / slope / variance).">
+                  <label class="full-span" data-i18n-title="tipMetaCtrlWin">
                     <span><span data-i18n="lblMetaCtrlWin">Fenêtre tendances</span> (<em id="val-meta-ctrlWindowSize">15</em> fr)</span>
                     <input type="range" id="meta-ctrlWindowSize" min="5" max="60" step="1" value="15" />
                   </label>
@@ -647,15 +647,15 @@
                   <label class="field-compact">
                     <span data-i18n="condDescLbl">Descripteur</span>
                     <select id="cond-desc">
-                      <option value="loudnessDb">Volume (loudnessDb)</option>
-                      <option value="grainerEnv">Enveloppe (grainerEnv)</option>
-                      <option value="pitchMidi">Hauteur (pitchMidi)</option>
-                      <option value="centroid">Brillance (centroid)</option>
-                      <option value="flatness">Bruit (flatness)</option>
-                      <option value="novelty">Rupture (novelty)</option>
-                      <option value="spread">Dispersion (spread)</option>
-                      <option value="rolloffHigh">Rolloff Haut (95 %)</option>
-                      <option value="crest">Crête (crest)</option>
+                      <option value="loudnessDb" data-i18n="optDescLoud">Volume (loudnessDb)</option>
+                      <option value="grainerEnv" data-i18n="optDescEnv">Enveloppe (grainerEnv)</option>
+                      <option value="pitchMidi" data-i18n="optDescPitch">Hauteur (pitchMidi)</option>
+                      <option value="centroid" data-i18n="optDescCent">Brillance (centroid)</option>
+                      <option value="flatness" data-i18n="optDescFlat">Bruit (flatness)</option>
+                      <option value="novelty" data-i18n="optDescNov">Rupture (novelty)</option>
+                      <option value="spread" data-i18n="optDescSpread">Dispersion (spread)</option>
+                      <option value="rolloffHigh" data-i18n="optDescRolloffH">Rolloff Haut (95 %)</option>
+                      <option value="crest" data-i18n="optDescCrest">Crête (crest)</option>
                     </select>
                   </label>
                   <span class="cond-range-pill" id="cond-range-ro">[-80.0 .. 0.0]</span>
@@ -664,10 +664,10 @@
                   <label>
                     <span data-i18n="condCurveLbl">Courbe</span>
                     <select id="cond-curve">
-                      <option value="lin">Linéaire (lin)</option>
-                      <option value="log">Logarithmique (log)</option>
-                      <option value="exp">Exponentielle (exp)</option>
-                      <option value="inv">Inversée (inv)</option>
+                      <option value="lin" data-i18n="optCurveLin">Linéaire (lin)</option>
+                      <option value="log" data-i18n="optCurveLog">Logarithmique (log)</option>
+                      <option value="exp" data-i18n="optCurveExp">Exponentielle (exp)</option>
+                      <option value="inv" data-i18n="optCurveInv">Inversée (inv)</option>
                     </select>
                   </label>
                   <label>
@@ -718,7 +718,7 @@
                 <div class="osc-mon-head">
                   <span class="muted-sm" data-i18n="oscMonTitle">Flux OSC sortant en direct (50 derniers)</span>
                   <div class="stage-actions">
-                    <button class="btn btn-xs btn-accent" id="btn-osc-ping" data-i18n="btnOscPing" title="Envoie un paquet OSC /ad/ping 1 vers la destination active pour tester la réception et le moniteur">⚡ Ping Test</button>
+                    <button class="btn btn-xs btn-accent" id="btn-osc-ping" data-i18n="btnOscPing" data-i18n-title="tipOscPing">⚡ Ping Test</button>
                     <button class="btn btn-xs" id="btn-osc-mon-pause" data-i18n="btnPause">⏸ Pause</button>
                     <button class="btn btn-xs" id="btn-osc-mon-clear" data-i18n="btnClearLog">Effacer</button>
                   </div>
@@ -774,29 +774,29 @@
             <h3>1. Entrée Audio (Analyse pure — aucun son renvoyé en sortie)</h3>
             <div class="setup-grid">
               <label>
-                <span>Carte son / Interface d'entrée (ex. Dante, Fireface, KT-USB)</span>
+                <span data-i18n="lblInDevice">Carte son / Interface d'entrée (ex. Dante, Fireface, KT-USB)</span>
                 <select id="cfg-inDevice"></select>
               </label>
               <label>
-                <span>Nombre d'entrées physiques accessibles</span>
+                <span data-i18n="lblNumInputs">Nombre d'entrées physiques accessibles</span>
                 <select id="cfg-numInputs">
-                  <option value="16">16 entrées (standard)</option>
-                  <option value="32">32 entrées (console / Dante 32)</option>
-                  <option value="64">64 entrées (Dante Virtual Soundcard 64)</option>
+                  <option value="16" data-i18n="optIn16">16 entrées (standard)</option>
+                  <option value="32" data-i18n="optIn32">32 entrées (console / Dante 32)</option>
+                  <option value="64" data-i18n="optIn64">64 entrées (Dante Virtual Soundcard 64)</option>
                 </select>
               </label>
               <label>
-                <span>Fréquence d'échantillonnage</span>
+                <span data-i18n="lblSampleRate">Fréquence d'échantillonnage</span>
                 <select id="cfg-sampleRate">
-                  <option value="0">Auto — suivre la carte son (recommandé, évite tout conflit)</option>
-                  <option value="44100">44 100 Hz (forcer)</option>
-                  <option value="48000">48 000 Hz (forcer)</option>
-                  <option value="88200">88 200 Hz (forcer)</option>
-                  <option value="96000">96 000 Hz (forcer)</option>
+                  <option value="0" data-i18n="optSrAuto">Auto — suivre la carte son (recommandé, évite tout conflit)</option>
+                  <option value="44100" data-i18n="optSrForce44">44 100 Hz (forcer)</option>
+                  <option value="48000" data-i18n="optSrForce48">48 000 Hz (forcer)</option>
+                  <option value="88200" data-i18n="optSrForce88">88 200 Hz (forcer)</option>
+                  <option value="96000" data-i18n="optSrForce96">96 000 Hz (forcer)</option>
                 </select>
               </label>
               <label>
-                <span>Buffer matériel (samples)</span>
+                <span data-i18n="lblBufferSize">Buffer matériel (samples)</span>
                 <select id="cfg-bufferSize">
                   <option value="0">Auto</option>
                   <option value="128">128</option>
@@ -820,23 +820,23 @@
             <div id="net-interfaces-table" class="ifaces-table"></div>
 
             <div class="setup-grid">
-              <label title="Interface dédiée à Dante / AES67. Permet de vous alerter si une destination OSC pointe accidentellement sur ce réseau.">
-                <span>Interface réservée Audio-over-IP (Dante / AES67)</span>
+              <label data-i18n-title="tipAoipIface">
+                <span data-i18n="lblAoipIface">Interface réservée Audio-over-IP (Dante / AES67)</span>
                 <select id="cfg-aoipInterface"></select>
               </label>
-              <label title="Interface réseau dédiée aux données OSC / contrôle des machines vidéo, lumière et audio.">
-                <span>Interface Réseau Data (Envoi OSC)</span>
+              <label data-i18n-title="tipDataIface">
+                <span data-i18n="lblDataIface">Interface Réseau Data (Envoi OSC)</span>
                 <select id="cfg-oscInterface"></select>
               </label>
               <label>
-                <span>Port OSC entrant (pilotage Cuelist)</span>
+                <span data-i18n="lblOscCtrlPort">Port OSC entrant (pilotage Cuelist)</span>
                 <input type="number" id="cfg-oscControlPort" min="1024" max="65535" value="57120" />
               </label>
               <label>
-                <span>Accès Interface Web (prochain lancement)</span>
+                <span data-i18n="lblWebHost">Accès Interface Web (prochain lancement)</span>
                 <select id="cfg-webHost">
-                  <option value="127.0.0.1">Localhost uniquement (127.0.0.1)</option>
-                  <option value="0.0.0.0">Réseau local / Tablette (0.0.0.0)</option>
+                  <option value="127.0.0.1" data-i18n="optWebLocal">Localhost uniquement (127.0.0.1)</option>
+                  <option value="0.0.0.0" data-i18n="optWebLan">Réseau local / Tablette (0.0.0.0)</option>
                 </select>
               </label>
             </div>
@@ -844,9 +844,9 @@
             <div class="iface-quickbar">
               <label class="checkbox-label">
                 <input type="checkbox" id="cfg-broadcastEnabled" />
-                <span>Autoriser Broadcast UDP sur le sous-réseau Data</span>
+                <span data-i18n="lblBroadcast">Autoriser Broadcast UDP sur le sous-réseau Data</span>
               </label>
-              <span>Remplir les destinations avec :</span>
+              <span data-i18n="lblFillWith">Remplir les destinations avec :</span>
               <button class="btn btn-xs" id="btn-fill-localhost">127.0.0.1</button>
               <button class="btn btn-xs" id="btn-fill-iface-ip">IP Data</button>
               <button class="btn btn-xs" id="btn-fill-iface-bc">Broadcast Data (.255)</button>
@@ -854,7 +854,7 @@
 
             <div id="aoip-warning" class="setup-warn hidden"></div>
 
-            <div class="panel-hint">Machines &amp; applications réceptrices OSC (IP, port, protection anti-saturation UDP) :</div>
+            <div class="panel-hint" data-i18n="lblTargetsHint">Machines &amp; applications réceptrices OSC (IP, port, protection anti-saturation UDP) :</div>
             <div id="cfg-targets-overrides" class="target-overrides-list"></div>
 
             <div class="setup-actions">
@@ -872,8 +872,8 @@
       <div class="modal-card modal-sm">
         <div class="modal-header">
           <div>
-            <h2 id="route-modal-title">Nouvelle Route OSC</h2>
-            <div class="modal-sub">Adresse adaptée automatiquement au logiciel cible, ou saisie libre.</div>
+            <h2 id="route-modal-title" data-i18n="routeNewTitle">Nouvelle Route OSC</h2>
+            <div class="modal-sub" data-i18n="routeSub">Adresse adaptée automatiquement au logiciel cible, ou saisie libre.</div>
           </div>
           <button class="btn btn-sm" id="btn-route-close">✕</button>
         </div>
@@ -881,22 +881,22 @@
           <input type="hidden" id="rt-id" />
           <div class="setup-grid">
             <label>
-              <span>Tranche source</span>
+              <span data-i18n="lblRtCh">Tranche source</span>
               <select id="rt-ch"></select>
             </label>
             <label>
-              <span>Machine / Appli cible</span>
+              <span data-i18n="lblRtTarget">Machine / Appli cible</span>
               <select id="rt-target"></select>
             </label>
             <label>
-              <span>Paramètre analysé</span>
+              <span data-i18n="lblRtSource">Paramètre analysé</span>
               <select id="rt-source">
-                <optgroup label="Volume &amp; Attaques">
+                <optgroup data-i18n-label="grpVolOnset" label="Volume &amp; Attaques">
                   <option value="loudnessDb">Volume (Loudness)</option>
                   <option value="onset">Attaque (Impulsion immédiate)</option>
                   <option value="grainerEnv">Enveloppe zéro-latence</option>
                 </optgroup>
-                <optgroup label="Hauteur &amp; Spectre">
+                <optgroup data-i18n-label="grpPitchSpec" label="Hauteur &amp; Spectre">
                   <option value="pitchMidi">Hauteur (Pitch MIDI)</option>
                   <option value="pitchHz">Hauteur (Pitch Hz)</option>
                   <option value="centroid">Brillance (Spectral Centroid)</option>
@@ -908,7 +908,7 @@
                   <option value="rolloffHigh">Rolloff Haut (95 %)</option>
                   <option value="crest">Crête spectrale (Crest)</option>
                 </optgroup>
-                <optgroup label="Méta-descripteurs temporels">
+                <optgroup data-i18n-label="grpMeta" label="Méta-descripteurs temporels">
                   <option value="speed">Vitesse / Activité (0..1)</option>
                   <option value="onsetDensity">Densité d'attaques (evts/s)</option>
                   <option value="tempoBpm">Tempo estimé (BPM)</option>
@@ -917,34 +917,34 @@
                   <option value="centroid_mean">Brillance moyenne</option>
                   <option value="centroid_slope">Tendance Brillance</option>
                 </optgroup>
-                <optgroup label="Empreinte spectrale (vecteurs)">
+                <optgroup data-i18n-label="grpVectors" label="Empreinte spectrale (vecteurs)">
                   <option value="mfcc">MFCC (13 coefficients)</option>
                   <option value="mel">Bandes Mel (16 bandes)</option>
                 </optgroup>
               </select>
             </label>
             <label>
-              <span>Mode d'envoi</span>
+              <span data-i18n="lblRtMode">Mode d'envoi</span>
               <select id="rt-mode">
-                <option value="rt">Continu (rate-limité + deadband)</option>
-                <option value="onset">Impulsion immédiate sur attaque</option>
-                <option value="snapshot">Snapshot (figé à l'attaque)</option>
+                <option value="rt" data-i18n="optModeRt">Continu (rate-limité + deadband)</option>
+                <option value="onset" data-i18n="optModeOnset">Impulsion immédiate sur attaque</option>
+                <option value="snapshot" data-i18n="optModeSnap">Snapshot (figé à l'attaque)</option>
               </select>
             </label>
           </div>
 
           <label class="full-field">
-            <span>Adresse OSC <button type="button" class="btn btn-xs" id="btn-rt-autogen">↻ Auto selon appli cible</button></span>
-            <input type="text" id="rt-address" placeholder="/video/ch1/loudness" />
+            <span><span data-i18n="lblRtAddr">Adresse OSC</span> <button type="button" class="btn btn-xs" id="btn-rt-autogen" data-i18n="btnRtAutogen">↻ Auto selon appli cible</button></span>
+            <input type="text" id="rt-address" placeholder="/ch1/loudness" />
           </label>
 
           <div class="setup-grid">
             <label>
-              <span>Sortie Min</span>
+              <span data-i18n="lblRtMin">Sortie Min</span>
               <input type="number" id="rt-outMin" step="0.05" value="0" />
             </label>
             <label>
-              <span>Sortie Max</span>
+              <span data-i18n="lblRtMax">Sortie Max</span>
               <input type="number" id="rt-outMax" step="0.05" value="1" />
             </label>
           </div>
@@ -952,17 +952,17 @@
           <div class="setup-grid">
             <label class="checkbox-label">
               <input type="checkbox" id="rt-raw" />
-              <span>Unité brute (dB / MIDI / Hz)</span>
+              <span data-i18n="lblRtRaw">Unité brute (dB / MIDI / Hz)</span>
             </label>
             <label class="checkbox-label">
               <input type="checkbox" id="rt-gate" checked />
-              <span>OSC Gate ouvert</span>
+              <span data-i18n="lblRtGate">OSC Gate ouvert</span>
             </label>
           </div>
 
           <div class="setup-actions">
-            <button class="btn btn-primary" id="btn-rt-save">Enregistrer la Route</button>
-            <button class="btn btn-danger hidden" id="btn-rt-delete">Supprimer</button>
+            <button class="btn btn-primary" id="btn-rt-save" data-i18n="btnRtSave">Enregistrer la Route</button>
+            <button class="btn btn-danger hidden" id="btn-rt-delete" data-i18n="btnDelete">Supprimer</button>
           </div>
         </div>
       </div>
@@ -975,49 +975,49 @@
       <div class="modal-card modal-sm">
         <div class="modal-header">
           <div>
-            <h2>Machine / Application Réceptrice OSC</h2>
-            <div class="modal-sub">Contrôle IP, port, preset d'adresses et protection anti-saturation UDP (maxRateHz &amp; deadband).</div>
+            <h2 data-i18n="tgTitle">Machine / Application Réceptrice OSC</h2>
+            <div class="modal-sub" data-i18n="tgSub">Contrôle IP, port, preset d'adresses et protection anti-saturation UDP (maxRateHz &amp; deadband).</div>
           </div>
           <button class="btn btn-sm" id="btn-target-close">✕</button>
         </div>
         <div class="modal-body">
           <div class="setup-grid">
             <label>
-              <span>Identifiant (ex. resolume_1, lights, max)</span>
+              <span data-i18n="lblTgId">Identifiant (ex. resolume_1, lights, max)</span>
               <input type="text" id="tg-id" placeholder="resolume" />
             </label>
             <label>
-              <span>Logiciel cible (preset adresses)</span>
+              <span data-i18n="lblTgPreset">Logiciel cible (preset adresses)</span>
               <select id="tg-preset">
                 <option value="resolume">Resolume Arena / Avenue</option>
                 <option value="touchdesigner">TouchDesigner</option>
                 <option value="max">Max/MSP / Pure Data</option>
                 <option value="millumin">Millumin / MadMapper</option>
-                <option value="lights">Lumière / Console DMX-OSC</option>
+                <option value="lights" data-i18n="optTgLights">Lumière / Console DMX-OSC</option>
                 <option value="qlab">QLab / Chataigne</option>
-                <option value="custom">Personnalisé</option>
+                <option value="custom" data-i18n="optTgCustom">Personnalisé</option>
               </select>
             </label>
             <label>
-              <span>IP destination (unicast ou broadcast sous-réseau Data)</span>
+              <span data-i18n="lblTgHost">IP destination (unicast ou broadcast sous-réseau Data)</span>
               <input type="text" id="tg-host" value="127.0.0.1" />
             </label>
             <label>
-              <span>Port UDP</span>
+              <span data-i18n="lblTgPort">Port UDP</span>
               <input type="number" id="tg-port" min="1" max="65535" value="7000" />
             </label>
             <label>
-              <span>Plafond anti-saturation (Hz max / route)</span>
+              <span data-i18n="lblTgRate">Plafond anti-saturation (Hz max / route)</span>
               <input type="number" id="tg-rate" min="1" max="200" value="60" />
             </label>
             <label>
-              <span>Deadband (ignore variations &lt; seuil)</span>
+              <span data-i18n="lblTgDeadband">Deadband (ignore variations &lt; seuil)</span>
               <input type="number" id="tg-deadband" min="0" max="1" step="0.001" value="0.002" />
             </label>
           </div>
           <div class="setup-actions">
-            <button class="btn btn-primary" id="btn-tg-save">Enregistrer la Destination</button>
-            <button class="btn btn-danger hidden" id="btn-tg-delete">Supprimer</button>
+            <button class="btn btn-primary" id="btn-tg-save" data-i18n="btnTgSave">Enregistrer la Destination</button>
+            <button class="btn btn-danger hidden" id="btn-tg-delete" data-i18n="btnDelete">Supprimer</button>
           </div>
         </div>
       </div>
@@ -1079,15 +1079,15 @@
               </a>
               <a class="link-card" href="https://github.com/flucoma/flucoma-sc" target="_blank" rel="noopener">
                 <strong>FluCoMa for SuperCollider (GitHub) ↗</strong>
-                <span>Code source C++ / SuperCollider des UGens d'analyse temps réel</span>
+                <span data-i18n="conceptsFlucomaScDesc">Code source C++ / SuperCollider des UGens d'analyse temps réel</span>
               </a>
               <a class="link-card" href="https://supercollider.github.io/" target="_blank" rel="noopener">
                 <strong>SuperCollider (scsynth + sclang) ↗</strong>
-                <span>Moteur audio temps réel multi-canaux et langage de contrôle</span>
+                <span data-i18n="conceptsScDesc">Moteur audio temps réel multi-canaux et langage de contrôle</span>
               </a>
               <a class="link-card" href="https://github.com/rconstanzo/data-knot" target="_blank" rel="noopener">
                 <strong>Data Knot (Rodrigo Constanzo / FluCoMa) ↗</strong>
-                <span>Inspiration : unités perceptives dB/MIDI, double mode RT/Snapshot, méta-descripteurs speed &amp; controllers</span>
+                <span data-i18n="conceptsDataKnotDesc">Inspiration : unités perceptives dB/MIDI, double mode RT/Snapshot, méta-descripteurs speed &amp; controllers</span>
               </a>
             </div>
           </div>
