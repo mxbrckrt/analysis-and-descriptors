@@ -2,6 +2,23 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.2.5] - 2026-12-02
+### Séquentiel Cuelist Façon D::Light, Graphe En Haut De La Cuelist, Fenêtre 4 Cues & Documentation Pédagogique Enrichie
+- **Graphe indicatif placé en haut de la colonne Cuelist** (`ui/web/index.html`, `styles.css`, `app.js`) : toujours visible juste au-dessus de la liste des Cues en modes **Edit** et **Show** (pilotable via `Graphes : ON/OFF`), avec tracé actif dans les deux modes.
+- **Fenêtre Cuelist 4 Cues + Autoscroll & Contraste Vert / Jaune** :
+  - Hauteur calibrée sur **4 Cues visibles** avec `scrollIntoView` automatique à mesure que la Cue active avance.
+  - Distinction visuelle franche façon D::Light : **Cue ACTIVE en Vert** (`ACTIVE`, bordure + fond vert) et **Cue NEXT en Jaune/Ambre** (`NEXT`, bordure + fond jaune) sur le bandeau et sur les lignes ; un clic sur une Cue la place en Next (jaune).
+- **Séquentiel complet façon D::Light** :
+  - **`▶ GO`** (`Espace`) : transition vers la Cue Next (jaune) avec son `fadeTime` (ou override).
+  - **`◀ GO-BACK`** (`Shift+Espace`) : retour vers la Cue précédente en **fade inversé** (utilise le `fadeTime` de la Cue active).
+  - **`⏮ Step -`** (`←`) / **`Step + ⏭`** (`→`) : saut immédiat **sans fade (`0 s`)**.
+  - **`■ Stop`** (`Échap`) : arrêt des fades, auto-follows et triggers audio.
+- **Documentation pédagogique grand public (FR & EN)** :
+  - Encarts pédagogiques intégrés dans les sous-menus `⚙` de `5. MFCC & Bandes Mel` et `6. Méta-descripteurs`.
+  - Modale **`? Aide`** enrichie (Séquentiel D::Light, 3 algorithmes d'attaque + Bang/Gate/Toggle, MFCC/MelBands & mode Snapshot).
+  - Mise à jour complète de [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) et [`docs/USER_GUIDE_EN.md`](docs/USER_GUIDE_EN.md).
+- Vérification : `node --check`, audit i18n FR/EN (`I18N_V025_OK`) et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **42/42 PASS**.
+
 ## [0.2.4] - 2026-12-02
 ### Modes `Edit` / `Show`, Moniteur OSC Page Auto-Clear & Valeurs Live (sans autoscroll), 7 Nouveaux Thèmes CSS (dont TouchOSC)
 - **Moniteur OSC lisible sans autoscroll** (`ui/web/index.html`, `styles.css`, `app.js`, `i18n.js`) :

@@ -60,40 +60,57 @@ En live, on sépare toujours le réseau audio Dante du réseau de données OSC :
 - **Coupe-bas HPF (Hz)** : supprime les grondements de scène, bruits de pas et basses fréquences parasites avant de calculer la hauteur ou le spectre.
 - **Noise Gate (dB)** : coupe le bruit de fond pendant les silences pour éviter des valeurs erratiques.
 
-### Étape 3 — Analyses Audio (chacune activable & mémorisée Cue par Cue)
-- **Volume / Loudness (`FluidLoudness`)** : puissance sonore perçue en dB. Idéal pour piloter une opacité vidéo, un dimmer lumière ou une taille.
-- **Enveloppe & Détection d'Attaques** (3 algorithmes au choix + verrouillage **Antibis** en ms et **Probabilité** 0–100 %) :
-  - **Enveloppe & Transitoires (Zéro-latence)** : suiveur d'enveloppe asymétrique ultra-rapide sans latence + seuil. Idéal pour percussions et attaques franches.
-  - **`FluidAmpSlice` (Différentiel)** : détecte une nouvelle attaque même par-dessus un son déjà tenu.
-  - **`FluidOnsetSlice` (Spectral)** : détecte les changements de note ou de timbre sans pic de volume (jeu legato).
-- **Hauteur / Pitch (`FluidPitch`)** : note jouée (MIDI & Hz), stabilisée par un filtre médian anti-saut d'octave et un *Sample & Hold* qui conserve la dernière note valide pendant le silence.
-- **Spectre & Timbre (`FluidSpectralShape` + `Novelty`)** :
-  - *Centroid* (brillance : sourd ↔ aigu), *Spread* (largeur spectrale), *Flatness* (tonal ↔ bruité), *3 Rolloffs* (5 %, 50 %, 95 %), *Crest* et *Novelty* (rupture brutale de timbre).
-- **MFCC (13) & Bandes Mel (16)** : empreinte timbrale multi-bandes (13 coefficients cepstraux + 16 bandes perceptives). **OFF par défaut** pour économiser le CPU ; à activer pour de la reconnaissance de timbre ou des visuels multi-bandes.
-- **Méta-descripteurs temporels** : densité d'attaques (`evts/s`), vitesse normalisée (`speed` qui redescend doucement à 0 au silence), tempo estimé (`BPM`), et tendances (*crescendo / decrescendo*).
+### Étape 3 — Analyses Audio (1 à 6, cochables & mémorisées par Cue)
+- **1. Volume / Loudness (`FluidLoudness`)** : puissance sonore perçue en dB. Idéal pour piloter une opacité vidéo, un dimmer lumière ou une taille. Réglez son lissage Attaque/Relâchement et la cadence DSP dans `⚙`.
+- **2. Enveloppe & Attaques (Onsets)** — fournit **à la fois** un suivi d'enveloppe continu (`0..1`) et un déclencheur d'attaque immédiat, avec **3 algorithmes au choix** + verrouillage **Antibis** (ms) et **Probabilité** (0–100 %) :
+  - **Enveloppe & Transitoires (Zéro-latence)** : suiveur rapide (réglez **Attaque env.**, **Decay env.**, Sensibilité, Seuil et Hystérésis). Idéal pour percussions, frappes et attaques nettes.
+  - **`FluidAmpSlice` (Différentiel)** : compare une enveloppe rapide et une lente — détecte une nouvelle attaque **même par-dessus un son déjà tenu**.
+  - **`FluidOnsetSlice` (Spectral)** : détecte les changements de note ou de timbre **sans pic de volume** (jeu *legato*, cordes, voix).
+- **3. Hauteur / Pitch (`FluidPitch`)** : note jouée (MIDI & Hz), stabilisée par un filtre médian anti-saut d'octave et un *Sample & Hold* qui conserve la dernière note valide pendant le silence. Dans `⚙` : choix de l'algorithme (*YinFFT* recommandé, *Harmonic Product*, *Cepstrum*) et bande de fréquences Min/Max.
+- **4. Spectre & Timbre (`FluidSpectralShape` + `Novelty`)** — décrit la « couleur » du son :
+  - ***Centroid*** (brillance) : grave/sombre ↔ aigu/brillant (en MIDI).
+  - ***Spread*** (largeur) : note pure/sinusoïdale ↔ accord riche ou bruit large.
+  - ***Flatness*** (tonal vs bruité) : très négatif en dB = son tonal ; proche de `0 dB` = bruit blanc / souffle / cymbale.
+  - ***Rolloff 5 % / 50 % / 95 %*** : fréquences MIDI sous lesquelles se concentrent 5 %, 50 % et 95 % de l'énergie.
+  - ***Crest*** : saillance du pic fréquentiel dominant par rapport au spectre moyen.
+  - ***Novelty*** : détecte une rupture brusque de couleur/timbre selon l'algorithme choisi dans `⚙` (*Spectrum*, *MFCC*, *Chroma/Harmonie*, *Pitch* ou *Loudness*).
+- **5. MFCC (13) & Bandes Mel (16)** — **comprendre simplement** :
+  - **16 Bandes Mel** : imaginez un **égaliseur graphique 16 bandes** du grave à l'aigu calibré sur la perception de l'oreille humaine. Envoyé en OSC comme liste de 16 valeurs, c'est parfait pour animer 16 barres, 16 projecteurs ou 16 zones vidéo !
+  - **13 MFCC** : c'est la **signature de timbre / voyelle** du son (ex. distinguer un « A » d'un « I », ou un son mat d'un son métallique), *indépendamment du volume et de la note*. L'option **`c1..c13`** (défaut) ignore l'énergie globale pour isoler le timbre pur ; **`c0..c12`** inclut le volume dans `c0`. **OFF par défaut** (économie CPU) ; une fois coché, un graphe en barres dédié s'affiche automatiquement.
+- **6. Méta-descripteurs temporels** : mesurent le *comportement musical sur plusieurs secondes* plutôt qu'à la milliseconde — densité d'attaques (`evts/s`), vitesse lissée (`speed` qui redescend doucement à 0 au silence), tempo estimé (`BPM`), et tendances glissantes (`mean` / `slope` pour détecter crescendos ↗ et decrescendos ↘).
 
-> **Graphe indicatif** : actif par défaut en format compact, il n'affiche **que** les courbes des analyses cochées sur la tranche. Cliquez **`Graphes : ON → OFF`** en haut pour le masquer entièrement.
+### Comprendre les 3 modes d'envoi OSC (dans `+ Route OSC`)
+1. **Continu (`rt`)** : envoie la mesure en permanence (rate-limité + deadband) — idéal pour les faders, positions, opacités.
+2. **Snapshot** : *« prend une photo »* de la hauteur ou du timbre au moment exact de chaque attaque (après `Délai Snapshot`, défaut 15 ms) et **garde cette valeur fixe** jusqu'à l'attaque suivante — idéal pour changer une couleur ou une note uniquement à chaque nouvelle frappe !
+3. **Impulsion d'attaque (`onset`)** — 3 comportements au choix selon le logiciel récepteur :
+   - **Bang unique (`1`)** : un seul paquet `1` par frappe *(idéal Max/MSP, QLab, Millumin, séquenceurs)*.
+   - **Trigger / Gate synthé (`1 → 0`)** : envoie `1` puis revient automatiquement à `0` après `pulseMs` ms *(idéal Resolume flash, TouchDesigner CHOP, DMX-OSC)*.
+   - **Toggle (`0 ↔ 1`)** : bascule ON/OFF à chaque attaque.
+
+> **Rappel `OSC Gate ouvert` & Fichiers audio test** : les messages OSC ne partent que lorsque la tranche et l'analyse choisie sont actives (`ON`) ; si l'analyse est décochée, un badge `⏸ Analyse OFF` signale la mise en pause. Pour tester sans micro, utilisez les 4 signaux synthétiques ou déposez vos `.wav`/`.aiff` dans **`audio_samples/`** puis cliquez `↻` à l'étape 1.
 
 ---
 
-## 5. Conditionnement (*Learn*), OSC Dynamique & Anti-Saturation UDP
+## 5. Conditionnement (*Learn*), OSC Dynamique & Moniteur Sans Autoscroll
 
 - **Learn (`p05` / `p95`)** : cliquez **`● Learn`**, faites jouer l'instrument du plus doux au plus fort pendant 5 secondes, puis cliquez **`■ Stop Learn`**. Les descripteurs sont automatiquement calibrés entre `0.0` et `1.0`.
 - **Tiroir `Courbe & Lissage ▾`** : ajuste finement par descripteur la courbe (`lin`, `log`, `exp`, `inv`), l'inversion (`1 - x`), le lissage asymétrique attaque/relâchement (ms), le filtre médian (`1/3/5/7`) et le seuil S&H de confiance Pitch.
-- **Messages OSC dynamiques** : cliquez **`+ Machine / Appli`** (presets *Resolume*, *TouchDesigner*, *Max/MSP*, *Millumin*, *Lumière/DMX*, *QLab*, *Perso*) puis **`+ Route OSC`** (ou **`✎`**). L'adresse OSC s'adapte au logiciel cible et reste librement modifiable.
-- **Protection contre la saturation UDP & Moniteur** :
-  1. **Plafond de débit (`maxRateHz`)** configurable par machine cible (ex. 30 Hz lumière, 60 Hz vidéo, 100 Hz audio).
-  2. **Deadband (`send on change`)** : aucun paquet envoyé si la valeur ne change pas.
-  3. **Priorité temps réel** : les impulsions d'attaque (`onset`), `snapshot` et *one-shots* passent immédiatement hors décimation.
-  4. **Compteur live `UDP X msg/s`** en haut et par destination + tiroir repliable **`Moniteur OSC ▾`** (avec Pause / Effacer) pour inspecter le trafic sortant en direct.
+- **Messages OSC dynamiques** : cliquez **`+ Machine / Appli`** (presets *Resolume*, *TouchDesigner*, *Max/MSP*, *Millumin*, *Lumière/DMX*, *QLab*, *Perso*) puis **`+ Route OSC`** (ou **`✎`**). Le menu des paramètres suit exactement l'ordre `1..6` des analyses et génère automatiquement une adresse sémantique (ex. `/ch1/mfcc`, `/max/ch1/pitch/midi`).
+- **Protection contre la saturation UDP & Moniteur OSC** :
+  1. **Plafond de débit (`maxRateHz`)** configurable par machine cible (ex. 30 Hz lumière, 60 Hz vidéo, 100 Hz audio) + **Deadband (`send on change`)**.
+  2. **Priorité temps réel** : les attaques (`onset`), `snapshot` et *one-shots* contournent la décimation.
+  3. **Moniteur OSC (`Moniteur OSC ▾`)** sans autoscroll : choisissez **Page (12 lignes · auto-clear)** ou **Valeurs Live (1 ligne / adresse)**, avec bouton **`⚡ Ping Test`** et Pause/Effacer.
 
 ---
 
-## 6. Cuelist (Colonne de Gauche)
+## 6. Séquentiel Cuelist (façon D::Light) & Modes `Edit` / `Show`
 
-Toutes les actions Cuelist sont regroupées à gauche :
-- **`📂 Charger…`** : ouvre n'importe quel fichier `.json` du dossier `cues/` (dont la démo `example_show.json`).
-- **`💾 Sauver`** / **`Enreg. sous…`** / **`🗑 Vider`**.
-- **`+ Nouvelle Cue`** / **`Mémoriser État`** : enregistre pour chaque tranche active ses analyses cochées, tous ses paramètres (prétraitement + analyseurs) et l'état de tous les **OSC Gates**.
-- **Organisation & Éditeur visuel** : **`↑`** / **`↓`** pour réordonner, **`⧉`** pour dupliquer une Cue, et **`✎`** pour ouvrir l'**Éditeur de Cue** (`name`, `fadeTime`, `autoFollowSec`, `autoFollowTarget`, **One-Shots OSC** et **Triggers audio conditionnels**).
-- **Conduite** : `◀` / `▶ GO` / `Suiv. ▶` / `■ Stop` (avec **barre de progression de fade** temps réel), raccourcis `Espace` / `→` / `←`, et pilotage OSC externe sur port `57120` (`/cue/go`, `/cue/next`, `/cue/prev`, `/cue/stop`, `/gate`).
+Le panneau de gauche regroupe le **graphe indicatif en direct** (juste au-dessus de la liste, masquable via `Graphes : ON/OFF`) et la **fenêtre de 4 Cues à autoscroll automatique** :
+- **Code couleur franc** : **ACTIVE = Vert** (état sur scène) · **NEXT = Jaune** (prochaine Cue prête à partir — un clic sur n'importe quelle Cue la place en Next jaune).
+- **Conduite séquentielle façon D::Light** :
+  - **`▶ GO`** (`Espace`) : enchaîne vers la Cue **Next (jaune)** avec son `fadeTime` (ou le champ `Fade`).
+  - **`◀ GO-BACK`** (`Shift+Espace`) : revient à la Cue précédente en **fade inversé** (utilise le `fadeTime` de la Cue active).
+  - **`⏮ Step -`** (`←`) / **`Step + ⏭`** (`→`) : saut immédiat **sans fade (`0 s`)**.
+  - **`■ Stop`** (`Échap`) : stoppe les fades, auto-follows et triggers audio en cours.
+- **Modes `✎ Edit` | `🎬 Show`** (en haut) : le mode **Show** masque toute l'édition, agrandit le séquentiel + graphe + mini-bargraphes des tranches actives, et verrouille les boutons destructifs (`🗑`, `✕`, `✎`, `↑`/`↓`).
+- **Gestion & Édition** : **`📂 Charger…`**, **`💾 Sauver`**, **`Enreg. sous…`**, **`🗑 Vider`**, **`+ Nouvelle Cue`**, **`Mémoriser État`**, **`↑`/`↓`**, **`⧉`** (dupliquer), **`✎`** (Éditeur visuel : `fadeTime`, Auto-Follow, One-Shots, Triggers audio) et pilotage OSC externe sur port `57120` (`/cue/go`, `/cue/next`, `/cue/prev`, `/cue/stop`, `/gate`).

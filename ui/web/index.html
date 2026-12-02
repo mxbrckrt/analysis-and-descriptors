@@ -28,7 +28,7 @@
         <button class="btn btn-sm is-on edit-only" id="btn-toggle-diagram" data-i18n-title="tipDiagram" title="Afficher ou masquer le bloc-diagramme du signal">
           Schéma : <strong>ON</strong>
         </button>
-        <button class="btn btn-sm is-on edit-only" id="btn-toggle-graphs" data-i18n-title="tipGraphs" title="Afficher ou masquer totalement le graphe indicatif">
+        <button class="btn btn-sm is-on" id="btn-toggle-graphs" data-i18n-title="tipGraphs" title="Afficher ou masquer totalement le graphe indicatif">
           Graphes : <strong>ON</strong>
         </button>
         <button class="btn btn-sm" id="btn-setup" data-i18n="btnSetup">⚙ Audio &amp; Réseau</button>
@@ -92,11 +92,12 @@
           <span class="show-only show-lock-badge" data-i18n="showLockBadge">🔒 Mode Show (édition verrouillée)</span>
         </div>
 
-        <!-- TRANSPORT -->
+        <!-- D::LIGHT-STYLE SEQUENTIAL TRANSPORT -->
         <div class="cue-transport">
-          <button class="btn btn-sm" id="btn-prev" data-i18n-title="tipPrev" title="Cue précédente (←)">◀</button>
-          <button class="btn btn-primary btn-sm" id="btn-go" data-i18n-title="tipGo" title="Activer la Cue sélectionnée">▶ GO</button>
-          <button class="btn btn-accent btn-sm" id="btn-next" data-i18n-title="tipNext" title="Cue suivante (Espace / →)">Suiv. ▶</button>
+          <button class="btn btn-sm" id="btn-step-prev" data-i18n-title="tipStepPrev" data-i18n="btnStepPrev">⏮ Step -</button>
+          <button class="btn btn-warn btn-sm" id="btn-goback" data-i18n-title="tipGoBack" data-i18n="btnGoBack">◀ GO-BACK</button>
+          <button class="btn btn-go btn-sm" id="btn-go" data-i18n-title="tipGo" data-i18n="btnGo">▶ GO</button>
+          <button class="btn btn-sm" id="btn-step-next" data-i18n-title="tipStepNext" data-i18n="btnStepNext">Step + ⏭</button>
           <button class="btn btn-danger btn-sm" id="btn-stop" data-i18n-title="tipStop" title="Stopper fades, auto-follow et triggers audio">■</button>
           <label class="fade-inline" data-i18n-title="tipFadeInline" title="Forcer la durée de transition (s)">
             <span>Fade</span>
@@ -114,15 +115,24 @@
           </button>
         </div>
 
+        <!-- LIVE INDICATIVE GRAPH (TOP OF CUELIST, RIGHT BEFORE CUE LIST — VISIBLE IN EDIT & SHOW) -->
+        <div id="graph-section" class="scope-wrap">
+          <canvas id="scope-canvas" width="760" height="118"></canvas>
+          <div id="scope-hud" class="scope-hud"></div>
+          <div id="scope-legend" class="scope-legend"></div>
+          <canvas id="mfcc-canvas" class="mfcc-canvas hidden" width="760" height="58"></canvas>
+        </div>
+
+        <!-- ACTIVE (GREEN) vs NEXT (YELLOW) STATUS BANNER -->
         <div class="active-cue-mini">
           <div class="active-cue-top">
-            <div>
-              <span class="kicker">ACTIVE :</span>
+            <div class="cue-slot-active">
+              <span class="kicker kicker-active">ACTIVE :</span>
               <strong id="active-cue-label">Aucune</strong>
               <span class="muted-sm" id="cue-details"></span>
             </div>
-            <div class="show-only show-next-box">
-              <span class="kicker" data-i18n="nextKicker">SUIVANTE :</span>
+            <div class="cue-slot-next">
+              <span class="kicker kicker-next" data-i18n="nextKicker">SUIVANTE :</span>
               <strong id="next-cue-label">—</strong>
             </div>
           </div>
@@ -131,6 +141,7 @@
           </div>
         </div>
 
+        <!-- 4-CUE AUTO-SCROLLING VIEWPORT -->
         <div id="cuelist-items" class="cuelist-items"></div>
 
         <!-- SHOW MODE LIVE STRIP METERS FOOTER -->
@@ -619,6 +630,11 @@
                 </div>
                 <div class="abox-doc">Empreinte timbrale multi-bandes (13 coefficients MFCC + 16 bandes Mel perceptives) pour reconnaissance de timbre ou contrôle graphique avancé. OFF par défaut (CPU).</div>
                 <div class="abox-params hidden" id="params-mfcc">
+                  <div class="abox-subdoc full-span" data-i18n-html="mfccSubDoc">
+                    <strong>Comment ça marche (en clair) :</strong><br/>
+                    • <code>16 Bandes Mel</code> : comme un égaliseur 16 bandes (du grave à l'aigu) adapté à l'oreille humaine — idéal pour animer 16 barres, lumières ou zones vidéo.<br/>
+                    • <code>13 MFCC</code> : l'<strong>empreinte de timbre</strong> (ex. différence entre un « A » et un « I », ou entre un son doux et métallique), indépendamment du volume et de la note. <code>c1..c13</code> ignore le volume (recommandé) ; <code>c0..c12</code> inclut l'énergie globale.
+                  </div>
                   <label>
                     <span><span data-i18n="lblBandMin">Bande Min</span> (<em id="val-mfccMinFreq">20</em> Hz)</span>
                     <input type="range" id="param-mfccMinFreq" min="20" max="2000" step="10" value="20" />
@@ -658,6 +674,9 @@
                 </div>
                 <div class="abox-doc">Analyse l'évolution dans le temps : densité de jeu (evts/s), tempo estimé (BPM), variance rythmique et tendances (crescendo/decrescendo).</div>
                 <div class="abox-params hidden" id="params-meta">
+                  <div class="abox-subdoc full-span" data-i18n-html="metaSubDoc">
+                    <strong>À quoi ça sert :</strong> au lieu de réagir à chaque milliseconde, les méta-descripteurs mesurent le <em>comportement musical sur plusieurs secondes</em> — <code>speed</code> monte quand le musicien joue vite et redescend doucement à 0 au silence ; <code>mean</code> / <code>slope</code> détectent les crescendos (↗) et decrescendos (↘).
+                  </div>
                   <label data-i18n-title="tipMetaWin">
                     <span><span data-i18n="lblMetaWin">Fenêtre densité</span> (<em id="val-meta-densityWindowSec">2.0</em> s)</span>
                     <input type="range" id="meta-densityWindowSec" min="0.5" max="10" step="0.5" value="2.0" />
@@ -680,14 +699,6 @@
                   </label>
                 </div>
               </div>
-            </div>
-
-            <!-- COMPACT DYNAMIC GRAPH (ON BY DEFAULT, SHOWS ONLY ENABLED ANALYSES, COMPLETELY HIDDEN WHEN OFF) -->
-            <div id="graph-section" class="scope-wrap">
-              <canvas id="scope-canvas" width="760" height="132"></canvas>
-              <div id="scope-hud" class="scope-hud"></div>
-              <div id="scope-legend" class="scope-legend"></div>
-              <canvas id="mfcc-canvas" class="mfcc-canvas hidden" width="760" height="62"></canvas>
             </div>
           </div>
 
@@ -1135,16 +1146,28 @@
         </div>
         <div class="modal-body help-body">
           <div class="help-step">
-            <strong>Chemin d'une tranche (comme une console audio)</strong>
-            <p><strong>1. Entrée</strong> (bus 1..64 carte son / Dante, zéro sortie audio = zéro larsen) → <strong>2. Prétraitement</strong> (gain, coupe-bas HPF, noise gate) → <strong>3. Analyses</strong> (sélectionnables et affichées dans le graphe uniquement quand activées) → <strong>4. Conditionnement Learn</strong> → <strong>5. Envoi OSC</strong> (anti-saturation UDP : plafond Hz + deadband).</p>
+            <strong data-i18n="help1Title">Chemin d'une tranche (comme une console audio)</strong>
+            <p data-i18n-html="help1Body"></p>
           </div>
           <div class="help-step">
-            <strong>Séparation réseau AoIP (Dante) vs Data (OSC)</strong>
-            <p>Dans <strong>⚙ Audio &amp; Réseau</strong>, déclarez l'interface Dante (AoIP) séparément de l'interface Data (OSC) et envoyez vos flux vers les IP unicast ou le broadcast de sous-réseau de votre réseau Data uniquement.</p>
+            <strong data-i18n="helpSeqTitle">Séquentiel Cuelist (façon D::Light)</strong>
+            <p data-i18n-html="helpSeqBody"></p>
           </div>
           <div class="help-step">
-            <strong>Cuelist &amp; Rappel Cue-par-Cue</strong>
-            <p>L'outil démarre sur une Cuelist vide. Cliquez <strong>📂 Charger…</strong> pour ouvrir <code>example_show.json</code> ou vos propres spectacles, ou cliquez <strong>+ Nouvelle Cue</strong> pour mémoriser l'état complet (tranches actives, analyses, paramètres et OSC Gates).</p>
+            <strong data-i18n="helpOnsetTitle">Attaques (3 algorithmes) + Bang vs Gate (1→0) vs Toggle</strong>
+            <p data-i18n-html="helpOnsetBody"></p>
+          </div>
+          <div class="help-step">
+            <strong data-i18n="helpMfccTitle">Comprendre MFCC (13), Bandes Mel (16) &amp; Mode Snapshot</strong>
+            <p data-i18n-html="helpMfccBody"></p>
+          </div>
+          <div class="help-step">
+            <strong data-i18n="help2Title">Séparation réseau AoIP (Dante) vs Data (OSC)</strong>
+            <p data-i18n-html="help2Body"></p>
+          </div>
+          <div class="help-step">
+            <strong data-i18n="help3Title">Cuelist &amp; Rappel Cue-par-Cue</strong>
+            <p data-i18n-html="help3Body"></p>
           </div>
         </div>
       </div>

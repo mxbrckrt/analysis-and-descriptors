@@ -60,39 +60,54 @@ In live shows, Dante audio traffic and OSC control data should stay strictly sep
 - **High-Pass Filter — HPF (Hz)**: strips stage rumble, footsteps, and sub-bass hum before pitch or spectral extraction.
 - **Noise Gate (dB)**: silences background bleed during pauses so quiet room noise does not skew pitch or centroid.
 
-### Step 3 — Selectable Audio Analyses (Recalled Cue-by-Cue)
-- **Volume / Loudness (`FluidLoudness`)**: perceived loudness in dB. Ideal for driving video opacity, dimmer intensity, or scale.
-- **Envelope & Onset Detection** (3 algorithms + **Lockout / Antibis** in ms and **Probability** 0–100%):
-  - **Zero-Latency Envelope & Transients**: fast asymmetric envelope follower + threshold. Ideal for drums and sharp transients.
-  - **`FluidAmpSlice` (Differential)**: detects new attacks even over sustained sound.
-  - **`FluidOnsetSlice` (Spectral)**: detects note or timbre changes in legato playing without an amplitude spike.
-- **Pitch (`FluidPitch`)**: musical pitch (MIDI & Hz), stabilized by a median filter (rejects octave jumps) and conditional *Sample & Hold* during silence.
-- **Spectral Shape & Timbre (`FluidSpectralShape` + `Novelty`)**:
-  - *Centroid* (brightness: dark ↔ bright), *Spread* (bandwidth), *Flatness* (tonal ↔ noisy), *3 Rolloffs* (5%, 50%, 95%), *Crest*, and *Novelty* (sudden timbral change).
-- **MFCC (13) & MelBands (16)**: multi-band timbral fingerprint (13 cepstral coefficients + 16 perceptual Mel bands). **OFF by default** to save CPU; enable for timbre classification or multi-band visuals.
-- **Meta-Descriptors**: onset density (`evts/s`), normalized activity (`speed`, decaying cleanly to 0 in silence), estimated tempo (`BPM`), and trends (*crescendo / decrescendo*).
+### Step 3 — Selectable Audio Analyses (1 to 6, Recalled Cue-by-Cue)
+- **1. Volume / Loudness (`FluidLoudness`)**: perceived loudness in dB. Ideal for driving video opacity, dimmer intensity, or scale. Adjust Attack/Release smoothing and DSP rate in `⚙`.
+- **2. Envelope & Onsets** — provides **both** a continuous envelope follower (`0..1`) and an immediate onset trigger, with **3 selectable algorithms** + **Lockout / Antibis** (ms) and **Probability** (0–100%):
+  - **Zero-Latency Envelope & Transients**: fastest follower (tune **Env. Attack**, **Env. Decay**, Sensitivity, Threshold, and Hysteresis). Ideal for drums and sharp hits.
+  - **`FluidAmpSlice` (Differential)**: compares fast vs slow envelopes — detects new attacks **even over sustained sound**.
+  - **`FluidOnsetSlice` (Spectral)**: detects note or timbre changes **without a volume spike** (*legato* playing, strings, voice).
+- **3. Pitch (`FluidPitch`)**: musical pitch (MIDI & Hz), stabilized by a median filter (rejects octave jumps) and conditional *Sample & Hold* during silence. Inside `⚙`: choose algorithm (*YinFFT* recommended, *Harmonic Product*, *Cepstrum*) and Min/Max frequency range.
+- **4. Spectral Shape & Timbre (`FluidSpectralShape` + `Novelty`)** — describes sound "color":
+  - ***Centroid*** (brightness): dark/low ↔ bright/high (in MIDI).
+  - ***Spread*** (bandwidth): pure sine tone ↔ rich chord or broad noise.
+  - ***Flatness*** (tonal vs noisy): very negative dB = pure tone; near `0 dB` = white noise / breath / cymbal.
+  - ***Rolloff 5% / 50% / 95%***: MIDI frequencies containing 5%, 50%, and 95% of spectral energy.
+  - ***Crest***: prominence of the dominant spectral peak vs average energy.
+  - ***Novelty***: detects sudden timbral shifts using the algorithm chosen in `⚙` (*Spectrum*, *MFCC*, *Chroma/Harmony*, *Pitch*, or *Loudness*).
+- **5. MFCC (13) & MelBands (16)** — **in plain English**:
+  - **16 MelBands**: think of a **16-band graphic EQ** from bass to treble shaped like human hearing. Sent over OSC as a 16-float list — ideal for driving 16 lights, visual bars, or shader bands!
+  - **13 MFCCs**: a **timbre / vowel fingerprint** (telling an "Ah" from an "Ee", or warm vs metallic texture) *independently of pitch and volume*. **`c1..c13`** (default) excludes overall loudness for pure timbre; **`c0..c12`** includes overall energy in `c0`. **OFF by default** (saves CPU); when enabled, a dedicated bar spectrum appears automatically in the graph.
+- **6. Meta-Descriptors**: measure *musical behavior over several seconds* rather than millisecond-by-millisecond — onset density (`evts/s`), smoothed activity (`speed`, decaying cleanly to 0 in silence), estimated tempo (`BPM`), and rolling trends (`mean` / `slope` for crescendos ↗ and decrescendos ↘).
 
-> **Indicative Graph**: ON by default in compact mode, showing **only** the curves of analyses checked on the focused strip. Click **`Graphs: ON → OFF`** in the top bar to hide it completely.
+### Understanding the 3 OSC Send Modes (inside `+ OSC Route`)
+1. **Continuous (`rt`)**: streams values continuously (rate-limited + deadband) — great for faders, positions, opacity.
+2. **Snapshot**: *"takes a photo"* of pitch or timbre at the exact moment of each onset (after `Snapshot Delay`, default 15 ms) and **holds that value steady** until the next hit — ideal for changing color or layout only on new notes!
+3. **Onset Trigger (`onset`)** — 3 selectable behaviors depending on the receiving app:
+   - **Single Bang (`1`)**: emits a single `1` per hit *(ideal for Max/MSP, QLab, Millumin, sequencers)*.
+   - **Synth Trigger / Gate (`1 → 0`)**: sends `1` then automatically returns `0` after `pulseMs` ms *(ideal for Resolume flash, TouchDesigner CHOPs, DMX-OSC)*.
+   - **Toggle (`0 ↔ 1`)**: flips ON/OFF on every hit.
+
+> **`OSC Gate open` & Audio File Testing**: OSC packets are only emitted while the strip and selected analysis module are ON (if unchecked, an amber `⏸ Analysis OFF` badge shows the route is paused). To test without a mic, use the 4 synthetic signals or drop `.wav`/`.aiff` files into **`audio_samples/`** and click `↻` in Step 1.
 
 ---
 
-## 5. Conditioning, Dynamic OSC & UDP Anti-Saturation
+## 5. Conditioning, Dynamic OSC & No-Autoscroll OSC Monitor
 
-- **Auto-Calibration (`Learn` p05 / p95)**: click **`● Learn`**, have the musician play from softest to loudest for ~5 seconds, then click **`■ Stop Learn`**. Descriptors automatically map their real dynamic range to clean `0.0 .. 1.0` outputs.
-- **Curve & Smoothing Drawer (`Curve & Smoothing ▾`)**: fine-tune each descriptor's transfer curve (`lin`, `log`, `exp`, `inv`), invert output (`1 - x`), asymmetric attack/release smoothing (ms), median filter (`1/3/5/7`), and channel Pitch S&H confidence threshold.
-- **Dynamic OSC Routing**: click **`+ Target Machine / App`** (presets for *Resolume*, *TouchDesigner*, *Max/MSP*, *Millumin*, *Lights/DMX*, *QLab*, *Custom*) and **`+ OSC Route`** (or **`✎`**). OSC addresses adapt automatically to the target app and remain freely editable.
-- **UDP Anti-Saturation Protection**:
-  1. **Per-target rate cap (`maxRateHz`)** (e.g. 30 Hz lights, 60 Hz video, 100 Hz audio).
-  2. **Deadband (`send on change`)**: suppresses redundant packets when values do not move.
-  3. **Priority bypass**: `onset` triggers, `snapshot` frames, and Cue *one-shots* bypass the continuous rate-limiter for minimum latency.
-  4. **Live `UDP X msg/s` meter** in the top bar and per destination, plus a collapsible **`OSC Monitor ▾`** drawer (with Pause/Clear) to inspect outgoing OSC traffic in real time.
+- **Auto-Calibration (`Learn` p05 / p95)**: click **`● Learn`**, play from softest to loudest for ~5 seconds, then click **`■ Stop Learn`**.
+- **Curve & Smoothing Drawer (`Curve & Smoothing ▾`)**: fine-tune curve (`lin`, `log`, `exp`, `inv`), invert (`1 - x`), asymmetric attack/release smoothing (ms), median filter (`1/3/5/7`), and Pitch S&H threshold.
+- **Dynamic OSC Routing**: click **`+ Target Machine / App`** and **`+ OSC Route`**. Parameter groups match analyses `1..6` in exact order and auto-format semantic addresses (e.g. `/ch1/mfcc`, `/max/ch1/pitch/midi`).
+- **UDP Anti-Saturation & No-Autoscroll Monitor**: per-target `maxRateHz` + deadband + priority bypass for onsets/snapshots/one-shots. Open **`OSC Monitor ▾`** in either **Page (12 lines · auto-clear)** or **Live Values (1 row / address)** mode, with **`⚡ Ping Test`** and Pause/Clear.
 
 ---
 
-## 6. Cuelist (Left Column)
+## 6. D::Light-Style Sequential Cuelist & `Edit` / `Show` Modes
 
-All Cuelist controls live in the left panel:
-- **File operations**: **`📂 Load…`** (opens any `.json` in `cues/`, including the `example_show.json` demo), **`💾 Save`**, **`Save As…`**, **`🗑 Clear`**.
-- **Full state capture**: **`+ New Cue`** and **`Capture State`** store active strips, enabled analyses, pre-proc/analyzer parameters, and all **OSC Gates**.
-- **Organizing & Editing Cues**: use **`↑`** / **`↓`** to reorder Cues, **`⧉`** to duplicate a Cue, and **`✎`** to open the **Visual Cue Editor** (`name`, `fadeTime`, `autoFollowSec`, `autoFollowTarget`, **One-Shot OSC messages**, and **Audio-Conditional Triggers**).
-- **Playback**: `◀` / `▶ GO` / `Next ▶` / `■ Stop` (with a live **fade progress bar** during transitions), keyboard shortcuts `Space` / `→` / `←`, and external OSC show control on UDP port `57120` (`/cue/go`, `/cue/next`, `/cue/prev`, `/cue/stop`, `/gate`).
+The left panel groups the **live indicative graph** (right above the cue list, toggleable via `Graphs: ON/OFF`) and a **4-Cue auto-scrolling viewport**:
+- **High-contrast color coding**: **ACTIVE = Green** (live on stage) · **NEXT = Yellow** (queued next — clicking any Cue sets it as Next yellow).
+- **D::Light-style sequential transport**:
+  - **`▶ GO`** (`Space`): fades into the **Next (yellow)** Cue using its `fadeTime` (or the `Fade` override).
+  - **`◀ GO-BACK`** (`Shift+Space`): **reverse-fades** back to the previous Cue using the active Cue's `fadeTime`.
+  - **`⏮ Step -`** (`←`) / **`Step + ⏭`** (`→`): instant jump with **0s fade**.
+  - **`■ Stop`** (`Esc`): stops active fades, auto-follow timers, and audio triggers.
+- **`✎ Edit` | `🎬 Show` modes** (top bar): **Show mode** hides all editing panels, expands the sequential Cuelist + graph + read-only input meters, and locks destructive edit controls (`🗑`, `✕`, `✎`, `↑`/`↓`).
+- **File & Cue management**: **`📂 Load…`**, **`💾 Save`**, **`Save As…`**, **`🗑 Clear`**, **`+ New Cue`**, **`Capture State`**, **`↑`/`↓`**, **`⧉`** (duplicate), **`✎`** (Visual Cue Editor), and external OSC show control on UDP port `57120`.

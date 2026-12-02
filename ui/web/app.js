@@ -124,7 +124,8 @@
     machineInfo: null,
     cuelistFiles: [],
     audioSamples: [],
-    selectedCueIdx: 0,
+    nextCueIdx: null,
+    lastActiveCueIdx: undefined,
     focusCh: 1,
     graphsVisible: true, // ON by default (compact, dynamically filtered by active analyses!)
     condState: null,
@@ -255,11 +256,10 @@
     $("btn-cuelist-saveas").textContent = t("btnSaveAs");
     $("btn-cuelist-clear").textContent = t("btnClear");
     $("btn-go").textContent = t("btnGo");
-    $("btn-next").textContent = t("btnNext");
     document.querySelector(".fade-inline span").textContent = t("fadeLbl");
     $("btn-cue-new").textContent = t("btnNewCue");
     $("btn-cue-capture").textContent = t("btnCaptureFull");
-    document.querySelector(".active-cue-mini .kicker").textContent = t("activeKicker");
+    document.querySelector(".active-cue-mini .kicker-active").textContent = t("activeKicker");
 
     // Strip tabs & Step 1..5 headings & docs
     document.querySelector(".tabs-title").textContent = t("stripsTitle");
@@ -342,19 +342,6 @@
     document.querySelector("#help-modal h2").textContent = t("helpTitle");
     document.querySelector("#help-modal .modal-sub").innerHTML = t("helpSub");
     $("btn-help-close").textContent = t("btnClose");
-    const helpSteps = document.querySelectorAll("#help-modal .help-step");
-    if (helpSteps[0]) {
-      helpSteps[0].querySelector("strong").textContent = t("help1Title");
-      helpSteps[0].querySelector("p").innerHTML = t("help1Body");
-    }
-    if (helpSteps[1]) {
-      helpSteps[1].querySelector("strong").textContent = t("help2Title");
-      helpSteps[1].querySelector("p").innerHTML = t("help2Body");
-    }
-    if (helpSteps[2]) {
-      helpSteps[2].querySelector("strong").textContent = t("help3Title");
-      helpSteps[2].querySelector("p").innerHTML = t("help3Body");
-    }
 
     $("concepts-core-body").innerHTML = t("conceptsCoreHtml");
     if ($("ce-subtitle")) $("ce-subtitle").textContent = t("ceSub");
@@ -479,8 +466,12 @@
       try {
         state.snapshot = JSON.parse(args[0]);
         if (state.snapshot.focusCh) state.focusCh = state.snapshot.focusCh;
-        if (state.snapshot.currentCueIndex !== null && state.snapshot.currentCueIndex !== undefined) {
-          state.selectedCueIdx = state.snapshot.currentCueIndex;
+        const cues = state.snapshot.cues || [];
+        const activeIdx = state.snapshot.currentCueIndex ?? null;
+        if (activeIdx !== state.lastActiveCueIdx || state.nextCueIdx === null || state.nextCueIdx >= cues.length) {
+          state.nextCueIdx = activeIdx === null
+            ? (cues.length ? 0 : null)
+            : (activeIdx + 1 < cues.length ? activeIdx + 1 : null);
         }
         renderSnapshotUI();
       } catch (e) { console.error("[ui] Snapshot parse error:", e); }
@@ -668,11 +659,10 @@
       ? `fade ${activeCue.fadeTime ?? 0}s${activeCue.autoFollowSec ? " · auto " + activeCue.autoFollowSec + "s" : ""}${activeCue.audioTriggers?.length ? " · " + activeCue.audioTriggers.length + " " + t("audioTrigUnit") : ""}`
       : "";
 
-    const nextIdx = snap.currentCueIndex !== null && snap.currentCueIndex !== undefined ? snap.currentCueIndex + 1 : 0;
-    const nextCue = snap.cues?.[nextIdx] || null;
+    const nextCue = state.nextCueIdx !== null && snap.cues?.[state.nextCueIdx] ? snap.cues[state.nextCueIdx] : null;
     if ($("next-cue-label")) $("next-cue-label").textContent = nextCue ? nextCue.name : "—";
 
-    renderCuelist(snap.cues || [], snap.currentCueIndex);
+    renderCuelist(snap.cues || [], snap.currentCueIndex ?? null);
     renderShowMeters(snap.channels || []);
     renderStripTabs(snap.channels || []);
     renderFocusedStrip();
@@ -688,23 +678,35 @@
 
     if (!cues.length) {
       list.innerHTML = `<div class="cuelist-empty">${t("cuelistEmptyHtml")}</div>`;
+      state.lastActiveCueIdx = null;
       return;
     }
 
+    let activeRowEl = null;
+    let nextRowEl = null;
+
     cues.forEach((cue, idx) => {
+      const isActive = idx === activeIdx;
+      const isNext = idx === state.nextCueIdx && !isActive;
       const row = document.createElement("div");
       row.className = "cue-row";
-      if (idx === activeIdx) row.classList.add("active");
-      if (idx === state.selectedCueIdx) row.classList.add("selected");
+      if (isActive) { row.classList.add("active"); activeRowEl = row; }
+      if (isNext) { row.classList.add("next-cue"); nextRowEl = row; }
 
       const metaParts = [`fade ${cue.fadeTime ?? 0}s`];
       if (cue.autoFollowSec) metaParts.push(`auto ${cue.autoFollowSec}s`);
       if (cue.audioTriggers?.length) metaParts.push(`⚡${cue.audioTriggers.length}`);
 
+      const pillHtml = isActive
+        ? `<span class="cue-state-pill pill-active">${t("pillActive")}</span>`
+        : isNext
+        ? `<span class="cue-state-pill pill-next">${t("pillNext")}</span>`
+        : "";
+
       row.innerHTML = `
         <div class="cue-num">${idx + 1}</div>
         <div>
-          <div class="cue-row-title">${cue.name || cue.id}</div>
+          <div class="cue-row-title">${cue.name || cue.id}${pillHtml}</div>
           <div class="cue-row-meta">${metaParts.join(" · ")}</div>
         </div>
       `;
@@ -751,11 +753,10 @@
       });
 
       const goBtn = document.createElement("button");
-      goBtn.className = `btn btn-xs ${idx === activeIdx ? "is-on" : ""}`;
-      goBtn.textContent = idx === activeIdx ? "ON" : "GO";
+      goBtn.className = `btn btn-xs ${isActive ? "is-on" : ""}`;
+      goBtn.textContent = isActive ? "ON" : "GO";
       goBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        state.selectedCueIdx = idx;
         goCue(idx);
       });
 
@@ -778,16 +779,29 @@
       btns.appendChild(delBtn);
       row.appendChild(btns);
 
+      // Single click queues this Cue as NEXT (yellow); double-click fires GO immediately
       row.addEventListener("click", () => {
-        state.selectedCueIdx = idx;
+        state.nextCueIdx = idx;
+        if ($("next-cue-label")) $("next-cue-label").textContent = cue.name || cue.id;
         renderCuelist(cues, activeIdx);
       });
       row.addEventListener("dblclick", () => {
-        state.selectedCueIdx = idx;
         goCue(idx);
       });
       list.appendChild(row);
     });
+
+    // Auto-scroll the 4-cue viewport smoothly as Active Cue advances (container-only, keeps Active + Next visible)
+    if (activeIdx !== state.lastActiveCueIdx) {
+      state.lastActiveCueIdx = activeIdx;
+      const focusEl = activeRowEl || nextRowEl;
+      if (focusEl) {
+        requestAnimationFrame(() => {
+          const targetTop = Math.max(0, focusEl.offsetTop - Math.round((list.clientHeight - focusEl.offsetHeight) / 3));
+          list.scrollTo({ top: targetTop, behavior: "smooth" });
+        });
+      }
+    }
   }
 
   function renderShowMeters(channels) {
@@ -1852,6 +1866,7 @@
     $("ro-cent").textContent = ft.centMidi > 0 ? `${ft.centMidi.toFixed(0)} MIDI · ${ft.flatDb.toFixed(0)} dB` : "—";
     $("ro-speed").textContent = `${ft.onsetDensity.toFixed(1)}/s · ${ft.tempoBpm.toFixed(0)} BPM`;
 
+    if (state.graphsVisible) drawScope();
     if (state.workspaceMode === "show") {
       for (let ch = 1; ch <= NUM_STRIPS; ch++) {
         const fill = $(`sm-fill-${ch}`);
@@ -1861,8 +1876,6 @@
         fill.style.width = `${(clamp01((o.rmsDb + 72) / 72) * 100).toFixed(1)}%`;
         if (led) led.classList.toggle("flash", nowMs < o.onsetFlashUntil);
       }
-    } else if (state.graphsVisible) {
-      drawScope();
     }
     requestAnimationFrame(animationLoop);
   }
@@ -1999,10 +2012,32 @@
       }
     });
 
-    // Transport & Cue capture
-    $("btn-go").addEventListener("click", () => goCue(state.selectedCueIdx));
-    $("btn-next").addEventListener("click", () => sendCmd("/ui/cmd/cue/next", [getFadeArg()]));
-    $("btn-prev").addEventListener("click", () => sendCmd("/ui/cmd/cue/prev", [getFadeArg()]));
+    // D::Light-style Sequential Transport:
+    //   GO      -> fade into queued Next Cue (yellow) using its fadeTime (or override)
+    //   GO-BACK -> reverse fade back to previous Cue using active Cue's fadeTime (or override)
+    //   Step +  -> instant jump to next Cue (0s fade)
+    //   Step -  -> instant jump to previous Cue (0s fade)
+    const runGo = () => {
+      const cues = state.snapshot?.cues || [];
+      if (!cues.length) return;
+      if (state.nextCueIdx !== null && state.nextCueIdx >= 0 && state.nextCueIdx < cues.length) {
+        goCue(state.nextCueIdx);
+      } else {
+        sendCmd("/ui/cmd/cue/next", [getFadeArg()]);
+      }
+    };
+    const runGoBack = () => {
+      const cues = state.snapshot?.cues || [];
+      const activeIdx = state.snapshot?.currentCueIndex;
+      if (!cues.length || activeIdx === null || activeIdx === undefined || activeIdx <= 0) return;
+      const override = getFadeArg();
+      const reverseFade = override >= 0 ? override : Number(cues[activeIdx]?.fadeTime ?? 0);
+      sendCmd("/ui/cmd/cue/go", [activeIdx - 1, reverseFade]);
+    };
+    $("btn-go").addEventListener("click", runGo);
+    $("btn-goback").addEventListener("click", runGoBack);
+    $("btn-step-next").addEventListener("click", () => sendCmd("/ui/cmd/cue/next", [0.0]));
+    $("btn-step-prev").addEventListener("click", () => sendCmd("/ui/cmd/cue/prev", [0.0]));
     $("btn-stop").addEventListener("click", () => sendCmd("/ui/cmd/cue/stop", []));
 
     $("btn-cue-new").addEventListener("click", () => {
@@ -2393,12 +2428,18 @@
 
     window.addEventListener("keydown", (e) => {
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
-      if (e.code === "Space" || e.code === "ArrowRight") {
+      if (e.code === "Space") {
         e.preventDefault();
-        sendCmd("/ui/cmd/cue/next", [getFadeArg()]);
+        if (e.shiftKey) runGoBack();
+        else runGo();
+      } else if (e.code === "ArrowRight") {
+        e.preventDefault();
+        sendCmd("/ui/cmd/cue/next", [0.0]);
       } else if (e.code === "ArrowLeft") {
         e.preventDefault();
-        sendCmd("/ui/cmd/cue/prev", [getFadeArg()]);
+        sendCmd("/ui/cmd/cue/prev", [0.0]);
+      } else if (e.code === "Escape") {
+        sendCmd("/ui/cmd/cue/stop", []);
       }
     });
   }
