@@ -20,6 +20,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import math
 import mimetypes
 import signal
 import struct
@@ -210,8 +211,12 @@ class WsOscBridge:
     def broadcast_osc(self, address: str, args: List[Any]) -> None:
         if not self.clients:
             return
+        safe_args = [
+            (0.0 if (isinstance(a, float) and not math.isfinite(a)) else a)
+            for a in args
+        ]
         msg_bytes = json.dumps(
-            {"address": address, "args": args},
+            {"address": address, "args": safe_args},
             separators=(",", ":"),
             allow_nan=False,
         ).encode("utf-8")

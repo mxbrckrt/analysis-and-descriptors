@@ -213,17 +213,63 @@ async def run_e2e():
         check(len(received["fade_events"]) >= 2,
               f"Live /ui/telem/fade progress streamed during Cue transition (n={len(received['fade_events'])})")
 
-        # 6b. Per-descriptor Conditioning drawer commands (/ui/cmd/cond/set -> /ui/cond/state)
+        # 6b. Per-descriptor Conditioning, Meta-Descriptors & Envelope/FluCoMa DSP params
         send_cmd("/ui/cmd/cond/set", [1, "loudnessDb", json.dumps({"curve": "exp", "smoothReleaseMs": 180.0, "invert": True})])
         send_cmd("/ui/cmd/cond/set", [1, "_channel", json.dumps({"pitchConfThresh": 0.75})])
+        send_cmd("/ui/cmd/meta/set", [1, json.dumps({"densityWindowSec": 3.5, "slewMs": 750.0, "ctrlWindowSize": 25})])
+        send_cmd("/ui/cmd/dsp/param", [1, "slideAttackMs", 12.5])
+        send_cmd("/ui/cmd/dsp/param", [1, "slideDecayMs", 240.0])
+        send_cmd("/ui/cmd/dsp/param", [1, "ampOnThresh", 8.5])
+        send_cmd("/ui/cmd/dsp/param", [1, "pitchAlgo", 1])
         await writer.drain()
-        await pump(0.3)
+        await pump(0.35)
         cs = received["cond_states"][-1] if received["cond_states"] else {}
         ld_cfg = cs.get("descriptors", {}).get("loudnessDb", {})
+        mc_cfg = cs.get("metaCfg", {})
         check(
             ld_cfg.get("curve") == "exp" and abs(ld_cfg.get("smoothReleaseMs", 0) - 180.0) < 0.1
             and ld_cfg.get("invert") is True and abs(cs.get("pitchConfThresh", 0) - 0.75) < 0.01,
             f"/ui/cmd/cond/set updated curve/release/invert/pitchConfThresh ({ld_cfg.get('curve')}, {ld_cfg.get('smoothReleaseMs')}, pConf={cs.get('pitchConfThresh')})"
+        )
+        check(
+            abs(mc_cfg.get("densityWindowSec", 0) - 3.5) < 0.05 and abs(mc_cfg.get("slewMs", 0) - 750.0) < 1.0 and mc_cfg.get("ctrlWindowSize") == 25,
+            f"/ui/cmd/meta/set updated meta-descriptor windows & slew ({mc_cfg})"
+        )
+
+        # 6c. Live OSC Ping Test -> guarantees immediate /ui/osc/log event
+        received["osc_logs"].clear()
+        send_cmd("/ui/cmd/osc/ping", ["video"])
+        await writer.drain()
+        await pump(0.3)
+        has_ping_log = any(len(l) >= 2 and l[1] == "/ad/ping" for l in received["osc_logs"])
+        check(has_ping_log, f"/ui/cmd/osc/ping emitted /ad/ping into /ui/osc/log (n={len(received['osc_logs'])})")
+
+        # 6d. Detach & Reconnect WebSocket client (simulating closing & reopening browser tab)
+        writer.close()
+        await asyncio.sleep(0.4)
+        reader, writer = await asyncio.open_connection("127.0.0.1", HTTP_PORT)
+        ws_key2 = base64.b64encode(os.urandom(16)).decode("ascii")
+        writer.write((
+            f"GET /ws HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{HTTP_PORT}\r\n"
+            f"Upgrade: websocket\r\n"
+            f"Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {ws_key2}\r\n"
+            f"Sec-WebSocket-Version: 13\r\n\r\n"
+        ).encode("ascii"))
+        await writer.drain()
+        hs2 = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=3.0)
+        received["snapshots"].clear()
+        await pump(0.45)
+        snap_reconn = received["snapshots"][-1] if received["snapshots"] else {}
+        ch1_rec = next((c for c in snap_reconn.get("channels", []) if c["ch"] == 1), {})
+        p_rec = ch1_rec.get("params", {})
+        check(
+            b"101 Switching Protocols" in hs2
+            and snap_reconn.get("currentCueId") == "cue_2_active"
+            and abs(p_rec.get("slideAttackMs", 0) - 12.5) < 0.1
+            and abs(p_rec.get("slideDecayMs", 0) - 240.0) < 0.1,
+            f"Closing & reopening UI preserved engine state uninterrupted (cue={snap_reconn.get('currentCueId')}, att={p_rec.get('slideAttackMs')}, dec={p_rec.get('slideDecayMs')})"
         )
 
         # 7. Toggle OSC Gate, physical hwBus patch, and Analysis toggle via WS

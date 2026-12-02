@@ -97,6 +97,7 @@
 
   const state = {
     lang: localStorage.getItem("ad_lang") === "en" ? "en" : "fr",
+    theme: localStorage.getItem("ad_theme") || "default",
     diagramVisible: localStorage.getItem("ad_diagram") !== "off",
     connected: false,
     shuttingDown: false,
@@ -434,7 +435,7 @@
     }
 
     if (address === "/ui/osc/log") {
-      if (state.oscMonOpen && !state.oscMonPaused) {
+      if (!state.oscMonPaused) {
         appendOscLog(String(args[0] ?? ""), String(args[1] ?? ""), String(args[2] ?? "rt"), String(args[3] ?? ""));
       }
       return;
@@ -762,24 +763,47 @@
     updateBlockDiagram();
   }
 
+  const DSP_PARAM_DEFAULTS = {
+    onsetMode: 0, analysisGainDb: 0, hpfFreq: 40, hpfBypass: 0,
+    gateThreshDb: -90, gateHystDb: 3.0, gateAttackMs: 2.0, gateReleaseMs: 80,
+    replyRate: 50,
+    slideAttackMs: 5.0, slideDecayMs: 50, grainerGain: 4.0, grainerThresh: 40, grainerHyst: 2.0,
+    ampOnThresh: 6.0, ampOffThresh: 3.0, ampFloor: -60, ampHpf: 85,
+    ampFastUp: 10, ampFastDown: 200, ampSlowUp: 500, ampSlowDown: 500,
+    onsetMetric: 2, specThresh: 0.5, specFilterSize: 5, specMinSlice: 10, specFrameDelta: 0,
+    antibisMs: 150, proba: 100, onsetUseGate: 0,
+    pitchAlgo: 2, pitchMinFreq: 20, pitchMaxFreq: 10000, snapshotDelayMs: 15,
+    noveltyAlgo: 0, specMinFreq: 20, specMaxFreq: 20000,
+  };
+
+  function formatDspParam(k, val) {
+    const n = Number(val);
+    if (k === "specThresh") return n.toFixed(2);
+    if (["grainerGain", "analysisGainDb", "gateHystDb", "gateAttackMs", "slideAttackMs", "grainerHyst", "ampOnThresh", "ampOffThresh"].includes(k)) {
+      return n.toFixed(1);
+    }
+    return n.toFixed(0);
+  }
+
   function syncParamSliders(params) {
-    const defaults = {
-      onsetMode: 0, analysisGainDb: 0, hpfFreq: 40, gateThreshDb: -90,
-      grainerGain: 4.0, grainerThresh: 40, antibisMs: 150, proba: 100, specThresh: 0.5,
-    };
-    Object.keys(defaults).forEach((k) => {
+    Object.keys(DSP_PARAM_DEFAULTS).forEach((k) => {
       const el = $(`param-${k}`);
       if (!el || document.activeElement === el) return;
-      const val = params[k] !== undefined ? params[k] : defaults[k];
-      el.value = String(val);
+      const val = params[k] !== undefined ? params[k] : DSP_PARAM_DEFAULTS[k];
+      if (el.type === "checkbox") {
+        el.checked = Number(val) > 0.5;
+      } else {
+        el.value = String(val);
+      }
       const vEl = $(`val-${k}`);
-      if (vEl) vEl.textContent = Number(val).toFixed(k === "specThresh" ? 2 : k === "grainerGain" || k === "analysisGainDb" ? 1 : 0);
+      if (vEl) vEl.textContent = formatDspParam(k, val);
     });
   }
 
   function updateOnsetModeVisibility() {
     const m = Number($("param-onsetMode")?.value || 0);
     document.querySelectorAll(".onset-m0").forEach((el) => el.classList.toggle("hidden", m !== 0));
+    document.querySelectorAll(".onset-m1").forEach((el) => el.classList.toggle("hidden", m !== 1));
     document.querySelectorAll(".onset-m2").forEach((el) => el.classList.toggle("hidden", m !== 2));
   }
 
@@ -1129,6 +1153,55 @@
       $("cond-pitchConf").value = pConf.toFixed(2);
       $("val-cond-pitchConf").textContent = pConf.toFixed(2);
     }
+    if ($("qcond-pitchConf") && document.activeElement !== $("qcond-pitchConf")) {
+      $("qcond-pitchConf").value = pConf.toFixed(2);
+      if ($("val-qcond-pitchConf")) $("val-qcond-pitchConf").textContent = pConf.toFixed(2);
+    }
+
+    // Sync quick conditioning sliders inside Step 3 analysis cards
+    const quickPairs = [
+      ["loudnessDb", "smoothAttackMs", "qcond-loudnessDb-smoothAttackMs", "val-cond-loud-att"],
+      ["loudnessDb", "smoothReleaseMs", "qcond-loudnessDb-smoothReleaseMs", "val-cond-loud-rel"],
+      ["pitchMidi", "smoothAttackMs", "qcond-pitchMidi-smoothAttackMs", "val-cond-pitch-att"],
+      ["pitchMidi", "smoothReleaseMs", "qcond-pitchMidi-smoothReleaseMs", "val-cond-pitch-rel"],
+      ["centroid", "smoothAttackMs", "qcond-centroid-smoothAttackMs", "val-cond-cent-att"],
+      ["centroid", "smoothReleaseMs", "qcond-centroid-smoothReleaseMs", "val-cond-cent-rel"],
+    ];
+    quickPairs.forEach(([dk, pk, elId, vId]) => {
+      const el = $(elId);
+      const dd = cs.descriptors[dk];
+      if (!el || !dd || document.activeElement === el) return;
+      const v = Math.round(dd[pk] ?? 10);
+      el.value = String(v);
+      if ($(vId)) $(vId).textContent = String(v);
+    });
+
+    // Sync Meta-descriptor settings inside Step 3F
+    const mc = cs.metaCfg;
+    if (mc) {
+      [
+        ["densityWindowSec", 1],
+        ["maxDensityHz", 0],
+        ["slewMs", 0],
+        ["history", 0],
+        ["ctrlWindowSize", 0],
+      ].forEach(([mk, dec]) => {
+        const el = $(`meta-${mk}`);
+        if (!el || mc[mk] === undefined || document.activeElement === el) return;
+        const v = Number(mc[mk]);
+        el.value = String(v);
+        const ve = $(`val-meta-${mk}`);
+        if (ve) ve.textContent = v.toFixed(dec);
+      });
+    }
+  }
+
+  function updateOscMonButtonLabel() {
+    const btn = $("btn-toggle-osc-mon");
+    if (!btn) return;
+    const base = t("btnToggleOscMon").replace(/\s*▾$/, "");
+    const n = state.oscLogLines.length;
+    btn.textContent = n > 0 ? `${base} (${n}) ▾` : `${base} ▾`;
   }
 
   function appendOscLog(tid, addr, kind, argStr) {
@@ -1136,12 +1209,18 @@
     const ts = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
     state.oscLogLines.push({ ts, tid, addr, kind, argStr });
     if (state.oscLogLines.length > 50) state.oscLogLines.shift();
-    renderOscMonitor();
+    updateOscMonButtonLabel();
+    if (state.oscMonOpen) renderOscMonitor();
   }
 
   function renderOscMonitor() {
     const box = $("osc-monitor");
     if (!box) return;
+    if (!state.oscLogLines.length) {
+      const hasRoutes = (state.snapshot?.routes?.length || 0) > 0;
+      box.innerHTML = `<div class="osc-mon-empty">${hasRoutes ? t("oscMonEmptyWaiting") : t("oscMonEmptyNoRoutes")}</div>`;
+      return;
+    }
     box.innerHTML = state.oscLogLines
       .map((l) => `<div class="osc-log-line"><span style="color:var(--muted)">${l.ts}</span> [<span class="osc-tg">${l.tid}</span>] <span class="osc-addr">${l.addr}</span> <span class="osc-val">${l.argStr}</span></div>`)
       .join("");
@@ -1333,6 +1412,21 @@
 
   const scopeCanvas = $("scope-canvas");
   const ctx = scopeCanvas.getContext("2d");
+  const scopeColors = {
+    bg: "#070a0f", grid: "rgba(128, 145, 175, 0.2)",
+    accent: "#38bdf8", green: "#34d399", amber: "#fbbf24", violet: "#a78bfa", rose: "#fb7185",
+  };
+
+  function refreshScopeColors() {
+    const cs = getComputedStyle(document.documentElement);
+    const g = (v, fb) => cs.getPropertyValue(v).trim() || fb;
+    scopeColors.bg = g("--bg", "#070a0f");
+    scopeColors.accent = g("--accent", "#38bdf8");
+    scopeColors.green = g("--green", "#34d399");
+    scopeColors.amber = g("--amber", "#fbbf24");
+    scopeColors.violet = g("--violet", "#a78bfa");
+    scopeColors.rose = g("--rose", "#fb7185");
+  }
 
   function clearScope() {
     state.scope.loud.fill(0);
@@ -1350,10 +1444,10 @@
     const w = scopeCanvas.width;
     const h = scopeCanvas.height;
 
-    ctx.fillStyle = "#070a0f";
+    ctx.fillStyle = scopeColors.bg;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = "rgba(39, 50, 72, 0.5)";
+    ctx.strokeStyle = scopeColors.grid;
     ctx.lineWidth = 1;
     for (let g = 1; g < 4; g++) {
       const y = (h * g) / 4;
@@ -1368,7 +1462,7 @@
 
     // Onset vertical markers (only if Onset analysis enabled!)
     if (an.onset) {
-      ctx.strokeStyle = "rgba(251, 113, 133, 0.72)";
+      ctx.strokeStyle = scopeColors.rose;
       ctx.lineWidth = 1.5;
       for (let i = 0; i < SCOPE_LEN; i++) {
         const idx = (sc.head + i) % SCOPE_LEN;
@@ -1396,11 +1490,11 @@
       ctx.stroke();
     };
 
-    if (an.onset) drawTrace(sc.env, "#34d399", 1.3);
+    if (an.onset) drawTrace(sc.env, scopeColors.green, 1.3);
     if (an.meta) drawTrace(sc.speed, "#f472b6", 1.3);
-    if (an.pitch) drawTrace(sc.pitch, "#a78bfa", 1.5);
-    if (an.spectral) drawTrace(sc.cent, "#fbbf24", 1.5);
-    if (an.loudness) drawTrace(sc.loud, "#38bdf8", 2.0);
+    if (an.pitch) drawTrace(sc.pitch, scopeColors.violet, 1.5);
+    if (an.spectral) drawTrace(sc.cent, scopeColors.amber, 1.5);
+    if (an.loudness) drawTrace(sc.loud, scopeColors.accent, 2.0);
   }
 
   function animationLoop(nowMs) {
@@ -1444,6 +1538,33 @@
         state.lang = code;
         localStorage.setItem("ad_lang", code);
         applyLanguage();
+        updateOscMonButtonLabel();
+        if (state.oscMonOpen) renderOscMonitor();
+      });
+    });
+
+    // DAW Theme switcher (pure CSS, persisted in localStorage)
+    const applyTheme = (th) => {
+      state.theme = th || "default";
+      localStorage.setItem("ad_theme", state.theme);
+      if (state.theme === "default") delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = state.theme;
+      if ($("theme-select")) $("theme-select").value = state.theme;
+      refreshScopeColors();
+    };
+    applyTheme(state.theme);
+    if ($("theme-select")) {
+      $("theme-select").addEventListener("change", (e) => applyTheme(e.target.value));
+    }
+
+    // Generic collapsible settings drawers on Preproc & Analysis cards
+    document.querySelectorAll(".drawer-toggle").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = $(btn.dataset.drawer);
+        if (!target) return;
+        const isNowOpen = target.classList.toggle("hidden") === false;
+        btn.classList.toggle("is-on", isNowOpen);
+        if (isNowOpen) sendCmd("/ui/cmd/cond/get", [state.focusCh]);
       });
     });
 
@@ -1566,16 +1687,60 @@
       if (fCh?.testSource) sendCmd("/ui/cmd/test/source", [state.focusCh, 1, Number($("test-mode-select").value || 0), 440.0, 2.5]);
     });
 
-    // Step 2 & 3: Preproc & Analysis sliders
-    ["onsetMode", "analysisGainDb", "hpfFreq", "gateThreshDb", "grainerGain", "grainerThresh", "antibisMs", "proba", "specThresh"].forEach((p) => {
+    // Step 2 & 3: All Preproc, Envelope & FluCoMa DSP parameters (saved/recalled Cue-by-Cue)
+    Object.keys(DSP_PARAM_DEFAULTS).forEach((p) => {
       const el = $(`param-${p}`);
       if (!el) return;
-      el.addEventListener("input", () => {
-        const val = Number(el.value);
+      const evtName = el.type === "checkbox" || el.tagName === "SELECT" ? "change" : "input";
+      el.addEventListener(evtName, () => {
+        const val = el.type === "checkbox" ? (el.checked ? 1 : 0) : Number(el.value);
         const vEl = $(`val-${p}`);
-        if (vEl) vEl.textContent = val.toFixed(p === "specThresh" ? 2 : p === "grainerGain" || p === "analysisGainDb" ? 1 : 0);
+        if (vEl) vEl.textContent = formatDspParam(p, val);
         if (p === "onsetMode") updateOnsetModeVisibility();
         sendCmd("/ui/cmd/dsp/param", [state.focusCh, p, val]);
+      });
+    });
+
+    // Quick Conditioning sliders directly inside Step 3 cards
+    [
+      ["loudnessDb", "smoothAttackMs", "qcond-loudnessDb-smoothAttackMs", "val-cond-loud-att"],
+      ["loudnessDb", "smoothReleaseMs", "qcond-loudnessDb-smoothReleaseMs", "val-cond-loud-rel"],
+      ["pitchMidi", "smoothAttackMs", "qcond-pitchMidi-smoothAttackMs", "val-cond-pitch-att"],
+      ["pitchMidi", "smoothReleaseMs", "qcond-pitchMidi-smoothReleaseMs", "val-cond-pitch-rel"],
+      ["centroid", "smoothAttackMs", "qcond-centroid-smoothAttackMs", "val-cond-cent-att"],
+      ["centroid", "smoothReleaseMs", "qcond-centroid-smoothReleaseMs", "val-cond-cent-rel"],
+    ].forEach(([dk, pk, elId, vId]) => {
+      const el = $(elId);
+      if (!el) return;
+      el.addEventListener("input", () => {
+        const v = Number(el.value);
+        if ($(vId)) $(vId).textContent = String(v);
+        sendCmd("/ui/cmd/cond/set", [state.focusCh, dk, JSON.stringify({ [pk]: v })]);
+      });
+    });
+    if ($("qcond-pitchConf")) {
+      $("qcond-pitchConf").addEventListener("input", (e) => {
+        const v = Number(e.target.value);
+        if ($("val-qcond-pitchConf")) $("val-qcond-pitchConf").textContent = v.toFixed(2);
+        sendCmd("/ui/cmd/cond/set", [state.focusCh, "_channel", JSON.stringify({ pitchConfThresh: v })]);
+      });
+    }
+
+    // Step 3F: Meta-Descriptor settings sliders
+    [
+      ["densityWindowSec", 1],
+      ["maxDensityHz", 0],
+      ["slewMs", 0],
+      ["history", 0],
+      ["ctrlWindowSize", 0],
+    ].forEach(([mk, dec]) => {
+      const el = $(`meta-${mk}`);
+      if (!el) return;
+      el.addEventListener("input", () => {
+        const v = Number(el.value);
+        const ve = $(`val-meta-${mk}`);
+        if (ve) ve.textContent = v.toFixed(dec);
+        sendCmd("/ui/cmd/meta/set", [state.focusCh, JSON.stringify({ [mk]: v })]);
       });
     });
 
@@ -1628,6 +1793,10 @@
       state.oscMonOpen = !state.oscMonOpen;
       $("osc-mon-drawer").classList.toggle("hidden", !state.oscMonOpen);
       $("btn-toggle-osc-mon").classList.toggle("is-on", state.oscMonOpen);
+      if (state.oscMonOpen) renderOscMonitor();
+    });
+    $("btn-osc-ping").addEventListener("click", () => {
+      sendCmd("/ui/cmd/osc/ping", []);
     });
     $("btn-osc-mon-pause").addEventListener("click", () => {
       state.oscMonPaused = !state.oscMonPaused;
@@ -1636,6 +1805,7 @@
     });
     $("btn-osc-mon-clear").addEventListener("click", () => {
       state.oscLogLines = [];
+      updateOscMonButtonLabel();
       renderOscMonitor();
     });
 

@@ -190,49 +190,32 @@ if curl -sf "\$URL/" >/dev/null 2>&1; then
   exit 0
 fi
 
-BRIDGE_PID=""
-SC_PID=""
-
-cleanup() {
-  trap - INT TERM EXIT
-  echo "[ad-launcher] Stopping bridge & SuperCollider..."
-  if [ -n "\$BRIDGE_PID" ] && kill -0 "\$BRIDGE_PID" 2>/dev/null; then
-    kill -TERM "\$BRIDGE_PID" 2>/dev/null || true
-  fi
-  if [ -n "\$SC_PID" ] && kill -0 "\$SC_PID" 2>/dev/null; then
-    kill -TERM "\$SC_PID" 2>/dev/null || true
-  fi
-  pkill -f "scsynth.*57110" 2>/dev/null || true
-  exit 0
-}
-trap cleanup INT TERM EXIT
-
 # Prefer Homebrew/system python3
 PYTHON_BIN="\$(command -v python3 || echo /usr/bin/python3)"
 
-"\$PYTHON_BIN" "\$PROJECT_DIR/ui/bridge/ws_osc_bridge.py" \\
+# Launch bridge & SuperCollider fully detached so closing the browser (or this launcher)
+# NEVER interrupts the audio engine. Use '⏻ Arrêter Moteur' in the UI to stop cleanly.
+nohup "\$PYTHON_BIN" "\$PROJECT_DIR/ui/bridge/ws_osc_bridge.py" \\
   --host "\$WEB_HOST" \\
   --port "\$WEB_PORT" \\
   --sc-port "\$SC_UI_PORT" \\
-  --osc-port "\$BRIDGE_OSC_PORT" &
-BRIDGE_PID=\$!
+  --osc-port "\$BRIDGE_OSC_PORT" </dev/null >>"\$LOG_FILE" 2>&1 &
 
-"\$SCLANG" "\$PROJECT_DIR/sc/main.scd" &
-SC_PID=\$!
+nohup "\$SCLANG" "\$PROJECT_DIR/sc/main.scd" </dev/null >>"\$LOG_FILE" 2>&1 &
 
-(
-  for _ in \$(seq 1 40); do
-    if curl -sf "\$URL/" >/dev/null 2>&1; then
-      sleep 1.2
-      echo "[ad-launcher] Opening \$URL"
-      open "\$URL"
-      exit 0
-    fi
-    sleep 0.25
-  done
-) &
+for _ in \$(seq 1 40); do
+  if curl -sf "\$URL/" >/dev/null 2>&1; then
+    sleep 1.2
+    echo "[ad-launcher] Opening \$URL (engine detached cleanly in background)"
+    open "\$URL"
+    exit 0
+  fi
+  sleep 0.25
+done
 
-wait "\$SC_PID"
+echo "[ad-launcher] Bridge did not respond in time; opening \$URL anyway."
+open "\$URL"
+exit 0
 EOF
 
 chmod +x "$MACOS_DIR/ad-launcher"

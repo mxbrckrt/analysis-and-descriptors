@@ -2,6 +2,21 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.2.1] - 2026-12-02
+### Paramètres Complets d'Analyse / Enveloppe / FluCoMa, Moniteur OSC Fiabilisé, Détachement UI & Thèmes DAW
+- **Exposition complète des réglages DSP, Enveloppe & FluCoMa** (`sc/engine/ui_server.scd`, `ui/web/index.html`, `app.js`, `i18n.js`) :
+  - **Prétraitement (`⚙ Gate / HPF ▾`)** : `hpfBypass`, `gateHystDb`, `gateAttackMs`, `gateReleaseMs`.
+  - **Enveloppe & Détection d'Attaques** : Mode 0 (*Zéro-latence*) enrichi avec **`slideAttackMs`** (0.1–250 ms), **`slideDecayMs`** (1–2000 ms) et **`grainerHyst`** ; Mode 1 (`FluidAmpSlice`) complet (`ampOnThresh`, `ampOffThresh`, `ampFloor`, `ampHpf`, `ampFastUp`/`Down`, `ampSlowUp`/`Down`) ; Mode 2 (`FluidOnsetSlice`) complet (`onsetMetric` 0–9, `specThresh`, `specFilterSize`, `specMinSlice`, `specFrameDelta`) ; option partagée `onsetUseGate`.
+  - **Volume, Pitch, Spectre, MFCC & Méta-descripteurs (`⚙`)** : `pitchAlgo` (YinFFT / HPS / Cepstrum), `pitchMinFreq`/`MaxFreq`, `specMinFreq`/`MaxFreq`, `noveltyAlgo`, `replyRate`, `snapshotDelayMs`, lissages attaque/relâchement en accès direct, plus nouvelle commande `/ui/cmd/meta/set` (`densityWindowSec`, `maxDensityHz`, `slewMs`, `history`, `ctrlWindowSize`). Tous les paramètres DSP restent automatiquement mémorisés/rappelés Cue-par-Cue.
+- **Moniteur OSC corrigé & enrichi** (`sc/engine/ui_server.scd`, `ui/web/app.js`) :
+  - Mise en buffer permanente des 50 derniers paquets `/ui/osc/log` même tiroir fermé + compteur en direct `Moniteur OSC (N) ▾` + message de diagnostic explicite lorsqu'aucun paquet n'est encore parti.
+  - Ajout de la commande `/ui/cmd/osc/ping` et du bouton **`⚡ Ping Test`** pour vérifier immédiatement une destination et l'affichage du moniteur.
+- **Interface 100 % détachable du moteur audio** (`scripts/build_macos_app.sh`, `ui/bridge/ws_osc_bridge.py`, `ui/web/`) :
+  - Détachement `nohup` dans `ad-launcher` (`Analysis & Descriptors.app`) : fermer l'onglet ou la fenêtre du navigateur ne coupe jamais `scsynth`/`sclang`, et rouvrir `http://127.0.0.1:8080` ou l'app reconnecte instantanément sans coupure audio.
+  - Clarification du bouton **`⏻ Arrêter Moteur`** (*Stop Engine*) + sécurisation anti-`NaN`/`Inf` dans `ws_osc_bridge.py`.
+- **Sélecteur de 5 thèmes CSS orientés DAW** (`ui/web/styles.css`, `index.html`, `app.js`, persisté dans `localStorage`) : *Stage Dark*, *Ableton Live*, *Max / MSP* (avec grille modulaire), *FL Studio* et *Reaper*, avec synchronisation des couleurs du Canvas oscilloscope.
+- Vérification : syntaxe Python/JS/JSON/Bash + `plutil -lint` OK ; reconstruction `dist/Analysis & Descriptors.app` OK ; suite E2E live [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **39/39 PASS** (incluant `slideAttackMs`/`slideDecayMs`, `/ui/cmd/meta/set`, `/ui/cmd/osc/ping` et fermeture/reconnexion WebSocket sans coupure).
+
 ## [0.2.0] - 2026-12-02
 ### Éditeur Visuel de Cue, Tiroir Conditionnement, Barre de Fade, Moniteur OSC, Guide EN & App macOS `.app`
 - **Éditeur Visuel de Cue (`✎`) + Réorganisation (`↑`/`↓`) & Duplication (`⧉`)** (`sc/engine/cuelist.scd`, `sc/engine/ui_server.scd`, `ui/web/`) :

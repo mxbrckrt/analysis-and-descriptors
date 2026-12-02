@@ -56,6 +56,8 @@
 | `/ui/cmd/cue/delete` | `[idOrIdx]` | Supprime une Cue de la Cuelist. |
 | `/ui/cmd/cond/get` | `[ch: int 1..16]` | Demande la configuration de conditionnement du canal (`/ui/cond/state`). |
 | `/ui/cmd/cond/set` | `[ch: int, descKey: str, jsonPatch: str]` | Modifie les paramètres de conditionnement d'un descripteur (`curve`, `invert`, `smoothAttackMs`, `smoothReleaseMs`, `medianSize`) ou du canal (`descKey="_channel"`, `pitchConfThresh`). |
+| `/ui/cmd/meta/set` | `[ch: int, jsonPatch: str]` | Configure les méta-descripteurs du canal (`densityWindowSec`, `maxDensityHz`, `slewMs`, `history`, `ctrlWindowSize`). |
+| `/ui/cmd/osc/ping` | `[targetId?: str]` | Envoie un paquet OSC de test `/ad/ping 1` vers la destination indiquée (ou première cible active) et l'affiche dans le moniteur OSC. |
 | `/ui/cmd/system/shutdown` | *(aucun)* | Arrête proprement `scsynth`, `sclang` et le bridge WebSocket (émet `/ui/system/goodbye`). |
 | `/ui/cmd/dsp/channel` | `[ch: int 1..16, active: int 0\|1]` | Active ou bypass le groupe DSP complet du canal. |
 | `/ui/cmd/dsp/block` | `[ch: int 1..16, block: str, active: int 0\|1]` | Active/bypass un bloc lourd (`pitch`, `spectral`, `mfccMel`). |

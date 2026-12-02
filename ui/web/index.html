@@ -30,6 +30,13 @@
         <button class="btn btn-sm" id="btn-setup" data-i18n="btnSetup">⚙ Audio &amp; Réseau</button>
         <button class="btn btn-sm" id="btn-concepts" data-i18n="btnConcepts">ⓘ Concepts &amp; Sources</button>
         <button class="btn btn-sm" id="btn-help" data-i18n="btnHelp">? Aide</button>
+        <select id="theme-select" class="theme-select" title="Thème visuel de l'interface (sans impact audio)">
+          <option value="default">Thème : Stage Dark</option>
+          <option value="ableton">Thème : Ableton Live</option>
+          <option value="max">Thème : Max / MSP</option>
+          <option value="fl">Thème : FL Studio</option>
+          <option value="reaper">Thème : Reaper</option>
+        </select>
         <div class="lang-switch" role="group" aria-label="Language">
           <button class="lang-btn active" id="btn-lang-fr" data-lang="fr">FR</button>
           <button class="lang-btn" id="btn-lang-en" data-lang="en">EN</button>
@@ -42,10 +49,10 @@
           <span id="sr-readout">— kHz</span>
           <span>CPU <strong id="cpu-readout">0.0%</strong></span>
           <span class="udp-pill" id="udp-rate-pill" title="Débit UDP OSC sortant total (anti-saturation active)">UDP 0 msg/s</span>
-          <span class="conn-badge" id="conn-label">HORS LIGNE</span>
+          <span class="conn-badge" id="conn-label" title="Le moteur audio tourne indépendamment du navigateur : fermer cet onglet ne coupe pas l'audio.">HORS LIGNE</span>
         </div>
-        <button class="btn btn-danger btn-sm" id="btn-quit" title="Arrêter proprement SuperCollider (scsynth + sclang) et le bridge">
-          ⏻ Quitter
+        <button class="btn btn-danger btn-sm" id="btn-quit" title="Arrêter complètement le moteur audio SuperCollider (fermer simplement l'onglet laisse l'audio actif)">
+          ⏻ Arrêter Moteur
         </button>
       </div>
     </header>
@@ -258,6 +265,7 @@
                 <h3>Prétraitement (avant l'analyse)</h3>
                 <span class="stage-desc">Met à niveau et nettoie le signal avant les analyseurs (comme le préampli/filtre d'une tranche de console).</span>
               </div>
+              <button class="btn btn-xs drawer-toggle" data-drawer="adv-preproc" data-i18n="btnAdvPreproc">⚙ Gate / HPF ▾</button>
             </div>
             <div class="preproc-grid">
               <label title="Amplifie ou atténue le signal uniquement pour l'analyse (n'affecte aucun son audible).">
@@ -271,6 +279,24 @@
               <label title="Coupe les bruits de fond sous ce seuil pour éviter que le silence ne fausse la hauteur ou le spectre.">
                 <span>Noise Gate (<em id="val-gateThreshDb">-90</em> dB)</span>
                 <input type="range" id="param-gateThreshDb" min="-120" max="-10" step="1" value="-90" />
+              </label>
+            </div>
+            <div id="adv-preproc" class="adv-subgrid hidden">
+              <label class="checkbox-label">
+                <input type="checkbox" id="param-hpfBypass" />
+                <span data-i18n="lblHpfBypass">Bypass Coupe-bas (HPF OFF)</span>
+              </label>
+              <label title="Marge en dB sous le seuil avant fermeture du gate (évite le pompage).">
+                <span><span data-i18n="lblGateHyst">Hystérésis Gate</span> (<em id="val-gateHystDb">3.0</em> dB)</span>
+                <input type="range" id="param-gateHystDb" min="0" max="24" step="0.5" value="3" />
+              </label>
+              <label title="Temps d'ouverture du Noise Gate (ms).">
+                <span><span data-i18n="lblGateAtt">Attaque Gate</span> (<em id="val-gateAttackMs">2.0</em> ms)</span>
+                <input type="range" id="param-gateAttackMs" min="0.2" max="200" step="0.5" value="2" />
+              </label>
+              <label title="Temps de fermeture du Noise Gate (ms).">
+                <span><span data-i18n="lblGateRel">Relâchement Gate</span> (<em id="val-gateReleaseMs">80</em> ms)</span>
+                <input type="range" id="param-gateReleaseMs" min="5" max="2000" step="5" value="80" />
               </label>
             </div>
           </div>
@@ -293,12 +319,29 @@
                     <input type="checkbox" id="an-loudness" checked />
                     <strong>Volume / Loudness</strong>
                   </label>
-                  <span class="abox-val" id="ro-loud">-∞ dB</span>
+                  <div class="abox-right">
+                    <span class="abox-val" id="ro-loud">-∞ dB</span>
+                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-loudness" title="Régler lissage & cadence">⚙</button>
+                  </div>
                 </div>
                 <div class="abox-doc">Mesure la puissance sonore perçue (FluCoMa <code>FluidLoudness</code> en dB) et sa dynamique. Utile pour piloter une opacité, une intensité lumineuse ou une taille.</div>
+                <div class="abox-params hidden" id="params-loudness">
+                  <label>
+                    <span><span data-i18n="lblSmoothAtt">Lissage Attaque</span> (<em id="val-cond-loud-att">10</em> ms)</span>
+                    <input type="range" id="qcond-loudnessDb-smoothAttackMs" min="0" max="500" step="2" value="10" />
+                  </label>
+                  <label>
+                    <span><span data-i18n="lblSmoothRel">Lissage Relâchement</span> (<em id="val-cond-loud-rel">80</em> ms)</span>
+                    <input type="range" id="qcond-loudnessDb-smoothReleaseMs" min="0" max="2000" step="5" value="80" />
+                  </label>
+                  <label class="full-span">
+                    <span><span data-i18n="lblReplyRate">Cadence d'analyse DSP</span> (<em id="val-replyRate">50</em> Hz)</span>
+                    <input type="range" id="param-replyRate" min="10" max="100" step="5" value="50" />
+                  </label>
+                </div>
               </div>
 
-              <!-- B. ONSETS / TRANSIENTS (INCLUDING ZERO-LATENCY ENVELOPE DETECTOR) -->
+              <!-- B. ONSETS / TRANSIENTS (INCLUDING ZERO-LATENCY ENVELOPE DETECTOR + FULL FLUCOMA PARAMS) -->
               <div class="analysis-box" id="abox-onset">
                 <div class="abox-head">
                   <label class="abox-toggle">
@@ -317,6 +360,16 @@
                       <option value="2">FluidOnsetSlice (Spectral) — détecte les changements de note/timbre en jeu legato</option>
                     </select>
                   </label>
+
+                  <!-- Mode 0: Zero-Latency Envelope Follower & Transients -->
+                  <label class="onset-m0" title="Temps de montée du suiveur d'enveloppe (ms). Court = percussif, long = lisse.">
+                    <span><span data-i18n="lblSlideAtt">Attaque env.</span> (<em id="val-slideAttackMs">5.0</em> ms)</span>
+                    <input type="range" id="param-slideAttackMs" min="0.1" max="250" step="0.5" value="5" />
+                  </label>
+                  <label class="onset-m0" title="Temps de descente / decay du suiveur d'enveloppe (ms).">
+                    <span><span data-i18n="lblSlideDec">Decay env.</span> (<em id="val-slideDecayMs">50</em> ms)</span>
+                    <input type="range" id="param-slideDecayMs" min="1" max="2000" step="2" value="50" />
+                  </label>
                   <label class="onset-m0">
                     <span>Sensibilité env. (<em id="val-grainerGain">4.0</em>×)</span>
                     <input type="range" id="param-grainerGain" min="1" max="10" step="0.2" value="4" />
@@ -325,10 +378,79 @@
                     <span>Seuil transitoire (<em id="val-grainerThresh">40</em> %)</span>
                     <input type="range" id="param-grainerThresh" min="1" max="100" step="1" value="40" />
                   </label>
+                  <label class="onset-m0 full-span" title="Écart sous le seuil pour réarmer la détection (évite les faux doubles déclenchements).">
+                    <span><span data-i18n="lblEnvHyst">Hystérésis réarmement</span> (<em id="val-grainerHyst">2.0</em> %)</span>
+                    <input type="range" id="param-grainerHyst" min="0" max="25" step="0.5" value="2" />
+                  </label>
+
+                  <!-- Mode 1: FluidAmpSlice (Differential Envelope) -->
+                  <label class="onset-m1 hidden" title="Écart positif (dB) entre enveloppe rapide et lente pour déclencher une attaque.">
+                    <span>Seuil ON (<em id="val-ampOnThresh">6.0</em> dB)</span>
+                    <input type="range" id="param-ampOnThresh" min="0.5" max="30" step="0.5" value="6" />
+                  </label>
+                  <label class="onset-m1 hidden" title="Écart (dB) pour réarmer FluidAmpSlice.">
+                    <span>Seuil OFF (<em id="val-ampOffThresh">3.0</em> dB)</span>
+                    <input type="range" id="param-ampOffThresh" min="0" max="25" step="0.5" value="3" />
+                  </label>
+                  <label class="onset-m1 hidden" title="Niveau minimal (dB) en dessous duquel FluidAmpSlice ignore le signal.">
+                    <span>Plancher Floor (<em id="val-ampFloor">-60</em> dB)</span>
+                    <input type="range" id="param-ampFloor" min="-90" max="-10" step="1" value="-60" />
+                  </label>
+                  <label class="onset-m1 hidden" title="Filtre coupe-bas interne à FluidAmpSlice (Hz).">
+                    <span>HPF interne (<em id="val-ampHpf">85</em> Hz)</span>
+                    <input type="range" id="param-ampHpf" min="20" max="2000" step="5" value="85" />
+                  </label>
+                  <label class="onset-m1 hidden" title="Temps de montée rapide (samples).">
+                    <span>Fast Ramp ↑ (<em id="val-ampFastUp">10</em> smp)</span>
+                    <input type="range" id="param-ampFastUp" min="1" max="500" step="1" value="10" />
+                  </label>
+                  <label class="onset-m1 hidden" title="Temps de descente rapide (samples).">
+                    <span>Fast Ramp ↓ (<em id="val-ampFastDown">200</em> smp)</span>
+                    <input type="range" id="param-ampFastDown" min="10" max="2000" step="10" value="200" />
+                  </label>
+                  <label class="onset-m1 hidden" title="Temps de montée lent (samples) — référence de fond.">
+                    <span>Slow Ramp ↑ (<em id="val-ampSlowUp">500</em> smp)</span>
+                    <input type="range" id="param-ampSlowUp" min="50" max="5000" step="25" value="500" />
+                  </label>
+                  <label class="onset-m1 hidden" title="Temps de descente lent (samples).">
+                    <span>Slow Ramp ↓ (<em id="val-ampSlowDown">500</em> smp)</span>
+                    <input type="range" id="param-ampSlowDown" min="50" max="5000" step="25" value="500" />
+                  </label>
+
+                  <!-- Mode 2: FluidOnsetSlice (Spectral) -->
+                  <label class="onset-m2 hidden full-span">
+                    <span data-i18n="lblOnsetMetric">Métrique spectrale FluCoMa</span>
+                    <select id="param-onsetMetric">
+                      <option value="0">0 — Energy</option>
+                      <option value="1">1 — High Frequency Content (HFC)</option>
+                      <option value="2">2 — Spectral Flux (défaut)</option>
+                      <option value="3">3 — Modified Kullback-Leibler</option>
+                      <option value="4">4 — Itakura-Saito</option>
+                      <option value="5">5 — Cosine</option>
+                      <option value="6">6 — Phase Deviation</option>
+                      <option value="7">7 — Weighted Phase Deviation</option>
+                      <option value="8">8 — Complex Domain</option>
+                      <option value="9">9 — Rectified Complex Domain</option>
+                    </select>
+                  </label>
                   <label class="onset-m2 hidden">
                     <span>Seuil spectral (<em id="val-specThresh">0.50</em>)</span>
-                    <input type="range" id="param-specThresh" min="0.05" max="2.0" step="0.05" value="0.5" />
+                    <input type="range" id="param-specThresh" min="0.05" max="3.0" step="0.05" value="0.5" />
                   </label>
+                  <label class="onset-m2 hidden" title="Taille du filtre médian de seuillage adaptatif (impair).">
+                    <span>Filter Size (<em id="val-specFilterSize">5</em>)</span>
+                    <input type="range" id="param-specFilterSize" min="1" max="15" step="2" value="5" />
+                  </label>
+                  <label class="onset-m2 hidden" title="Distance minimale entre deux détections (frames FFT).">
+                    <span>Min Slice (<em id="val-specMinSlice">10</em> fr)</span>
+                    <input type="range" id="param-specMinSlice" min="1" max="60" step="1" value="10" />
+                  </label>
+                  <label class="onset-m2 hidden" title="Décalage en frames pour la différence spectrale.">
+                    <span>Frame Delta (<em id="val-specFrameDelta">0</em>)</span>
+                    <input type="range" id="param-specFrameDelta" min="0" max="10" step="1" value="0" />
+                  </label>
+
+                  <!-- Shared onset controls -->
                   <label>
                     <span>Antibis / Verrouillage (<em id="val-antibisMs">150</em> ms)</span>
                     <input type="range" id="param-antibisMs" min="0" max="2000" step="10" value="150" />
@@ -336,6 +458,10 @@
                   <label>
                     <span>Probabilité d'envoi (<em id="val-proba">100</em> %)</span>
                     <input type="range" id="param-proba" min="0" max="100" step="1" value="100" />
+                  </label>
+                  <label class="checkbox-label full-span">
+                    <input type="checkbox" id="param-onsetUseGate" />
+                    <span data-i18n="lblOnsetUseGate">Masquer les attaques quand le Noise Gate est fermé</span>
                   </label>
                 </div>
               </div>
@@ -347,9 +473,46 @@
                     <input type="checkbox" id="an-pitch" checked />
                     <strong>Hauteur / Pitch (MIDI &amp; Hz)</strong>
                   </label>
-                  <span class="abox-val" id="ro-pitch">—</span>
+                  <div class="abox-right">
+                    <span class="abox-val" id="ro-pitch">—</span>
+                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-pitch" title="Réglages FluidPitch & lissage">⚙</button>
+                  </div>
                 </div>
                 <div class="abox-doc">Suit la hauteur musicale (<code>FluidPitch</code>) avec filtre médian anti-saut d'octave et maintien sur silence (Sample &amp; Hold). Désactiver libère du CPU.</div>
+                <div class="abox-params hidden" id="params-pitch">
+                  <label class="full-span">
+                    <span data-i18n="lblPitchAlgo">Algorithme FluidPitch</span>
+                    <select id="param-pitchAlgo">
+                      <option value="2">YinFFT (recommandé — polyvalent)</option>
+                      <option value="1">Harmonic Product Spectrum</option>
+                      <option value="0">Cepstrum</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Fréq. Min (<em id="val-pitchMinFreq">20</em> Hz)</span>
+                    <input type="range" id="param-pitchMinFreq" min="20" max="1000" step="5" value="20" />
+                  </label>
+                  <label>
+                    <span>Fréq. Max (<em id="val-pitchMaxFreq">10000</em> Hz)</span>
+                    <input type="range" id="param-pitchMaxFreq" min="200" max="12000" step="50" value="10000" />
+                  </label>
+                  <label>
+                    <span><span data-i18n="lblSnapDelay">Délai Snapshot</span> (<em id="val-snapshotDelayMs">15</em> ms)</span>
+                    <input type="range" id="param-snapshotDelayMs" min="0" max="150" step="1" value="15" />
+                  </label>
+                  <label>
+                    <span><span data-i18n="condPitchConfLbl">Seuil S&amp;H Pitch</span> (<em id="val-qcond-pitchConf">0.65</em>)</span>
+                    <input type="range" id="qcond-pitchConf" min="0" max="1" step="0.05" value="0.65" />
+                  </label>
+                  <label>
+                    <span><span data-i18n="lblSmoothAtt">Lissage Attaque</span> (<em id="val-cond-pitch-att">8</em> ms)</span>
+                    <input type="range" id="qcond-pitchMidi-smoothAttackMs" min="0" max="300" step="2" value="8" />
+                  </label>
+                  <label>
+                    <span><span data-i18n="lblSmoothRel">Lissage Relâchement</span> (<em id="val-cond-pitch-rel">25</em> ms)</span>
+                    <input type="range" id="qcond-pitchMidi-smoothReleaseMs" min="0" max="1000" step="5" value="25" />
+                  </label>
+                </div>
               </div>
 
               <!-- D. SPECTRAL SHAPE & NOVELTY -->
@@ -359,9 +522,40 @@
                     <input type="checkbox" id="an-spectral" checked />
                     <strong>Spectre &amp; Timbre (Brillance / Bruit)</strong>
                   </label>
-                  <span class="abox-val" id="ro-cent">—</span>
+                  <div class="abox-right">
+                    <span class="abox-val" id="ro-cent">—</span>
+                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-spectral" title="Réglages FluidSpectralShape & Novelty">⚙</button>
+                  </div>
                 </div>
                 <div class="abox-doc">Extrait la brillance (<em>Centroid</em> MIDI), le caractère tonal vs bruité (<em>Flatness</em> dB), les 3 <em>Rolloffs</em> et les ruptures timbrales (<em>Novelty</em>).</div>
+                <div class="abox-params hidden" id="params-spectral">
+                  <label class="full-span">
+                    <span data-i18n="lblNovAlgo">Algorithme FluidNoveltyFeature</span>
+                    <select id="param-noveltyAlgo">
+                      <option value="0">0 — Spectrum (défaut)</option>
+                      <option value="1">1 — MFCC (timbre)</option>
+                      <option value="2">2 — Chroma (harmonie)</option>
+                      <option value="3">3 — Pitch</option>
+                      <option value="4">4 — Loudness</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Bande Min (<em id="val-specMinFreq">20</em> Hz)</span>
+                    <input type="range" id="param-specMinFreq" min="20" max="2000" step="10" value="20" />
+                  </label>
+                  <label>
+                    <span>Bande Max (<em id="val-specMaxFreq">20000</em> Hz)</span>
+                    <input type="range" id="param-specMaxFreq" min="500" max="20000" step="100" value="20000" />
+                  </label>
+                  <label>
+                    <span><span data-i18n="lblSmoothAtt">Lissage Attaque</span> (<em id="val-cond-cent-att">10</em> ms)</span>
+                    <input type="range" id="qcond-centroid-smoothAttackMs" min="0" max="500" step="2" value="10" />
+                  </label>
+                  <label>
+                    <span><span data-i18n="lblSmoothRel">Lissage Relâchement</span> (<em id="val-cond-cent-rel">80</em> ms)</span>
+                    <input type="range" id="qcond-centroid-smoothReleaseMs" min="0" max="2000" step="5" value="80" />
+                  </label>
+                </div>
               </div>
 
               <!-- E. MFCC & MELBANDS -->
@@ -371,9 +565,17 @@
                     <input type="checkbox" id="an-mfccMel" />
                     <strong>MFCC (13) &amp; Bandes Mel (16)</strong>
                   </label>
-                  <span class="abox-val" id="ro-mfcc">OFF</span>
+                  <div class="abox-right">
+                    <span class="abox-val" id="ro-mfcc">OFF</span>
+                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-mfcc" title="Cadence MFCC / Mel">⚙</button>
+                  </div>
                 </div>
                 <div class="abox-doc">Empreinte timbrale multi-bandes (13 coefficients MFCC + 16 bandes Mel perceptives) pour reconnaissance de timbre ou contrôle graphique avancé. OFF par défaut (CPU).</div>
+                <div class="abox-params hidden" id="params-mfcc">
+                  <label class="full-span">
+                    <span class="panel-hint">Les 13 MFCC (c1..c13) et 16 bandes Mel suivent la cadence DSP et le délai Snapshot réglés sur la tranche.</span>
+                  </label>
+                </div>
               </div>
 
               <!-- F. META-DESCRIPTORS -->
@@ -383,9 +585,34 @@
                     <input type="checkbox" id="an-meta" checked />
                     <strong>Méta-descripteurs (Vitesse / Tempo / Tendances)</strong>
                   </label>
-                  <span class="abox-val" id="ro-speed">0.0/s · 0 BPM</span>
+                  <div class="abox-right">
+                    <span class="abox-val" id="ro-speed">0.0/s · 0 BPM</span>
+                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-meta" title="Fenêtres & lissage méta-descripteurs">⚙</button>
+                  </div>
                 </div>
                 <div class="abox-doc">Analyse l'évolution dans le temps : densité de jeu (evts/s), tempo estimé (BPM), variance rythmique et tendances (crescendo/decrescendo).</div>
+                <div class="abox-params hidden" id="params-meta">
+                  <label title="Durée de la fenêtre glissante pour compter les attaques/seconde.">
+                    <span><span data-i18n="lblMetaWin">Fenêtre densité</span> (<em id="val-meta-densityWindowSec">2.0</em> s)</span>
+                    <input type="range" id="meta-densityWindowSec" min="0.5" max="10" step="0.5" value="2.0" />
+                  </label>
+                  <label title="Nombre d'attaques/s correspondant à speed = 1.0.">
+                    <span><span data-i18n="lblMetaMaxHz">Densité max (1.0)</span> (<em id="val-meta-maxDensityHz">12</em> /s)</span>
+                    <input type="range" id="meta-maxDensityHz" min="2" max="30" step="1" value="12" />
+                  </label>
+                  <label title="Lissage (inertie) de la courbe de vitesse / activité.">
+                    <span><span data-i18n="lblMetaSlew">Lissage Vitesse</span> (<em id="val-meta-slewMs">500</em> ms)</span>
+                    <input type="range" id="meta-slewMs" min="50" max="3000" step="25" value="500" />
+                  </label>
+                  <label title="Nombre d'intervalles utilisés pour lisser l'estimation BPM.">
+                    <span><span data-i18n="lblMetaHist">Historique Tempo</span> (<em id="val-meta-history">7</em>)</span>
+                    <input type="range" id="meta-history" min="3" max="15" step="1" value="7" />
+                  </label>
+                  <label class="full-span" title="Taille de la fenêtre de calcul des tendances (mean / slope / variance).">
+                    <span><span data-i18n="lblMetaCtrlWin">Fenêtre tendances</span> (<em id="val-meta-ctrlWindowSize">15</em> fr)</span>
+                    <input type="range" id="meta-ctrlWindowSize" min="5" max="60" step="1" value="15" />
+                  </label>
+                </div>
               </div>
             </div>
 
@@ -491,6 +718,7 @@
                 <div class="osc-mon-head">
                   <span class="muted-sm" data-i18n="oscMonTitle">Flux OSC sortant en direct (50 derniers)</span>
                   <div class="stage-actions">
+                    <button class="btn btn-xs btn-accent" id="btn-osc-ping" data-i18n="btnOscPing" title="Envoie un paquet OSC /ad/ping 1 vers la destination active pour tester la réception et le moniteur">⚡ Ping Test</button>
                     <button class="btn btn-xs" id="btn-osc-mon-pause" data-i18n="btnPause">⏸ Pause</button>
                     <button class="btn btn-xs" id="btn-osc-mon-clear" data-i18n="btnClearLog">Effacer</button>
                   </div>

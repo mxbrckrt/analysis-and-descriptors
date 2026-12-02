@@ -162,10 +162,20 @@
 		~pushCondState = { |self, ch|
 			var cId = (ch ?? { self[\focusCh] }).asInteger.clip(1, self[\dsp][\numChannels]);
 			var chDict = self[\cond][\channels][cId - 1];
+			var metaCh = self[\meta][\channels][cId - 1];
+			var sCfg = metaCh[\speedCfg];
+			var lCtrl = metaCh[\controllers][\loudness];
 			var cal = self[\cond].exportCalibration(cId);
 			var payload = Dictionary[
 				"ch" -> cId,
 				"pitchConfThresh" -> (chDict[\pitchConfThresh] ?? { 0.65 }),
+				"metaCfg" -> Dictionary[
+					"densityWindowSec" -> (sCfg[\densityWindowSec] ?? { 2.0 }),
+					"maxDensityHz" -> (sCfg[\maxDensityHz] ?? { 12.0 }),
+					"slewMs" -> (sCfg[\slewMs] ?? { 500.0 }),
+					"history" -> (sCfg[\history] ?? { 7 }),
+					"ctrlWindowSize" -> (if (lCtrl.notNil) { lCtrl[\windowSize] } { 15 })
+				],
 				"descriptors" -> cal
 			];
 			self[\uiAddr].sendMsg('/ui/cond/state', cId, ~adJsonStringify.value(payload, 0));
@@ -543,6 +553,45 @@
 						self[\cond].setDescConfig(ch, descKey.asSymbol, clean);
 					};
 					self.pushCondState(ch);
+				};
+			});
+
+			// --- Meta-Descriptors Configuration (speed window, slew, tempo history, trend window) ---
+			addCmd.value('/ui/cmd/meta/set', { |msg|
+				if (msg.size >= 3) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					var patch = ~adJsonParse.value(msg[2].asString);
+					if (patch.isKindOf(Dictionary)) {
+						var sPatch = IdentityDictionary.new;
+						["densityWindowSec", "maxDensityHz", "slewMs", "history"].do { |k|
+							if (patch.includesKey(k)) { sPatch[k.asSymbol] = patch[k].asFloat };
+						};
+						if (sPatch.notEmpty) { self[\meta].setSpeedConfig(ch, sPatch) };
+						if (patch.includesKey("ctrlWindowSize")) {
+							var ws = patch["ctrlWindowSize"].asInteger.clip(3, 200);
+							self[\meta].trackController(ch, \loudness, ws);
+							self[\meta].trackController(ch, \centroid, ws);
+						};
+						self.pushCondState(ch);
+					};
+				};
+			});
+
+			// --- Live OSC Ping Test (verifies target reachability & Live OSC Monitor) ---
+			addCmd.value('/ui/cmd/osc/ping', { |msg|
+				var tid = if ((msg.size >= 2) and: { msg[1].asString.notEmpty }) {
+					msg[1].asString
+				} {
+					var enabledIds = self[\router][\targets].keys.asArray.sort.select { |k|
+						self[\router][\targets][k][\enabled]
+					};
+					if (enabledIds.notEmpty) { enabledIds[0] } { nil }
+				};
+				if (tid.notNil and: { self[\router].sendOneShot(tid, "/ad/ping", [1], \test) }) {
+					self.notify("ok", "Ping OSC envoyé -> " ++ tid ++ " (/ad/ping 1)");
+					self.pushUdpThroughput;
+				} {
+					self.notify("warn", "Aucune destination OSC active pour envoyer le Ping");
 				};
 			});
 

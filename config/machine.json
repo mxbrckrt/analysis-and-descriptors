@@ -1,7 +1,7 @@
 {
   "audio": {
     "hardwareBufferSize": 0,
-    "inDevice": "",
+    "inDevice": "Micro MacBook Pro",
     "numInputBusChannels": 16,
     "outDevice": "",
     "sampleRate": 0
