@@ -228,11 +228,16 @@
               <div class="stage-actions">
                 <button class="btn btn-xs" id="btn-focus-dsp">Tranche ON</button>
                 <select id="test-mode-select" data-i18n-title="tipTestSelect">
-                  <option value="0">Test : 440 Hz pulsé</option>
-                  <option value="1">Test : Sustain + transitoires</option>
-                  <option value="2">Test : Legato (timbre)</option>
-                  <option value="3">Test : Rafale 25 Hz</option>
+                  <optgroup data-i18n-label="grpTestSynth" label="Signaux synthétiques">
+                    <option value="0">Test : 440 Hz pulsé</option>
+                    <option value="1">Test : Sustain + transitoires</option>
+                    <option value="2">Test : Legato (timbre)</option>
+                    <option value="3">Test : Rafale 25 Hz</option>
+                  </optgroup>
+                  <optgroup id="test-files-optgroup" data-i18n-label="grpTestFiles" label="Fichiers audio (audio_samples/)">
+                  </optgroup>
                 </select>
+                <button class="btn btn-xs" id="btn-refresh-samples" data-i18n-title="tipRefreshSamples">↻</button>
                 <button class="btn btn-xs" id="btn-test-source">Test OFF</button>
               </div>
             </div>
@@ -529,21 +534,30 @@
                 </div>
                 <div class="abox-doc">Extrait la brillance (<em>Centroid</em> MIDI), le caractère tonal vs bruité (<em>Flatness</em> dB), les 3 <em>Rolloffs</em> et les ruptures timbrales (<em>Novelty</em>).</div>
                 <div class="abox-params hidden" id="params-spectral">
+                  <div class="abox-subdoc full-span" data-i18n-html="specSubDoc">
+                    <strong>Guide des descripteurs spectraux :</strong><br/>
+                    • <code>Centroid</code> : centre de gravité du spectre (grave/sombre ↔ aigu/brillant).<br/>
+                    • <code>Spread</code> : largeur du spectre (son pur ↔ son riche/bruité).<br/>
+                    • <code>Flatness</code> : rapport tonal vs bruit (négatif en dB = note pure, proche 0 dB = bruit blanc/souffle).<br/>
+                    • <code>Rolloff 5 / 50 / 95 %</code> : fréquences MIDI sous lesquelles se trouvent 5 %, 50 % et 95 % de l'énergie.<br/>
+                    • <code>Crest</code> : saillance du pic dominant par rapport à la moyenne du spectre.<br/>
+                    • <code>Novelty</code> : détecte un changement brusque de couleur/timbre selon l'algorithme choisi ci-dessous.
+                  </div>
                   <label class="full-span">
                     <span data-i18n="lblNovAlgo">Algorithme FluidNoveltyFeature</span>
                     <select id="param-noveltyAlgo">
-                      <option value="0" data-i18n="optNovSpec">0 — Spectrum (défaut)</option>
-                      <option value="1" data-i18n="optNovMfcc">1 — MFCC (timbre)</option>
-                      <option value="2" data-i18n="optNovChroma">2 — Chroma (harmonie)</option>
-                      <option value="3">3 — Pitch</option>
-                      <option value="4">4 — Loudness</option>
+                      <option value="0" data-i18n="optNovSpec">0 — Spectrum (défaut — changements d'énergie spectrale)</option>
+                      <option value="1" data-i18n="optNovMfcc">1 — MFCC (changements de couleur/voyelle/timbre)</option>
+                      <option value="2" data-i18n="optNovChroma">2 — Chroma (changements d'accords/harmonie)</option>
+                      <option value="3" data-i18n="optNovPitch">3 — Pitch (sauts de hauteur)</option>
+                      <option value="4" data-i18n="optNovLoud">4 — Loudness (changements brusques de dynamique)</option>
                     </select>
                   </label>
-                  <label>
+                  <label data-i18n-title="tipSpecBand">
                     <span><span data-i18n="lblBandMin">Bande Min</span> (<em id="val-specMinFreq">20</em> Hz)</span>
                     <input type="range" id="param-specMinFreq" min="20" max="2000" step="10" value="20" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipSpecBand">
                     <span><span data-i18n="lblBandMax">Bande Max</span> (<em id="val-specMaxFreq">20000</em> Hz)</span>
                     <input type="range" id="param-specMaxFreq" min="500" max="20000" step="100" value="20000" />
                   </label>
@@ -572,8 +586,27 @@
                 </div>
                 <div class="abox-doc">Empreinte timbrale multi-bandes (13 coefficients MFCC + 16 bandes Mel perceptives) pour reconnaissance de timbre ou contrôle graphique avancé. OFF par défaut (CPU).</div>
                 <div class="abox-params hidden" id="params-mfcc">
-                  <label class="full-span">
-                    <span class="panel-hint" data-i18n="mfccInfoHint">Les 13 MFCC (c1..c13) et 16 bandes Mel suivent la cadence DSP et le délai Snapshot réglés sur la tranche.</span>
+                  <label>
+                    <span><span data-i18n="lblBandMin">Bande Min</span> (<em id="val-mfccMinFreq">20</em> Hz)</span>
+                    <input type="range" id="param-mfccMinFreq" min="20" max="2000" step="10" value="20" />
+                  </label>
+                  <label>
+                    <span><span data-i18n="lblBandMax">Bande Max</span> (<em id="val-mfccMaxFreq">20000</em> Hz)</span>
+                    <input type="range" id="param-mfccMaxFreq" min="1000" max="20000" step="100" value="20000" />
+                  </label>
+                  <label>
+                    <span data-i18n="lblMfccStart">1er coefficient MFCC</span>
+                    <select id="param-mfccStartCoeff">
+                      <option value="1" data-i18n="optMfccC1">c1..c13 (timbre pur, sans énergie c0)</option>
+                      <option value="0" data-i18n="optMfccC0">c0..c12 (inclut l'énergie globale c0)</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span data-i18n="lblMelScale">Échelle Bandes Mel</span>
+                    <select id="param-melScale">
+                      <option value="0" data-i18n="optMelLin">Linéaire (0..1)</option>
+                      <option value="1" data-i18n="optMelDb">Décibels (dB)</option>
+                    </select>
                   </label>
                 </div>
               </div>
@@ -618,8 +651,10 @@
 
             <!-- COMPACT DYNAMIC GRAPH (ON BY DEFAULT, SHOWS ONLY ENABLED ANALYSES, COMPLETELY HIDDEN WHEN OFF) -->
             <div id="graph-section" class="scope-wrap">
-              <canvas id="scope-canvas" width="760" height="118"></canvas>
+              <canvas id="scope-canvas" width="760" height="132"></canvas>
+              <div id="scope-hud" class="scope-hud"></div>
               <div id="scope-legend" class="scope-legend"></div>
+              <canvas id="mfcc-canvas" class="mfcc-canvas hidden" width="760" height="62"></canvas>
             </div>
           </div>
 
@@ -891,35 +926,42 @@
             <label>
               <span data-i18n="lblRtSource">Paramètre analysé</span>
               <select id="rt-source">
-                <optgroup data-i18n-label="grpVolOnset" label="Volume &amp; Attaques">
+                <optgroup data-i18n-label="grp1Loud" label="1. Volume / Loudness">
                   <option value="loudnessDb">Volume (Loudness)</option>
-                  <option value="onset">Attaque (Impulsion immédiate)</option>
-                  <option value="grainerEnv">Enveloppe zéro-latence</option>
+                  <option value="truePeakDb">True Peak (dB)</option>
+                  <option value="loudnessDeriv">Variation de volume (dérivée)</option>
                 </optgroup>
-                <optgroup data-i18n-label="grpPitchSpec" label="Hauteur &amp; Spectre">
+                <optgroup data-i18n-label="grp2Onset" label="2. Enveloppe &amp; Attaques">
+                  <option value="grainerEnv">Enveloppe zéro-latence (continu 0..1)</option>
+                  <option value="onset">Attaque / Onset (déclencheur immédiat)</option>
+                </optgroup>
+                <optgroup data-i18n-label="grp3Pitch" label="3. Hauteur / Pitch">
                   <option value="pitchMidi">Hauteur (Pitch MIDI)</option>
                   <option value="pitchHz">Hauteur (Pitch Hz)</option>
+                  <option value="pitchConf">Confiance Pitch (0..1)</option>
+                </optgroup>
+                <optgroup data-i18n-label="grp4Spectral" label="4. Spectre &amp; Timbre">
                   <option value="centroid">Brillance (Spectral Centroid)</option>
-                  <option value="flatness">Bruit / Densité spectrale (Flatness)</option>
-                  <option value="novelty">Rupture de timbre (Novelty)</option>
                   <option value="spread">Dispersion spectrale (Spread)</option>
+                  <option value="flatness">Bruit / Tonalité (Flatness)</option>
                   <option value="rolloffLow">Rolloff Bas (5 %)</option>
                   <option value="rolloffMid">Rolloff Médian (50 %)</option>
                   <option value="rolloffHigh">Rolloff Haut (95 %)</option>
                   <option value="crest">Crête spectrale (Crest)</option>
+                  <option value="novelty">Rupture de timbre (Novelty)</option>
                 </optgroup>
-                <optgroup data-i18n-label="grpMeta" label="Méta-descripteurs temporels">
+                <optgroup data-i18n-label="grp5Mfcc" label="5. MFCC (13) &amp; Bandes Mel (16)">
+                  <option value="mfcc">MFCC (13 coefficients)</option>
+                  <option value="mel">Bandes Mel (16 bandes)</option>
+                </optgroup>
+                <optgroup data-i18n-label="grp6Meta" label="6. Méta-descripteurs">
                   <option value="speed">Vitesse / Activité (0..1)</option>
                   <option value="onsetDensity">Densité d'attaques (evts/s)</option>
                   <option value="tempoBpm">Tempo estimé (BPM)</option>
-                  <option value="loudness_mean">Volume moyen</option>
-                  <option value="loudness_slope">Tendance Volume (cresc./decresc.)</option>
-                  <option value="centroid_mean">Brillance moyenne</option>
-                  <option value="centroid_slope">Tendance Brillance</option>
-                </optgroup>
-                <optgroup data-i18n-label="grpVectors" label="Empreinte spectrale (vecteurs)">
-                  <option value="mfcc">MFCC (13 coefficients)</option>
-                  <option value="mel">Bandes Mel (16 bandes)</option>
+                  <option value="loudness_mean">Volume moyen (tendance)</option>
+                  <option value="loudness_slope">Pente Volume (cresc./decresc.)</option>
+                  <option value="centroid_mean">Brillance moyenne (tendance)</option>
+                  <option value="centroid_slope">Pente Brillance</option>
                 </optgroup>
               </select>
             </label>
@@ -930,6 +972,21 @@
                 <option value="onset" data-i18n="optModeOnset">Impulsion immédiate sur attaque</option>
                 <option value="snapshot" data-i18n="optModeSnap">Snapshot (figé à l'attaque)</option>
               </select>
+            </label>
+          </div>
+
+          <div id="rt-onset-opts" class="setup-grid hidden">
+            <label>
+              <span data-i18n="lblOnsetBeh">Comportement de l'attaque (Onset)</span>
+              <select id="rt-onsetBehavior">
+                <option value="bang" data-i18n="optBehBang">Bang unique (envoie 1 — idéal Max, QLab, séquenceurs)</option>
+                <option value="pulse" data-i18n="optBehPulse">Trigger / Gate synthé (1 → 0 auto — idéal Resolume, TD, DMX)</option>
+                <option value="toggle" data-i18n="optBehToggle">Toggle (alterne 1 / 0 à chaque attaque)</option>
+              </select>
+            </label>
+            <label id="rt-pulseMs-wrap" class="hidden">
+              <span data-i18n="lblPulseMs">Durée Gate 1 → 0 (ms)</span>
+              <input type="number" id="rt-pulseMs" min="10" max="2000" step="10" value="50" />
             </label>
           </div>
 
@@ -959,6 +1016,10 @@
               <span data-i18n="lblRtGate">OSC Gate ouvert</span>
             </label>
           </div>
+          <div class="setup-tip" data-i18n-html="rtGateHint">
+            ℹ <strong>OSC Gate ouvert :</strong> les données ne sont émises que lorsque la tranche et l'analyse choisie sont actives (<strong>ON</strong>). Si l'analyse est décochée ou en bypass, le flux est automatiquement en pause côté récepteur.
+          </div>
+          <div id="rt-analysis-warn" class="setup-warn hidden"></div>
 
           <div class="setup-actions">
             <button class="btn btn-primary" id="btn-rt-save" data-i18n="btnRtSave">Enregistrer la Route</button>

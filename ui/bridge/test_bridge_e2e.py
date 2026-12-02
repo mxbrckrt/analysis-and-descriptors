@@ -21,6 +21,10 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 SCLANG = "/Applications/supercollider/SuperCollider.app/Contents/MacOS/sclang"
 BRIDGE = ROOT / "ui" / "bridge" / "ws_osc_bridge.py"
 HTTP_PORT = 18080
+SC_SYNTH_PORT = 57310
+SC_CTRL_PORT = 57320
+SC_UI_RECV_PORT = 57321
+BRIDGE_OSC_PORT = 57322
 
 
 def ws_pack_client_text(text: str) -> bytes:
@@ -64,16 +68,34 @@ async def run_e2e():
             print(f"  [FAIL] {label}", flush=True)
             failures.append(label)
 
-    # 1. Start bridge on isolated HTTP port 18080 (UDP 57122 <-> 57121)
+    # 1. Start bridge on isolated ports (never collides with a live running session!)
     bridge_proc = subprocess.Popen(
-        [sys.executable, str(BRIDGE), "--host", "127.0.0.1", "--port", str(HTTP_PORT)],
+        [
+            sys.executable, str(BRIDGE),
+            "--host", "127.0.0.1",
+            "--port", str(HTTP_PORT),
+            "--sc-port", str(SC_UI_RECV_PORT),
+            "--osc-port", str(BRIDGE_OSC_PORT),
+        ],
         cwd=str(ROOT),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
     )
-    # 2. Start headless SuperCollider engine
+    # 2. Start headless SuperCollider engine on isolated server & UDP ports
+    sc_boot_wrapper = Path("/tmp/ad_e2e_isolated_main.scd")
+    sc_boot_wrapper.write_text(
+        f"(\n"
+        f"~adConfig = IdentityDictionary[\n"
+        f"  \\server -> Server(\\ad_e2e, NetAddr(\"127.0.0.1\", {SC_SYNTH_PORT})),\n"
+        f"  \\oscControlPort -> {SC_CTRL_PORT},\n"
+        f"  \\uiRecvPort -> {SC_UI_RECV_PORT},\n"
+        f"  \\uiPushPort -> {BRIDGE_OSC_PORT}\n"
+        f"];\n"
+        f"\"{ROOT / 'sc' / 'main.scd'}\".load;\n"
+        f")\n"
+    )
     sc_proc = subprocess.Popen(
-        [SCLANG, str(ROOT / "sc" / "main.scd")],
+        [SCLANG, str(sc_boot_wrapper)],
         cwd=str(ROOT),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -119,6 +141,8 @@ async def run_e2e():
             "cuelist_files": [],
             "cond_states": [],
             "fade_events": [],
+            "mfcc_frames": [],
+            "test_files": [],
             "udp_telem": [],
             "overview_count": 0,
             "focus_samples": [],
@@ -146,6 +170,10 @@ async def run_e2e():
                             received["machine_infos"].append(json.loads(args[0]))
                         elif addr == "/ui/cuelist/files" and args:
                             received["cuelist_files"].append(json.loads(args[0]))
+                        elif addr == "/ui/test/files" and args:
+                            received["test_files"].append(json.loads(args[0]))
+                        elif addr == "/ui/telem/mfcc" and args:
+                            received["mfcc_frames"].append(args)
                         elif addr == "/ui/cond/state" and len(args) >= 2:
                             received["cond_states"].append(json.loads(args[1]))
                         elif addr == "/ui/telem/fade" and len(args) >= 2:
@@ -313,7 +341,7 @@ async def run_e2e():
 
             net_patch = {
                 "oscInterface": "lo0",
-                "oscControlPort": 57120,
+                "oscControlPort": SC_CTRL_PORT,
                 "webHost": "127.0.0.1",
                 "broadcastEnabled": False,
                 "targetOverrides": {
@@ -343,7 +371,7 @@ async def run_e2e():
             if tmp_cue_file.exists():
                 tmp_cue_file.unlink()
 
-        # 10. Dynamic OSC target + route upsert & new Cue creation
+        # 10. Dynamic OSC target + route upsert (including onset pulse 1->0), MFCC live telemetry & audio file test player
         send_cmd("/ui/cmd/target/upsert", [json.dumps({
             "id": "resolume", "appPreset": "resolume", "host": "127.0.0.1", "port": 7001, "maxRateHz": 60, "enabled": True
         })])
@@ -351,15 +379,59 @@ async def run_e2e():
             "id": "ch1_res_op", "ch": 1, "source": "loudnessDb", "mode": "rt",
             "target": "resolume", "address": "/composition/layers/1/video/opacity/values", "gate": True
         })])
+        send_cmd("/ui/cmd/route/upsert", [json.dumps({
+            "id": "ch1_res_onset", "ch": 1, "source": "onset", "mode": "onset",
+            "target": "resolume", "address": "/composition/layers/1/clips/1/connect",
+            "gate": True, "onsetBehavior": "pulse", "pulseMs": 40
+        })])
+        send_cmd("/ui/cmd/channel/analysis", [1, "mfccMel", 1])
+        send_cmd("/ui/cmd/dsp/param", [1, "slideAttackMs", 5.0])
+        send_cmd("/ui/cmd/dsp/param", [1, "slideDecayMs", 40.0])
+        send_cmd("/ui/cmd/dsp/param", [1, "pitchAlgo", 2])
+        send_cmd("/ui/cmd/dsp/param", [1, "mfccMinFreq", 80.0])
         send_cmd("/ui/cmd/cue/add", [json.dumps({"id": "cue_5_live", "name": "5. Live Test", "fadeTime": 0.5})])
+        received["osc_logs"].clear()
+        received["mfcc_frames"].clear()
         await writer.drain()
-        await pump(0.4)
+        await pump(0.9)
         snap4 = received["snapshots"][-1]
         has_res_target = any(t["id"] == "resolume" and t.get("appPreset") == "resolume" for t in snap4.get("targets", []))
         has_res_route = any(r["id"] == "ch1_res_op" and r["address"] == "/composition/layers/1/video/opacity/values" for r in snap4.get("routes", []))
         check(has_res_target and has_res_route, "Dynamic Resolume target & route created live via WS")
         check(len(snap4.get("cues", [])) == 5 and snap4.get("currentCueId") == "cue_5_live",
               f"Dynamic Cue created & activated (cues={len(snap4.get('cues', []))}, active={snap4.get('currentCueId')})")
+        onset_vals = {l[3] for l in received["osc_logs"] if len(l) >= 4 and l[1] == "/composition/layers/1/clips/1/connect"}
+        check("1" in onset_vals and "0" in onset_vals, f"Onset pulse behavior (1 -> 0) streamed over OSC ({onset_vals})")
+        check(len(received["mfcc_frames"]) >= 2 and len(received["mfcc_frames"][-1]) == 30,
+              f"Live /ui/telem/mfcc (13 MFCC + 16 MelBands) streamed when enabled (n={len(received['mfcc_frames'])})")
+
+        # 10a-file. Audio File Player test source (generate tiny 440 Hz mono WAV in /tmp and play silently)
+        import math, wave
+        tmp_wav = Path("/tmp/ad_e2e_440.wav")
+        try:
+            with wave.open(str(tmp_wav), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(48000)
+                frames = bytearray()
+                for n in range(24000):
+                    s = int(16000 * math.sin(2.0 * math.pi * 440.0 * n / 48000.0))
+                    frames.extend(struct.pack("<h", s))
+                wf.writeframes(bytes(frames))
+            send_cmd("/ui/cmd/channel/analysis", [1, "pitch", 1])
+            send_cmd("/ui/cmd/test/file", [1, 1, str(tmp_wav)])
+            received["focus_samples"].clear()
+            await writer.drain()
+            await pump(0.8)
+            f_pitches = [s[4] for s in received["focus_samples"] if len(s) >= 7 and s[6] > 0.6]
+            f_med = sorted(f_pitches)[len(f_pitches) // 2] if f_pitches else -1
+            check(abs(f_med - 69.0) < 1.5, f"Silent WAV file test player analyzed 440 Hz -> ~69 MIDI (got {f_med:.2f})")
+            send_cmd("/ui/cmd/test/file", [1, 0, ""])
+            await writer.drain()
+            await pump(0.2)
+        finally:
+            if tmp_wav.exists():
+                tmp_wav.unlink()
 
         # 10a. Visual Cue Editor (/ui/cmd/cue/edit), Duplicate (/ui/cmd/cue/duplicate) & Move (/ui/cmd/cue/move)
         send_cmd("/ui/cmd/cue/edit", [4, json.dumps({
@@ -417,7 +489,9 @@ async def run_e2e():
                 proc.wait(timeout=3)
             except Exception:
                 proc.kill()
-        subprocess.run(["pkill", "-f", "scsynth.*57110"], stderr=subprocess.DEVNULL)
+        subprocess.run(["pkill", "-f", f"scsynth.*{SC_SYNTH_PORT}"], stderr=subprocess.DEVNULL)
+        if sc_boot_wrapper.exists():
+            sc_boot_wrapper.unlink()
 
     if failures:
         print(f"RESULT: FAIL ({len(failures)} failed): {failures}")

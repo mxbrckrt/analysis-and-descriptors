@@ -67,6 +67,8 @@
 | `/ui/cmd/learn/stop` | `[ch: int 1..16, apply: int 0\|1]` | Arrête *Learn* et applique (si `apply=1`) les bornes calibrées. |
 | `/ui/cmd/learn/reset` | `[ch: int 1..16]` | Réinitialise la calibration du canal aux plages perceptives par défaut. |
 | `/ui/cmd/test/source` | `[ch: int, enable: int 0\|1, mode: int 0..3, freq: float, rate: float]` | Active/coupe le générateur de test interne silencieux sur le canal `ch`. |
+| `/ui/cmd/test/files` | *(aucun)* | Liste les fichiers `.wav`/`.aif`/`.aiff` dans `audio_samples/` et renvoie `/ui/test/files`. |
+| `/ui/cmd/test/file` | `[ch: int, enable: int 0\|1, filenameOrPath: str]` | Lit en boucle silencieuse un fichier audio dans le bus d'analyse interne de la tranche `ch`. |
 | `/ui/cmd/machine/scan` | *(aucun)* | Scanne les périphériques CoreAudio (`inDevices`/`outDevices`) et interfaces réseau macOS, renvoie `/ui/machine/info`. |
 | `/ui/cmd/machine/apply_audio` | `[jsonStr: str]` | Sauve la section `audio` dans `config/machine.json` (hors Cues) et redémarre proprement `scsynth` en restaurant la Cue active. |
 | `/ui/cmd/machine/apply_network` | `[jsonStr: str]` | Sauve la section `network` dans `config/machine.json` (hors Cues) et applique à chaud les overrides IP/ports OSC sans coupure audio. |
@@ -81,6 +83,8 @@
 | `/ui/telem/overview` | ~20 Hz | `[cpuAvg, ch1RmsDb, ch1LoudNorm, ch1Gate, ..., ch16RmsDb, ch16LoudNorm, ch16Gate]` (49 floats) | Bargraphes temps réel des 16 canaux + charge CPU `scsynth`. |
 | `/ui/telem/focus` | ~30 Hz | `[ch, loudDb, loudNorm, grainerEnv, pitchMidi, pitchNorm, pitchConf, pitchHeld, centMidi, centNorm, flatDb, flatNorm, noveltyNorm, speed, onsetDensity, tempoBpm, loudMean, loudSlope, centMean, centSlope]` (20 valeurs) | Courbes et métriques détaillées du canal focalisé. |
 | `/ui/telem/onset` | Immédiat | `[ch, onsetMode, loudDb, grainerEnv]` | Impulsion d'attaque instantanée (LED + marqueur oscilloscope). |
+| `/ui/telem/mfcc` | 15 Hz (si `mfccMel` ON) | `[ch, m1..m13, mel1..mel16]` (30 floats) | Vecteurs temps réel 13 MFCC + 16 Bandes Mel pour le graphe en barres. |
+| `/ui/test/files` | Sur `/sync` + `/test/files` | `[jsonArray: str]` | Liste triée des fichiers `.wav`/`.aif`/`.aiff` disponibles dans `audio_samples/`. |
 | `/ui/osc/log` | Événementiel (capé 30/s) | `[targetId: str, address: str, kind: str, argsStr: str]` | Moniteur OSC sortant en direct (`rt`, `onset`, `snapshot`, `oneshot`). |
 | `/ui/notify` | Sur action | `[level: str, message: str]` | Notification de statut (`info`, `ok`, `warn`, `error`). |
 | `/ui/machine/info` | Sur `/sync` + `/machine/scan` | `[jsonStr: str]` | Configuration machine locale (`config/machine.json`) + listes live CoreAudio (`inDevices`, `outDevices`) et interfaces réseau (`networkInterfaces`). |

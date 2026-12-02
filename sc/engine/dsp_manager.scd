@@ -60,6 +60,12 @@
 		\specMaxFreq -> \spectral,
 		\noveltyAlgo -> \spectral,
 
+		// ad_mfcc_mel
+		\mfccMinFreq -> \mfccMel,
+		\mfccMaxFreq -> \mfccMel,
+		\mfccStartCoeff -> \mfccMel,
+		\melScale -> \mfccMel,
+
 		// shared across multiple blocks
 		\replyRate -> \allAnalyzers,
 		\rtEnabled -> \allAnalyzers,
@@ -173,6 +179,7 @@
 					\buses -> buses,
 					\synths -> synths,
 					\testSynth -> nil,
+					\testBuf -> nil,
 					\active -> false,
 					\analyses -> IdentityDictionary[
 						\loudness -> true,
@@ -231,10 +238,16 @@
 					var chId = msg[3].asInteger;
 					var idx = chId - 1;
 					if ((idx >= 0) and: { idx < self[\numChannels] }) {
-						var data = parser.value(msg[4..]);
-						var cb = self[\listeners][key];
-						self[\channels][idx][\latest][key] = data;
-						if (cb.notNil) { cb.value(chId, data) };
+						var chDict = self[\channels][idx];
+						var allow = if (key == \onset) {
+							chDict[\analyses][\onset] === true
+						} { true };
+						if (allow) {
+							var data = parser.value(msg[4..]);
+							var cb = self[\listeners][key];
+							chDict[\latest][key] = data;
+							if (cb.notNil) { cb.value(chId, data) };
+						};
 					};
 				}, path, self[\server].addr);
 				self[\oscFuncs].add(fn);
@@ -429,12 +442,43 @@
 			], self[\testGroup], \addToTail);
 		};
 
+		// Start a silent looping audio file player feeding channel ch's internal extBus
+		~startFileSource = { |self, ch, filePath, amp = 0.85, rate = 1.0, onReady = nil|
+			var idx = self.prCheckCh(ch);
+			var chDict = self[\channels][idx];
+			var pathStr = filePath.asString;
+			self.stopTestSource(ch);
+			if (File.exists(pathStr)) {
+				self.setInputSource(ch, \internal);
+				chDict[\testBuf] = Buffer.readChannel(self[\server], pathStr, channels: [0], action: { |buf|
+					if (chDict[\testBuf] === buf) {
+						chDict[\testSynth] = Synth(\ad_file_player, [
+							\outBus, chDict[\buses][\extBus].index,
+							\bufnum, buf.bufnum,
+							\amp, amp,
+							\rate, rate,
+							\loop, 1
+						], self[\testGroup], \addToTail);
+						if (onReady.notNil) { onReady.value(true, pathStr) };
+					};
+				});
+				true
+			} {
+				if (onReady.notNil) { onReady.value(false, pathStr) };
+				false
+			}
+		};
+
 		~stopTestSource = { |self, ch|
 			var idx = self.prCheckCh(ch);
 			var chDict = self[\channels][idx];
 			if (chDict[\testSynth].notNil) {
 				chDict[\testSynth].free;
 				chDict[\testSynth] = nil;
+			};
+			if (chDict[\testBuf].notNil) {
+				chDict[\testBuf].free;
+				chDict[\testBuf] = nil;
 			};
 		};
 
@@ -448,6 +492,7 @@
 			self[\oscFuncs].clear;
 			self[\channels].do { |chDict|
 				if (chDict.notNil) {
+					if (chDict[\testBuf].notNil) { chDict[\testBuf].free; chDict[\testBuf] = nil };
 					chDict[\buses].do(_.free);
 				};
 			};
@@ -474,6 +519,7 @@
 			};
 			self[\channels].do { |chDict|
 				if (chDict.notNil) {
+					if (chDict[\testBuf].notNil) { chDict[\testBuf].free; chDict[\testBuf] = nil };
 					chDict[\buses].do(_.free);
 				};
 			};

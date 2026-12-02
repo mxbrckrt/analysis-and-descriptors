@@ -26,6 +26,7 @@
 		~rebootAudioFunc = rebootAudioFunc;
 		~shutdownFunc = shutdownFunc;
 		~cuesDir = cuesDir ?? { PathName(thisProcess.nowExecutingPath).pathOnly.dirname.dirname +/+ "cues" };
+		~samplesDir = PathName(thisProcess.nowExecutingPath).pathOnly.dirname.dirname +/+ "audio_samples";
 
 		~recvPort = recvPort.asInteger;
 		~uiAddr = NetAddr(uiHost.asString, uiPort.asInteger);
@@ -110,7 +111,9 @@
 					"gate" -> r[\gate],
 					"raw" -> r[\raw],
 					"outMin" -> r[\outMin],
-					"outMax" -> r[\outMax]
+					"outMax" -> r[\outMax],
+					"onsetBehavior" -> (r[\onsetBehavior] ?? { \bang }).asString,
+					"pulseMs" -> (r[\pulseMs] ?? { 50.0 }).asFloat
 				]);
 			};
 
@@ -149,6 +152,20 @@
 				};
 			};
 			self[\uiAddr].sendMsg('/ui/cuelist/files', ~adJsonStringify.value(files.asArray.sort, 0));
+		};
+
+		~pushAudioSamples = { |self|
+			var dir = self[\samplesDir];
+			var files = List.new;
+			if (dir.notNil and: { File.exists(dir) }) {
+				PathName(dir).files.do { |pn|
+					var ext = pn.extension.toLower;
+					if (["wav", "aif", "aiff"].includesEqual(ext)) {
+						files.add(pn.fileName);
+					};
+				};
+			};
+			self[\uiAddr].sendMsg('/ui/test/files', ~adJsonStringify.value(files.asArray.sort, 0));
 		};
 
 		~pushUdpThroughput = { |self|
@@ -270,6 +287,21 @@
 			};
 		};
 
+		// Push 13 MFCC + 16 MelBands vectors ONLY when mfccMel analysis is enabled on focusCh
+		~pushFocusMfcc = { |self|
+			var ch = self[\focusCh];
+			var chInfo = self[\dsp].getChannel(ch);
+			if (chInfo.notNil and: { chInfo[\analyses][\mfccMel] === true }) {
+				var st = self[\pipe].getChannelState(ch);
+				if (st.notNil and: { st[\mfcc].notNil or: { st[\mel].notNil } }) {
+					var mfcc = st[\mfcc] ?? { Array.fill(13, 0.0) };
+					var mel = st[\mel] ?? { Array.fill(16, 0.0) };
+					var payload = [ch.asInteger] ++ mfcc.collect(_.asFloat) ++ mel.collect(_.asFloat);
+					self[\uiAddr].sendMsg('/ui/telem/mfcc', *payload);
+				};
+			};
+		};
+
 		~start = { |self|
 			var port = self[\recvPort];
 			var addCmd = { |path, handler|
@@ -290,7 +322,12 @@
 				self.pushSnapshot;
 				self.pushMachineInfo;
 				self.pushCuelistFiles;
+				self.pushAudioSamples;
 				self.pushCondState(self[\focusCh]);
+			});
+
+			addCmd.value('/ui/cmd/test/files', { |msg|
+				self.pushAudioSamples;
 			});
 
 			addCmd.value('/ui/cmd/cuelist/list', { |msg|
@@ -697,6 +734,30 @@
 				};
 			});
 
+			addCmd.value('/ui/cmd/test/file', { |msg|
+				if (msg.size >= 4) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					var enable = msg[2].asFloat > 0.5;
+					var rawName = msg[3].asString;
+					var fullPath = if (rawName.beginsWith("/")) { rawName } { self[\samplesDir] +/+ rawName };
+					if (enable) {
+						self[\dsp].setChannelActive(ch, true);
+						if (self[\dsp].startFileSource(ch, fullPath, 0.85, 1.0)) {
+							self[\testSourceActive][ch - 1] = true;
+							self.notify("ok", "Audio file ON (Ch " ++ ch ++ "): " ++ rawName);
+						} {
+							self.notify("error", "File not found: " ++ rawName);
+						};
+					} {
+						self[\dsp].stopTestSource(ch);
+						self[\dsp].setInputSource(ch, \hardware);
+						self[\testSourceActive][ch - 1] = false;
+						self.notify("info", "Test signal OFF (Ch " ++ ch ++ " -> hardware input)");
+					};
+					self.pushSnapshot;
+				};
+			});
+
 			// --- Machine-local Hardware & Network Setup (saved in config/machine.json, never in Cues) ---
 			addCmd.value('/ui/cmd/machine/scan', { |msg|
 				self.pushMachineInfo;
@@ -779,7 +840,7 @@
 				loop {
 					if (self[\server].serverRunning) {
 						self.pushFocus;
-						if (tick.even) { self.pushOverview };
+						if (tick.even) { self.pushOverview } { self.pushFocusMfcc };
 						if ((tick % 15) == 0) { self.pushUdpThroughput };
 					};
 					tick = tick + 1;

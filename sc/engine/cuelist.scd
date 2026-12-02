@@ -165,7 +165,9 @@
 					"gate" -> r[\gate],
 					"raw" -> r[\raw],
 					"outMin" -> r[\outMin],
-					"outMax" -> r[\outMax]
+					"outMax" -> r[\outMax],
+					"onsetBehavior" -> (r[\onsetBehavior] ?? { \bang }).asString,
+					"pulseMs" -> (r[\pulseMs] ?? { 50.0 }).asFloat
 				];
 				if (r[\deadband].notNil) { rd["deadband"] = r[\deadband] };
 				if (r[\maxRateHz].notNil) { rd["maxRateHz"] = r[\maxRateHz] };
@@ -713,7 +715,9 @@
 		~attachToPipeline = { |self, pipe|
 			pipe.on(\frame, { |ch, streamSym, data, chState|
 				var now = Main.elapsedTime;
-				self[\osc].handleFrame(ch, streamSym, data, chState, now);
+				var chInfo = self[\dsp].getChannel(ch);
+				var anDict = if (chInfo.notNil) { chInfo[\analyses] } { nil };
+				self[\osc].handleFrame(ch, streamSym, data, chState, now, anDict);
 				self.evaluateAudioTriggers(ch, chState, now);
 			});
 			pipe.on(\onset, { |ch, evt, speedSt|

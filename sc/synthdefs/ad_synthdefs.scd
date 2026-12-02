@@ -368,7 +368,11 @@
 			replyRate = 30.0,
 			rtEnabled = 1,
 			snapshotEnabled = 1,
-			snapshotDelayMs = 15.0;
+			snapshotDelayMs = 15.0,
+			mfccMinFreq = 20.0,
+			mfccMaxFreq = 20000.0,
+			mfccStartCoeff = 1,
+			melScale = 0;          // 0 = linear amplitude, 1 = dB
 
 		var sig, mfcc, mel;
 		var onsetTrig, snapTrig, snapMfcc, snapMel, replyTrig;
@@ -380,9 +384,9 @@
 			sig,
 			numCoeffs: 13,
 			numBands: 40,
-			startCoeff: 1,
-			minFreq: 20,
-			maxFreq: 20000,
+			startCoeff: mfccStartCoeff.clip(0, 1),
+			minFreq: mfccMinFreq.clip(20.0, 5000.0),
+			maxFreq: mfccMaxFreq.clip(500.0, 20000.0),
 			windowSize: 1024,
 			hopSize: 512
 		);
@@ -391,10 +395,10 @@
 		mel = FluidMelBands.kr(
 			sig,
 			numBands: 16,
-			minFreq: 20,
-			maxFreq: 20000,
+			minFreq: mfccMinFreq.clip(20.0, 5000.0),
+			maxFreq: mfccMaxFreq.clip(500.0, 20000.0),
 			normalize: 1,
-			scale: 0,
+			scale: melScale.clip(0, 1),
 			windowSize: 1024,
 			hopSize: 512
 		);
@@ -412,8 +416,17 @@
 	}).add;
 
 	// -------------------------------------------------------------------------
-	// 6. SYNTHETIC TEST SOURCE (silent at audio outputs, injects into extBus)
+	// 6. SYNTHETIC TEST SOURCE & AUDIO FILE PLAYER (silent at audio outputs)
 	// -------------------------------------------------------------------------
+	SynthDef(\ad_file_player, {
+		arg outBus = 0,
+			bufnum = 0,
+			amp = 0.85,
+			rate = 1.0,
+			loop = 1;
+		var sig = PlayBuf.ar(1, bufnum, BufRateScale.kr(bufnum) * rate, loop: loop);
+		Out.ar(outBus, sig * amp);
+	}).add;
 	SynthDef(\ad_test_source, {
 		arg outBus = 0,
 			mode = 0,       // 0 = pulsed pitched tone, 1 = sustained + step, 2 = legato pitch/timbre change, 3 = rapid double hits

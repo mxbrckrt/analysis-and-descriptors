@@ -15,10 +15,13 @@
   // Clean semantic OSC address segment per analyzed parameter
   const SOURCE_OSC_SLUGS = {
     loudnessDb: "loudness",
+    truePeakDb: "loudness/peak",
+    loudnessDeriv: "loudness/deriv",
     onset: "onset",
     grainerEnv: "envelope",
     pitchMidi: "pitch/midi",
     pitchHz: "pitch/hz",
+    pitchConf: "pitch/conf",
     centroid: "centroid",
     flatness: "flatness",
     novelty: "novelty",
@@ -37,6 +40,15 @@
     mfcc: "mfcc",
     mel: "mel",
   };
+
+  function analysisModuleForSource(src) {
+    if (["loudnessDb", "truePeakDb", "loudnessDeriv"].includes(src)) return "loudness";
+    if (["grainerEnv", "onset"].includes(src)) return "onset";
+    if (["pitchMidi", "pitchHz", "pitchConf"].includes(src)) return "pitch";
+    if (["mfcc", "mel"].includes(src)) return "mfccMel";
+    if (["centroid", "spread", "flatness", "rolloffLow", "rolloffMid", "rolloffHigh", "crest", "novelty"].includes(src)) return "spectral";
+    return "meta";
+  }
 
   function oscSlugFor(source) {
     return SOURCE_OSC_SLUGS[source] || String(source || "val").toLowerCase();
@@ -110,6 +122,7 @@
     snapshot: null,
     machineInfo: null,
     cuelistFiles: [],
+    audioSamples: [],
     selectedCueIdx: 0,
     focusCh: 1,
     graphsVisible: true, // ON by default (compact, dynamically filtered by active analyses!)
@@ -133,13 +146,17 @@
       pitchMidi: 0, pitchNorm: 0, pitchConf: 0, pitchHeld: 0,
       centMidi: 0, centNorm: 0, flatDb: -100, flatNorm: 0, noveltyNorm: 0,
       speed: 0, onsetDensity: 0, tempoBpm: 0,
+      loudMean: 0, loudSlope: 0.5, centMean: 0, centSlope: 0.5,
     },
+    mfccVec: new Float32Array(13),
+    melVec: new Float32Array(16),
     scope: {
       loud: new Float32Array(SCOPE_LEN),
       env: new Float32Array(SCOPE_LEN),
       pitch: new Float32Array(SCOPE_LEN),
       cent: new Float32Array(SCOPE_LEN),
       speed: new Float32Array(SCOPE_LEN),
+      metaTrend: new Float32Array(SCOPE_LEN),
       onset: new Uint8Array(SCOPE_LEN),
       head: 0,
       pendingOnset: false,
@@ -352,6 +369,7 @@
     if (state.machineInfo) renderMachineSetup();
     if (state.condState) renderCondDrawer();
     renderCuelistFiles();
+    renderAudioSamplesList();
     updateOscMonButtonLabel();
     if (state.oscMonOpen) renderOscMonitor();
     updateBlockDiagram();
@@ -479,6 +497,22 @@
       return;
     }
 
+    if (address === "/ui/test/files" && typeof args[0] === "string") {
+      try {
+        state.audioSamples = JSON.parse(args[0]);
+        renderAudioSamplesList();
+      } catch (e) { console.error("[ui] Samples parse error:", e); }
+      return;
+    }
+
+    if (address === "/ui/telem/mfcc") {
+      const ch = Number(args[0] || 1);
+      if (ch !== state.focusCh) return;
+      for (let i = 0; i < 13 && 1 + i < args.length; i++) state.mfccVec[i] = Number(args[1 + i] ?? 0);
+      for (let i = 0; i < 16 && 14 + i < args.length; i++) state.melVec[i] = Number(args[14 + i] ?? 0);
+      return;
+    }
+
     if (address === "/ui/cond/state" && typeof args[1] === "string") {
       try {
         const ch = Number(args[0] || 1);
@@ -541,15 +575,22 @@
       ft.speed = Number(args[13] ?? 0);
       ft.onsetDensity = Number(args[14] ?? 0);
       ft.tempoBpm = Number(args[15] ?? 0);
+      ft.loudMean = Number(args[16] ?? 0);
+      ft.loudSlope = Number(args[17] ?? 0.5);
+      ft.centMean = Number(args[18] ?? 0);
+      ft.centSlope = Number(args[19] ?? 0.5);
 
       if (state.graphsVisible) {
+        const fCh = getFocusedStrip();
+        const an = fCh?.analyses || {};
         const sc = state.scope;
         sc.loud[sc.head] = clamp01(ft.loudNorm);
         sc.env[sc.head] = clamp01(ft.grainerEnv);
         sc.pitch[sc.head] = clamp01(ft.pitchNorm);
         sc.cent[sc.head] = clamp01(ft.centNorm);
         sc.speed[sc.head] = clamp01(ft.speed);
-        sc.onset[sc.head] = sc.pendingOnset ? 1 : 0;
+        sc.metaTrend[sc.head] = clamp01(ft.loudMean);
+        sc.onset[sc.head] = an.onset && sc.pendingOnset ? 1 : 0;
         sc.pendingOnset = false;
         sc.head = (sc.head + 1) % SCOPE_LEN;
       }
@@ -561,7 +602,8 @@
       if (ch >= 1 && ch <= NUM_STRIPS) {
         state.overview[ch - 1].onsetFlashUntil = performance.now() + 140;
       }
-      if (ch === state.focusCh && state.graphsVisible) {
+      const fCh = getFocusedStrip();
+      if (ch === state.focusCh && state.graphsVisible && fCh?.analyses?.onset) {
         state.scope.pendingOnset = true;
       }
       return;
@@ -825,12 +867,41 @@
       }
     });
     $("params-onset").classList.toggle("hidden", !an.onset);
+    if (!an.onset) {
+      state.scope.onset.fill(0);
+      state.scope.pendingOnset = false;
+    }
     $("ro-mfcc").textContent = an.mfccMel ? "13 MFCC / 16 Mel" : "OFF";
+    if ($("mfcc-canvas")) $("mfcc-canvas").classList.toggle("hidden", !an.mfccMel);
 
     syncParamSliders(fCh.params || {});
     updateOnsetModeVisibility();
     updateDynamicScopeLegend(an);
     updateBlockDiagram();
+  }
+
+  function renderAudioSamplesList() {
+    const grp = $("test-files-optgroup");
+    if (!grp) return;
+    const prev = $("test-mode-select").value;
+    grp.innerHTML = "";
+    if (!state.audioSamples.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.disabled = true;
+      opt.textContent = t("noAudioSamplesOpt");
+      grp.appendChild(opt);
+    } else {
+      state.audioSamples.forEach((fname) => {
+        const opt = document.createElement("option");
+        opt.value = `file:${fname}`;
+        opt.textContent = `🎵 ${fname}`;
+        grp.appendChild(opt);
+      });
+    }
+    if (prev && Array.from($("test-mode-select").options).some((o) => o.value === prev)) {
+      $("test-mode-select").value = prev;
+    }
   }
 
   const DSP_PARAM_DEFAULTS = {
@@ -844,6 +915,7 @@
     antibisMs: 150, proba: 100, onsetUseGate: 0,
     pitchAlgo: 2, pitchMinFreq: 20, pitchMaxFreq: 10000, snapshotDelayMs: 15,
     noveltyAlgo: 0, specMinFreq: 20, specMaxFreq: 20000,
+    mfccMinFreq: 20, mfccMaxFreq: 20000, mfccStartCoeff: 1, melScale: 0,
   };
 
   function formatDspParam(k, val) {
@@ -880,11 +952,12 @@
   function updateDynamicScopeLegend(an) {
     const leg = $("scope-legend");
     const items = [];
-    if (an.loudness) items.push(`<span style="color:#38bdf8">${t("legVolume")}</span>`);
-    if (an.onset) items.push(`<span style="color:#34d399">${t("legEnv")}</span>`, `<span style="color:#fb7185">${t("legOnset")}</span>`);
-    if (an.pitch) items.push(`<span style="color:#a78bfa">${t("legPitch")}</span>`);
-    if (an.spectral) items.push(`<span style="color:#fbbf24">${t("legCentroid")}</span>`);
-    if (an.meta) items.push(`<span style="color:#f472b6">${t("legSpeed")}</span>`);
+    if (an.loudness) items.push(`<span style="color:var(--accent)">${t("legVolume")}</span>`);
+    if (an.onset) items.push(`<span style="color:var(--green)">${t("legEnv")}</span>`, `<span style="color:var(--rose)">${t("legOnset")}</span>`);
+    if (an.pitch) items.push(`<span style="color:var(--violet)">${t("legPitch")}</span>`);
+    if (an.spectral) items.push(`<span style="color:var(--amber)">${t("legCentroid")}</span>`);
+    if (an.meta) items.push(`<span style="color:#f472b6">${t("legMetaTrend")}</span>`);
+    if (an.mfccMel) items.push(`<span style="color:var(--green)">MFCC / Mel</span>`);
     leg.innerHTML = items.length ? items.join("") : `<span style="color:var(--muted)">${t("legNone")}</span>`;
   }
 
@@ -933,11 +1006,22 @@
       gBtn.addEventListener("click", () => sendCmd("/ui/cmd/gate", [r.id, r.gate ? 0 : 1]));
 
       const srcLabel = sourceLabel(r.source);
-      const modeLabel = r.mode === "onset" ? t("modeOnset") : r.mode === "snapshot" ? t("modeSnap") : t("modeRt");
+      const isOnset = r.mode === "onset" || r.source === "onset";
+      const behTag = isOnset
+        ? (r.onsetBehavior === "pulse" ? ` · Gate ${Math.round(r.pulseMs ?? 50)}ms` : r.onsetBehavior === "toggle" ? " · Toggle" : " · Bang 1")
+        : "";
+      const modeLabel = isOnset ? t("modeOnset") : r.mode === "snapshot" ? t("modeSnap") : t("modeRt");
+      const chObj = state.snapshot?.channels?.find((c) => c.ch === r.ch);
+      const modKey = analysisModuleForSource(r.source);
+      let pauseBadge = "";
+      if (r.gate && chObj) {
+        if (!chObj.active) pauseBadge = `<span class="route-pause-badge">${t("badgeStripPaused")}</span>`;
+        else if (chObj.analyses && chObj.analyses[modKey] === false) pauseBadge = `<span class="route-pause-badge">${t("badgeAnalysisPaused")}</span>`;
+      }
       const info = document.createElement("div");
       info.innerHTML = `
-        <div class="route-addr">${r.address}</div>
-        <div class="route-sub">${t("stripWord")} ${r.ch} · ${srcLabel} (${modeLabel}) → <strong>${r.target}</strong> ${r.raw ? "· " + t("rawUnit") : `· [${Number(r.outMin).toFixed(1)}..${Number(r.outMax).toFixed(1)}]`}</div>
+        <div class="route-addr">${r.address}${pauseBadge}</div>
+        <div class="route-sub">${t("stripWord")} ${r.ch} · ${srcLabel} (${modeLabel}${behTag}) → <strong>${r.target}</strong> ${isOnset ? "" : (r.raw ? "· " + t("rawUnit") : `· [${Number(r.outMin).toFixed(1)}..${Number(r.outMax).toFixed(1)}]`)}</div>
       `;
 
       const editBtn = document.createElement("button");
@@ -1148,6 +1232,30 @@
     $("rt-address").value = (APP_PRESETS[presetKey] || APP_PRESETS.custom).addressFor(ch, source, mode);
   }
 
+  function updateRouteModalHints() {
+    const isOnset = $("rt-source").value === "onset" || $("rt-mode").value === "onset";
+    $("rt-onset-opts").classList.toggle("hidden", !isOnset);
+    $("rt-pulseMs-wrap").classList.toggle("hidden", !isOnset || $("rt-onsetBehavior").value !== "pulse");
+
+    const warn = $("rt-analysis-warn");
+    const ch = Number($("rt-ch").value || 1);
+    const chObj = state.snapshot?.channels?.find((c) => c.ch === ch);
+    const modKey = analysisModuleForSource($("rt-source").value);
+    const modTitleKey = {
+      loudness: "grp1Loud", onset: "grp2Onset", pitch: "grp3Pitch",
+      spectral: "grp4Spectral", mfccMel: "grp5Mfcc", meta: "grp6Meta",
+    }[modKey];
+    if (chObj && !chObj.active) {
+      warn.textContent = t("rtWarnStripOff", { ch });
+      warn.classList.remove("hidden");
+    } else if (chObj && chObj.analyses && chObj.analyses[modKey] === false) {
+      warn.textContent = t("rtWarnAnalysisOff", { ch, mod: t(modTitleKey) });
+      warn.classList.remove("hidden");
+    } else {
+      warn.classList.add("hidden");
+    }
+  }
+
   function openRouteModal(routeObj = null) {
     populateRouteDropdowns();
     const isEdit = !!routeObj;
@@ -1158,6 +1266,8 @@
     if (isEdit && routeObj.target) $("rt-target").value = routeObj.target;
     $("rt-source").value = isEdit ? routeObj.source : "loudnessDb";
     $("rt-mode").value = isEdit ? routeObj.mode : "rt";
+    $("rt-onsetBehavior").value = isEdit ? (routeObj.onsetBehavior || "bang") : "bang";
+    $("rt-pulseMs").value = String(isEdit ? (routeObj.pulseMs ?? 50) : 50);
     $("rt-outMin").value = String(isEdit ? (routeObj.outMin ?? 0) : 0);
     $("rt-outMax").value = String(isEdit ? (routeObj.outMax ?? 1) : 1);
     $("rt-raw").checked = isEdit ? !!routeObj.raw : false;
@@ -1165,6 +1275,7 @@
     $("btn-rt-delete").classList.toggle("hidden", !isEdit);
     if (isEdit) $("rt-address").value = routeObj.address;
     else autoGenerateRouteAddress();
+    updateRouteModalHints();
     $("route-modal").classList.remove("hidden");
   }
 
@@ -1484,8 +1595,10 @@
 
   const scopeCanvas = $("scope-canvas");
   const ctx = scopeCanvas.getContext("2d");
+  const mfccCanvas = $("mfcc-canvas");
+  const mctx = mfccCanvas ? mfccCanvas.getContext("2d") : null;
   const scopeColors = {
-    bg: "#070a0f", grid: "rgba(128, 145, 175, 0.2)",
+    bg: "#070a0f", grid: "rgba(128, 145, 175, 0.2)", muted: "#8b9bb4",
     accent: "#38bdf8", green: "#34d399", amber: "#fbbf24", violet: "#a78bfa", rose: "#fb7185",
   };
 
@@ -1493,6 +1606,7 @@
     const cs = getComputedStyle(document.documentElement);
     const g = (v, fb) => cs.getPropertyValue(v).trim() || fb;
     scopeColors.bg = g("--bg", "#070a0f");
+    scopeColors.muted = g("--muted", "#8b9bb4");
     scopeColors.accent = g("--accent", "#38bdf8");
     scopeColors.green = g("--green", "#34d399");
     scopeColors.amber = g("--amber", "#fbbf24");
@@ -1506,13 +1620,15 @@
     state.scope.pitch.fill(0);
     state.scope.cent.fill(0);
     state.scope.speed.fill(0);
+    state.scope.metaTrend.fill(0);
     state.scope.onset.fill(0);
+    state.scope.pendingOnset = false;
     state.scope.head = 0;
   }
 
   function drawScope() {
     const fCh = getFocusedStrip();
-    const an = fCh?.analyses || { loudness: true, onset: true, pitch: true, spectral: true, meta: true };
+    const an = fCh?.analyses || { loudness: true, onset: true, pitch: true, spectral: true, mfccMel: false, meta: true };
     const w = scopeCanvas.width;
     const h = scopeCanvas.height;
 
@@ -1529,10 +1645,20 @@
       ctx.stroke();
     }
 
+    // Subtle dB scale labels on the left axis whenever Loudness is enabled
+    if (an.loudness) {
+      ctx.fillStyle = scopeColors.muted;
+      ctx.font = "9px ui-monospace, Menlo, monospace";
+      ctx.fillText("0 dB", 4, 12);
+      ctx.fillText("-24", 4, h * 0.34);
+      ctx.fillText("-48", 4, h * 0.67);
+      ctx.fillText("-72", 4, h - 5);
+    }
+
     const sc = state.scope;
     const dx = w / (SCOPE_LEN - 1);
 
-    // Onset vertical markers (only if Onset analysis enabled!)
+    // Onset vertical markers (ONLY if Enveloppe & Attaques is enabled!)
     if (an.onset) {
       ctx.strokeStyle = scopeColors.rose;
       ctx.lineWidth = 1.5;
@@ -1548,25 +1674,102 @@
       }
     }
 
-    const drawTrace = (buf, color, lw = 1.6) => {
+    const drawTrace = (buf, color, lw = 1.6, dashed = false) => {
       ctx.strokeStyle = color;
       ctx.lineWidth = lw;
+      ctx.setLineDash(dashed ? [4, 3] : []);
       ctx.beginPath();
       for (let i = 0; i < SCOPE_LEN; i++) {
         const idx = (sc.head + i) % SCOPE_LEN;
         const x = i * dx;
-        const y = h - (clamp01(buf[idx]) * (h - 10) + 5);
+        const y = h - (clamp01(buf[idx]) * (h - 14) + 7);
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
+      ctx.setLineDash([]);
     };
 
-    if (an.onset) drawTrace(sc.env, scopeColors.green, 1.3);
-    if (an.meta) drawTrace(sc.speed, "#f472b6", 1.3);
-    if (an.pitch) drawTrace(sc.pitch, scopeColors.violet, 1.5);
+    if (an.onset) drawTrace(sc.env, scopeColors.green, 1.4);
+    if (an.meta) {
+      drawTrace(sc.metaTrend, "rgba(244, 114, 182, 0.7)", 1.3, true);
+      drawTrace(sc.speed, "#f472b6", 1.6);
+    }
+    if (an.pitch) drawTrace(sc.pitch, scopeColors.violet, 1.7);
     if (an.spectral) drawTrace(sc.cent, scopeColors.amber, 1.5);
     if (an.loudness) drawTrace(sc.loud, scopeColors.accent, 2.0);
+
+    // Live perceptive HUD overlay inside the graph (normalized to ONLY enabled analyses)
+    const hud = $("scope-hud");
+    if (hud) {
+      const ft = state.focusTelem;
+      const parts = [];
+      if (an.loudness) {
+        const dbTxt = ft.loudDb <= -119 ? "-∞ dB" : `${ft.loudDb.toFixed(1)} dB`;
+        parts.push(`<span style="color:var(--accent)">Vol ${dbTxt}</span>`);
+      }
+      if (an.pitch) {
+        const hz = ft.pitchMidi > 0 ? Math.round(440 * Math.pow(2, (ft.pitchMidi - 69) / 12)) : 0;
+        const pTxt = ft.pitchMidi > 0 ? `${midiToNote(ft.pitchMidi)} · ${ft.pitchMidi.toFixed(1)} (${hz} Hz)` : "—";
+        parts.push(`<span style="color:var(--violet)">Pitch ${pTxt}</span>`);
+      }
+      if (an.spectral && ft.centMidi > 0) {
+        parts.push(`<span style="color:var(--amber)">Cent ${ft.centMidi.toFixed(0)} MIDI</span>`);
+      }
+      if (an.meta) {
+        const arrow = ft.loudSlope > 0.54 ? "↗" : ft.loudSlope < 0.46 ? "↘" : "→";
+        parts.push(`<span style="color:#f472b6">Meta ${ft.onsetDensity.toFixed(1)}/s · ${ft.tempoBpm.toFixed(0)} BPM ${arrow}</span>`);
+      }
+      hud.innerHTML = parts.join("");
+      hud.classList.toggle("hidden", !parts.length);
+    }
+
+    if (an.mfccMel && mctx) drawMfccBars();
+  }
+
+  function drawMfccBars() {
+    const w = mfccCanvas.width;
+    const h = mfccCanvas.height;
+    mctx.fillStyle = scopeColors.bg;
+    mctx.fillRect(0, 0, w, h);
+
+    const midX = w * 0.52;
+    // Left half: 16 MelBands (0..1)
+    const melW = (midX - 24) / 16;
+    mctx.fillStyle = scopeColors.muted;
+    mctx.font = "9px ui-monospace, Menlo, monospace";
+    mctx.fillText("16 MelBands", 6, 11);
+    for (let i = 0; i < 16; i++) {
+      const v = clamp01(state.melVec[i]);
+      const bh = Math.max(2, v * (h - 18));
+      mctx.fillStyle = scopeColors.green;
+      mctx.fillRect(8 + i * melW, h - bh - 3, Math.max(2, melW - 3), bh);
+    }
+
+    // Divider
+    mctx.strokeStyle = scopeColors.grid;
+    mctx.beginPath();
+    mctx.moveTo(midX, 4);
+    mctx.lineTo(midX, h - 4);
+    mctx.stroke();
+
+    // Right half: 13 MFCC coefficients (bipolar around midline)
+    const mfccW = (w - midX - 18) / 13;
+    const zeroY = (h + 10) * 0.5;
+    mctx.fillStyle = scopeColors.muted;
+    mctx.fillText("13 MFCC", midX + 8, 11);
+    mctx.strokeStyle = scopeColors.grid;
+    mctx.beginPath();
+    mctx.moveTo(midX + 6, zeroY);
+    mctx.lineTo(w - 6, zeroY);
+    mctx.stroke();
+    for (let i = 0; i < 13; i++) {
+      const norm = Math.max(-1, Math.min(1, state.mfccVec[i] / 40.0));
+      const bh = norm * (h * 0.36);
+      mctx.fillStyle = norm >= 0 ? scopeColors.amber : scopeColors.violet;
+      if (bh >= 0) mctx.fillRect(midX + 8 + i * mfccW, zeroY - bh, Math.max(2, mfccW - 3), Math.max(1.5, bh));
+      else mctx.fillRect(midX + 8 + i * mfccW, zeroY, Math.max(2, mfccW - 3), Math.max(1.5, -bh));
+    }
   }
 
   function animationLoop(nowMs) {
@@ -1750,14 +1953,27 @@
       const fCh = getFocusedStrip();
       sendCmd("/ui/cmd/dsp/channel", [state.focusCh, fCh?.active ? 0 : 1]);
     });
+    const triggerTestSource = (enable) => {
+      const sel = $("test-mode-select").value || "0";
+      if (!enable) {
+        sendCmd("/ui/cmd/test/source", [state.focusCh, 0, 0, 440.0, 2.5]);
+      } else if (sel.startsWith("file:")) {
+        sendCmd("/ui/cmd/test/file", [state.focusCh, 1, sel.slice(5)]);
+      } else {
+        sendCmd("/ui/cmd/test/source", [state.focusCh, 1, Number(sel || 0), 440.0, 2.5]);
+      }
+    };
     $("btn-test-source").addEventListener("click", () => {
       const fCh = getFocusedStrip();
-      sendCmd("/ui/cmd/test/source", [state.focusCh, fCh?.testSource ? 0 : 1, Number($("test-mode-select").value || 0), 440.0, 2.5]);
+      triggerTestSource(!fCh?.testSource);
     });
     $("test-mode-select").addEventListener("change", () => {
       const fCh = getFocusedStrip();
-      if (fCh?.testSource) sendCmd("/ui/cmd/test/source", [state.focusCh, 1, Number($("test-mode-select").value || 0), 440.0, 2.5]);
+      if (fCh?.testSource) triggerTestSource(true);
     });
+    if ($("btn-refresh-samples")) {
+      $("btn-refresh-samples").addEventListener("click", () => sendCmd("/ui/cmd/test/files", []));
+    }
 
     // Step 2 & 3: All Preproc, Envelope & FluCoMa DSP parameters (saved/recalled Cue-by-Cue)
     Object.keys(DSP_PARAM_DEFAULTS).forEach((p) => {
@@ -1948,17 +2164,20 @@
         $("rt-mode").value = "rt";
       }
       if (!routeAddrManual) autoGenerateRouteAddress();
+      updateRouteModalHints();
     });
     ["rt-ch", "rt-target", "rt-mode"].forEach((id) => {
       $(id).addEventListener("change", () => {
         if (!routeAddrManual) autoGenerateRouteAddress();
+        updateRouteModalHints();
       });
     });
+    $("rt-onsetBehavior").addEventListener("change", updateRouteModalHints);
     $("btn-rt-save").addEventListener("click", () => {
       const ch = Number($("rt-ch").value || 1);
       const source = $("rt-source").value;
       const target = $("rt-target").value;
-      const mode = $("rt-mode").value;
+      const mode = source === "onset" ? "onset" : $("rt-mode").value;
       const id = $("rt-id").value || `ch${ch}_${source}_${target}_${Date.now().toString(36).slice(-3)}`;
       sendCmd("/ui/cmd/route/upsert", [JSON.stringify({
         id, ch, source, mode, target,
@@ -1967,6 +2186,8 @@
         outMax: Number($("rt-outMax").value || 1),
         raw: $("rt-raw").checked,
         gate: $("rt-gate").checked,
+        onsetBehavior: $("rt-onsetBehavior").value || "bang",
+        pulseMs: Number($("rt-pulseMs").value || 50),
       })]);
       $("route-modal").classList.add("hidden");
     });

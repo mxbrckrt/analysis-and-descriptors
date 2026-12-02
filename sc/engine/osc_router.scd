@@ -112,17 +112,23 @@
 			};
 			var rid = get.value(\id, "route_" ++ self[\routes].size).asString;
 			var existing = self[\routes][rid];
+			var srcStr = get.value(\source, "loudnessDb").asString;
+			var rawMode = get.value(\mode, if (srcStr == "onset") { "onset" } { "rt" }).asSymbol;
+			var normMode = if (srcStr == "onset") { \onset } { rawMode };
 			var r = IdentityDictionary[
 				\id -> rid,
 				\ch -> get.value(\ch, 1).asInteger,
-				\source -> get.value(\source, "loudnessDb").asString,
-				\mode -> get.value(\mode, "rt").asSymbol, // \rt, \snapshot, \onset
+				\source -> srcStr,
+				\mode -> normMode, // \rt, \snapshot, \onset
 				\target -> get.value(\target, "default").asString,
 				\address -> get.value(\address, "/ad/ch1/val").asString,
 				\gate -> get.value(\gate, true).asBoolean,
 				\raw -> get.value(\raw, false).asBoolean,
 				\outMin -> get.value(\outMin, 0.0).asFloat,
 				\outMax -> get.value(\outMax, 1.0).asFloat,
+				\onsetBehavior -> get.value(\onsetBehavior, "bang").asSymbol, // \bang, \pulse, \toggle
+				\pulseMs -> get.value(\pulseMs, 50.0).asFloat.clip(10.0, 2000.0),
+				\toggleState -> if (existing.notNil) { existing[\toggleState] ?? { false } } { false },
 				\deadband -> get.value(\deadband, nil),
 				\maxRateHz -> get.value(\maxRateHz, nil),
 				\lastSentTime -> if (existing.notNil) { existing[\lastSentTime] } { -999.0 },
@@ -290,12 +296,42 @@
 
 		// --- Pipeline Event Handlers ---
 
-		// Continuous RT frame handler (enforces OSC Gate + per-target rate-limit + deadband)
-		~handleFrame = { |self, ch, streamSym, data, chState, now|
+		// Check whether the logical analysis module owning `srcStr` is enabled on the strip
+		~prAnalysisActiveForSource = { |self, srcStr, analysesDict|
+			if (analysesDict.isNil) {
+				true
+			} {
+				var modKey = if (["loudnessDb", "truePeakDb", "loudnessDeriv", "rmsDb", "peakDb"].includesEqual(srcStr)) {
+					\loudness
+				} {
+					if (["grainerEnv", "onset", "onset_detail"].includesEqual(srcStr)) {
+						\onset
+					} {
+						if (["pitchMidi", "pitchHz", "pitchConf", "pitchHeld"].includesEqual(srcStr)) {
+							\pitch
+						} {
+							if (["mfcc", "mel"].includesEqual(srcStr)) {
+								\mfccMel
+							} {
+								if (["centroid", "spread", "skewness", "kurtosis", "rolloffLow", "rolloffMid", "rolloffHigh", "flatness", "crest", "novelty", "centroidDeriv", "flatnessDeriv"].includesEqual(srcStr)) {
+									\spectral
+								} {
+									\meta
+								}
+							}
+						}
+					}
+				};
+				analysesDict[modKey] !== false
+			}
+		};
+
+		// Continuous RT frame handler (enforces OSC Gate + active analysis + rate-limit + deadband)
+		~handleFrame = { |self, ch, streamSym, data, chState, now, analysesDict = nil|
 			now = now ?? { Main.elapsedTime };
 
 			self[\routes].keysValuesDo { |rid, r|
-				if ((r[\ch] == ch) and: { r[\mode] == \rt } and: { self.prStreamMatchesSource(streamSym, r[\source]) }) {
+				if ((r[\ch] == ch) and: { r[\mode] == \rt } and: { self.prStreamMatchesSource(streamSym, r[\source]) } and: { self.prAnalysisActiveForSource(r[\source], analysesDict) }) {
 					if (r[\gate].not) {
 						self[\stats][\droppedGate] = self[\stats][\droppedGate] + 1;
 					} {
@@ -343,18 +379,37 @@
 		};
 
 		// Immediate onset trigger handler (bypasses continuous rate-limiter & deadband!)
+		// Supports 3 behaviors per route:
+		//   - \bang   : sends single [1] per attack (Max, QLab, sequencers)
+		//   - \pulse  : synth-style gate — sends [1], then auto-returns [0] after pulseMs (Resolume/TD/DMX)
+		//   - \toggle : alternates [1] / [0] on each attack
 		~handleOnset = { |self, ch, onsetEvt, speedSt|
 			self[\routes].keysValuesDo { |rid, r|
-				if ((r[\ch] == ch) and: { r[\mode] == \onset }) {
+				if ((r[\ch] == ch) and: { (r[\mode] == \onset) or: { r[\source] == "onset" } }) {
 					if (r[\gate].not) {
 						self[\stats][\droppedGate] = self[\stats][\droppedGate] + 1;
 					} {
-						var payload = if (r[\source] == "onset_detail") {
-							[1, onsetEvt[\loudnessDb].asFloat, onsetEvt[\grainerEnv].asFloat]
+						var beh = r[\onsetBehavior] ?? { \bang };
+						if (beh == \toggle) {
+							r[\toggleState] = (r[\toggleState] ?? { false }).not;
+							self.sendOneShot(r[\target], r[\address], [if (r[\toggleState]) { 1 } { 0 }], \onset);
 						} {
-							[1]
+							var payload = if (r[\source] == "onset_detail") {
+								[1, onsetEvt[\loudnessDb].asFloat, onsetEvt[\grainerEnv].asFloat]
+							} {
+								[1]
+							};
+							self.sendOneShot(r[\target], r[\address], payload, \onset);
+							if (beh == \pulse) {
+								var durSec = (r[\pulseMs] ?? { 50.0 }).asFloat.clip(10.0, 2000.0) * 0.001;
+								var tgt = r[\target];
+								var adr = r[\address];
+								SystemClock.sched(durSec, {
+									self.sendOneShot(tgt, adr, [0], \onset);
+									nil
+								});
+							};
 						};
-						self.sendOneShot(r[\target], r[\address], payload, \onset);
 					};
 				};
 			};

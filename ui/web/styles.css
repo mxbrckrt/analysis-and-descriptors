@@ -460,7 +460,47 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   border-radius: 6px;
   overflow: hidden;
 }
-#scope-canvas { display: block; width: 100%; height: 115px; }
+#scope-canvas { display: block; width: 100%; height: 132px; }
+.mfcc-canvas {
+  display: block;
+  width: 100%;
+  height: 62px;
+  border-top: 1px solid var(--border);
+}
+.scope-hud {
+  position: absolute;
+  top: 5px;
+  left: 38px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  background: rgba(11, 14, 20, 0.78);
+  padding: 2px 7px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.abox-subdoc {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 6px 8px;
+}
+.abox-subdoc code { font-family: var(--font-mono); color: var(--accent); font-size: 10px; }
+.route-pause-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  background: rgba(251, 191, 36, 0.2);
+  color: var(--amber);
+}
 .scope-legend {
   position: absolute;
   top: 5px;

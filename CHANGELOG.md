@@ -2,6 +2,23 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.2.3] - 2026-12-02
+### Comportements Onset (Bang / Gate 1→0 / Toggle), Menu Route Normalisé 1–6, Graphe Enrichi (dB / Pitch / Meta / MFCC) & Lecteur Audio Test
+- **Fiabilisation & comportements d'attaque (`onsetBehavior`)** (`sc/engine/osc_router.scd`, `cuelist.scd`, `ui_server.scd`, `ui/web/`) :
+  - Normalisation automatique côté moteur (`source == "onset"` → `mode = \onset`) pour garantir qu'une route Onset ne soit jamais silencieuse par erreur de mode.
+  - 3 comportements configurables par route Onset : **`Bang (1)`** (Max, QLab, séquenceurs), **`Trigger / Gate synthé (1 → 0)`** avec durée `pulseMs` réglable (`10..2000 ms`, idéal Resolume/TouchDesigner/DMX), et **`Toggle (0 ↔ 1)`** (sauvés dans les Cuelists JSON).
+- **Rappel clair sur `OSC Gate ouvert` & mise en pause réelle** (`sc/engine/osc_router.scd`, `dsp_manager.scd`, `cuelist.scd`, `ui/web/`) :
+  - Décocher un module d'analyse sur une tranche met effectivement en pause ses routes OSC et bloque les onsets fantômes.
+  - Note explicative + alerte live dans la modale Route OSC et badges **`⏸ Tranche OFF`** / **`⏸ Analyse OFF`** dans la table des routes.
+- **Normalisation 1–6 de l'ordre & des noms** entre les cartes d'analyse de la page principale et le menu `#rt-source` de la modale Route OSC (`1. Volume / Loudness`, `2. Enveloppe & Attaques`, `3. Hauteur / Pitch`, `4. Spectre & Timbre`, `5. MFCC (13) & Bandes Mel (16)`, `6. Méta-descripteurs`).
+- **Graphe indicatif normalisé & enrichi** (`sc/engine/ui_server.scd`, `ui/web/app.js`, `index.html`, `styles.css`) :
+  - Échelle **dB** sur l'axe gauche + HUD live (`Vol dB`, `Pitch Note · MIDI · Hz`, `Centroid MIDI`, `Meta evts/s · BPM · ↗/↘`) filtré uniquement selon les analyses actives ; suppression des onsets fantômes quand le module est OFF.
+  - **Méta-descripteurs** : tracé conjoint de la vitesse (`speed`) et de la tendance moyenne (`loudMean` en pointillé) pour rester visible même sur sons tenus.
+  - **MFCC (13) & Bandes Mel (16)** : paramètres FluCoMa exposés (`mfccMinFreq`, `mfccMaxFreq`, `mfccStartCoeff`, `melScale`), flux `/ui/telem/mfcc` (15 Hz) et graphe en barres dédié (`#mfcc-canvas`) affiché automatiquement quand MFCC est ON.
+- **Documentation enrichie sur `4. Spectre & Timbre`** (glossaire clair dans le sous-menu `⚙` expliquant Centroid, Spread, Flatness, Rolloffs, Crest, Novelty et ses 5 algorithmes).
+- **Lecteur de fichier audio test silencieux** (`sc/synthdefs/ad_synthdefs.scd` `\ad_file_player`, `dsp_manager.scd`, `ui_server.scd`, dossier [`audio_samples/`](audio_samples/README.txt)) : lit en boucle tout `.wav`/`.aif`/`.aiff` déposé dans `audio_samples/` directement depuis le menu Test de l'étape 1.
+- Vérification : audit i18n (`I18N_V023_OK`), `node --check`, `py_compile`, JSON (`json.tool`) et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **42/42 PASS** (incluant onset `pulse` 1→0, télémétrie MFCC 30 floats et lecture WAV 440 Hz → 69.10 MIDI).
+
 ## [0.2.2] - 2026-12-02
 ### Traduction Intégrale FR/EN (Menus, Modales, Pop-ups & Toasts) + Formatage OSC Sémantique Automatique
 - **Couverture i18n FR/EN à 100 %** (`ui/web/i18n.js`, `index.html`, `app.js`) :
