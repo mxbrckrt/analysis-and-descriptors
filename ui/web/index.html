@@ -21,21 +21,36 @@
       </div>
 
       <div class="topbar-center">
-        <button class="btn btn-sm is-on" id="btn-toggle-diagram" data-i18n-title="tipDiagram" title="Afficher ou masquer le bloc-diagramme du signal">
+        <div class="mode-switch" role="group" aria-label="Workspace mode" data-i18n-title="tipWorkspaceMode">
+          <button class="mode-btn active" id="btn-mode-edit" data-i18n="modeEdit">✎ Edit</button>
+          <button class="mode-btn" id="btn-mode-show" data-i18n="modeShow">🎬 Show</button>
+        </div>
+        <button class="btn btn-sm is-on edit-only" id="btn-toggle-diagram" data-i18n-title="tipDiagram" title="Afficher ou masquer le bloc-diagramme du signal">
           Schéma : <strong>ON</strong>
         </button>
-        <button class="btn btn-sm is-on" id="btn-toggle-graphs" data-i18n-title="tipGraphs" title="Afficher ou masquer totalement le graphe indicatif">
+        <button class="btn btn-sm is-on edit-only" id="btn-toggle-graphs" data-i18n-title="tipGraphs" title="Afficher ou masquer totalement le graphe indicatif">
           Graphes : <strong>ON</strong>
         </button>
         <button class="btn btn-sm" id="btn-setup" data-i18n="btnSetup">⚙ Audio &amp; Réseau</button>
         <button class="btn btn-sm" id="btn-concepts" data-i18n="btnConcepts">ⓘ Concepts &amp; Sources</button>
         <button class="btn btn-sm" id="btn-help" data-i18n="btnHelp">? Aide</button>
         <select id="theme-select" class="theme-select" data-i18n-title="tipTheme" title="Thème visuel de l'interface (sans impact audio)">
-          <option value="default" data-i18n="themeDefault">Thème : Stage Dark</option>
-          <option value="ableton" data-i18n="themeAbleton">Thème : Ableton Live</option>
-          <option value="max" data-i18n="themeMax">Thème : Max / MSP</option>
-          <option value="fl" data-i18n="themeFl">Thème : FL Studio</option>
-          <option value="reaper" data-i18n="themeReaper">Thème : Reaper</option>
+          <optgroup data-i18n-label="grpThemeDaw" label="Studio / DAW">
+            <option value="default" data-i18n="themeDefault">Stage Dark</option>
+            <option value="ableton" data-i18n="themeAbleton">Ableton Live</option>
+            <option value="max" data-i18n="themeMax">Max / MSP</option>
+            <option value="fl" data-i18n="themeFl">FL Studio</option>
+            <option value="reaper" data-i18n="themeReaper">Reaper</option>
+            <option value="touchosc" data-i18n="themeTouchOsc">TouchOSC</option>
+          </optgroup>
+          <optgroup data-i18n-label="grpThemeFun" label="Modern &amp; Fun">
+            <option value="synthwave" data-i18n="themeSynthwave">✨ Synthwave 80s</option>
+            <option value="op1" data-i18n="themeOp1">🎛 OP-1 (Light)</option>
+            <option value="cyberpunk" data-i18n="themeCyberpunk">⚡ Cyberpunk</option>
+            <option value="matrix" data-i18n="themeMatrix">🟩 Matrix CRT</option>
+            <option value="matcha" data-i18n="themeMatcha">🍵 Matcha Studio</option>
+            <option value="gameboy" data-i18n="themeGameboy">👾 Game Boy LCD</option>
+          </optgroup>
         </select>
         <div class="lang-switch" role="group" aria-label="Language">
           <button class="lang-btn active" id="btn-lang-fr" data-lang="fr">FR</button>
@@ -71,9 +86,10 @@
         <!-- ALL CUELIST FILE ACTIONS GROUPED HERE -->
         <div class="cuelist-filebar">
           <button class="btn btn-xs" id="btn-cuelist-load" data-i18n-title="tipLoad" title="Charger une Cuelist depuis le dossier cues/">📂 Charger…</button>
-          <button class="btn btn-xs" id="btn-cuelist-save" data-i18n-title="tipSave" title="Enregistrer dans le fichier courant">💾 Sauver</button>
-          <button class="btn btn-xs" id="btn-cuelist-saveas" data-i18n-title="tipSaveAs" title="Enregistrer sous un nouveau nom dans cues/">Enreg. sous…</button>
-          <button class="btn btn-xs btn-danger-soft" id="btn-cuelist-clear" data-i18n-title="tipClear" title="Vider toute la Cuelist">🗑 Vider</button>
+          <button class="btn btn-xs edit-only" id="btn-cuelist-save" data-i18n-title="tipSave" title="Enregistrer dans le fichier courant">💾 Sauver</button>
+          <button class="btn btn-xs edit-only" id="btn-cuelist-saveas" data-i18n-title="tipSaveAs" title="Enregistrer sous un nouveau nom dans cues/">Enreg. sous…</button>
+          <button class="btn btn-xs btn-danger-soft edit-only" id="btn-cuelist-clear" data-i18n-title="tipClear" title="Vider toute la Cuelist">🗑 Vider</button>
+          <span class="show-only show-lock-badge" data-i18n="showLockBadge">🔒 Mode Show (édition verrouillée)</span>
         </div>
 
         <!-- TRANSPORT -->
@@ -89,7 +105,7 @@
         </div>
 
         <!-- CUE CREATION / FULL CAPTURE -->
-        <div class="cue-editbar">
+        <div class="cue-editbar edit-only">
           <button class="btn btn-accent btn-xs" id="btn-cue-new" data-i18n-title="tipNewCue" title="Créer une Cue en mémorisant toutes les tranches actives, leurs analyses, paramètres et OSC Gates">
             + Nouvelle Cue
           </button>
@@ -99,15 +115,32 @@
         </div>
 
         <div class="active-cue-mini">
-          <span class="kicker">ACTIVE :</span>
-          <strong id="active-cue-label">Aucune</strong>
-          <span class="muted-sm" id="cue-details"></span>
+          <div class="active-cue-top">
+            <div>
+              <span class="kicker">ACTIVE :</span>
+              <strong id="active-cue-label">Aucune</strong>
+              <span class="muted-sm" id="cue-details"></span>
+            </div>
+            <div class="show-only show-next-box">
+              <span class="kicker" data-i18n="nextKicker">SUIVANTE :</span>
+              <strong id="next-cue-label">—</strong>
+            </div>
+          </div>
           <div class="fade-bar-track hidden" id="fade-bar-track">
             <div class="fade-bar-fill" id="fade-bar-fill"></div>
           </div>
         </div>
 
         <div id="cuelist-items" class="cuelist-items"></div>
+
+        <!-- SHOW MODE LIVE STRIP METERS FOOTER -->
+        <div class="show-only show-meters-footer">
+          <div class="show-meters-head">
+            <span class="muted-sm" data-i18n="showMetersTitle">Signaux entrants actifs (lecture seule)</span>
+            <span class="muted-sm" id="show-shortcut-hint" data-i18n="showShortcutHint">Espace / → : Suiv. · ← : Préc.</span>
+          </div>
+          <div id="show-meters-row" class="show-meters-row"></div>
+        </div>
       </aside>
 
       <!-- RIGHT COLUMN (~67%): CONSOLE CHANNEL STRIP WORKFLOW -->
@@ -751,8 +784,12 @@
               <div id="all-routes-table" class="routes-table"></div>
               <div id="osc-mon-drawer" class="osc-mon-drawer hidden">
                 <div class="osc-mon-head">
-                  <span class="muted-sm" data-i18n="oscMonTitle">Flux OSC sortant en direct (50 derniers)</span>
+                  <span class="muted-sm" data-i18n="oscMonTitle">Moniteur OSC (sans autoscroll)</span>
                   <div class="stage-actions">
+                    <select id="osc-mon-mode" class="osc-mon-select" data-i18n-title="tipOscMonMode">
+                      <option value="page" data-i18n="optOscPage">Page (12 lignes · auto-clear)</option>
+                      <option value="table" data-i18n="optOscTable">Valeurs Live (1 ligne / adresse)</option>
+                    </select>
                     <button class="btn btn-xs btn-accent" id="btn-osc-ping" data-i18n="btnOscPing" data-i18n-title="tipOscPing">⚡ Ping Test</button>
                     <button class="btn btn-xs" id="btn-osc-mon-pause" data-i18n="btnPause">⏸ Pause</button>
                     <button class="btn btn-xs" id="btn-osc-mon-clear" data-i18n="btnClearLog">Effacer</button>

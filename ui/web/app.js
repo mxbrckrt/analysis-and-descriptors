@@ -116,6 +116,7 @@
   const state = {
     lang: localStorage.getItem("ad_lang") === "en" ? "en" : "fr",
     theme: localStorage.getItem("ad_theme") || "default",
+    workspaceMode: localStorage.getItem("ad_mode") === "show" ? "show" : "edit",
     diagramVisible: localStorage.getItem("ad_diagram") !== "off",
     connected: false,
     shuttingDown: false,
@@ -130,7 +131,12 @@
     condDrawerOpen: false,
     oscMonOpen: false,
     oscMonPaused: false,
-    oscLogLines: [],
+    oscMonMode: localStorage.getItem("ad_osc_mon_mode") === "table" ? "table" : "page",
+    oscPageLines: [],
+    oscTable: {},
+    oscTotalLogged: 0,
+    oscLastRtLogMs: 0,
+    oscLastRenderMs: 0,
     fadeHideTimer: null,
     cpuAvg: 0,
     udpTotalRate: 0,
@@ -662,7 +668,12 @@
       ? `fade ${activeCue.fadeTime ?? 0}s${activeCue.autoFollowSec ? " · auto " + activeCue.autoFollowSec + "s" : ""}${activeCue.audioTriggers?.length ? " · " + activeCue.audioTriggers.length + " " + t("audioTrigUnit") : ""}`
       : "";
 
+    const nextIdx = snap.currentCueIndex !== null && snap.currentCueIndex !== undefined ? snap.currentCueIndex + 1 : 0;
+    const nextCue = snap.cues?.[nextIdx] || null;
+    if ($("next-cue-label")) $("next-cue-label").textContent = nextCue ? nextCue.name : "—";
+
     renderCuelist(snap.cues || [], snap.currentCueIndex);
+    renderShowMeters(snap.channels || []);
     renderStripTabs(snap.channels || []);
     renderFocusedStrip();
     renderTargetsBar(snap.targets || []);
@@ -702,7 +713,7 @@
       btns.className = "cue-row-btns";
 
       const upBtn = document.createElement("button");
-      upBtn.className = "btn btn-xs";
+      upBtn.className = "btn btn-xs cue-edit-btn";
       upBtn.textContent = "↑";
       upBtn.title = t("tipCueUp");
       upBtn.disabled = idx === 0;
@@ -712,7 +723,7 @@
       });
 
       const dnBtn = document.createElement("button");
-      dnBtn.className = "btn btn-xs";
+      dnBtn.className = "btn btn-xs cue-edit-btn";
       dnBtn.textContent = "↓";
       dnBtn.title = t("tipCueDown");
       dnBtn.disabled = idx >= cues.length - 1;
@@ -722,7 +733,7 @@
       });
 
       const dupBtn = document.createElement("button");
-      dupBtn.className = "btn btn-xs";
+      dupBtn.className = "btn btn-xs cue-edit-btn";
       dupBtn.textContent = "⧉";
       dupBtn.title = t("tipCueDup");
       dupBtn.addEventListener("click", (e) => {
@@ -731,7 +742,7 @@
       });
 
       const editBtn = document.createElement("button");
-      editBtn.className = "btn btn-xs";
+      editBtn.className = "btn btn-xs cue-edit-btn";
       editBtn.textContent = "✎";
       editBtn.title = t("tipCueEdit");
       editBtn.addEventListener("click", (e) => {
@@ -749,7 +760,7 @@
       });
 
       const delBtn = document.createElement("button");
-      delBtn.className = "btn btn-xs";
+      delBtn.className = "btn btn-xs cue-edit-btn";
       delBtn.textContent = "✕";
       delBtn.title = t("tipCueDel");
       delBtn.addEventListener("click", (e) => {
@@ -776,6 +787,26 @@
         goCue(idx);
       });
       list.appendChild(row);
+    });
+  }
+
+  function renderShowMeters(channels) {
+    const wrap = $("show-meters-row");
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    const activeChs = channels.filter((c) => c.active);
+    const list = activeChs.length ? activeChs : channels.slice(0, 1);
+    list.forEach((c) => {
+      const chip = document.createElement("div");
+      chip.className = "show-meter-chip";
+      chip.innerHTML = `
+        <div class="sm-top">
+          <strong>${formatStripDisplayName(c)}</strong>
+          <span class="ch-onset-led" id="sm-led-${c.ch}"></span>
+        </div>
+        <div class="ch-meter-track"><div class="ch-meter-fill" id="sm-fill-${c.ch}"></div></div>
+      `;
+      wrap.appendChild(chip);
     });
   }
 
@@ -1379,35 +1410,66 @@
     }
   }
 
+  const OSC_PAGE_SIZE = 12;
+
   function updateOscMonButtonLabel() {
     const btn = $("btn-toggle-osc-mon");
     if (!btn) return;
     const base = t("btnToggleOscMon").replace(/\s*▾$/, "");
-    const n = state.oscLogLines.length;
-    btn.textContent = n > 0 ? `${base} (${n}) ▾` : `${base} ▾`;
+    const n = state.oscTotalLogged;
+    btn.textContent = n > 0 ? `${base} (${n > 999 ? "999+" : n}) ▾` : `${base} ▾`;
   }
 
   function appendOscLog(tid, addr, kind, argStr) {
+    const nowMs = performance.now();
     const now = new Date();
     const ts = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
-    state.oscLogLines.push({ ts, tid, addr, kind, argStr });
-    if (state.oscLogLines.length > 50) state.oscLogLines.shift();
+    state.oscTotalLogged += 1;
+
+    // Always update live per-address table (1 fixed row per target+address)
+    const key = `${tid}|${addr}`;
+    const prev = state.oscTable[key];
+    state.oscTable[key] = {
+      tid, addr, kind, argStr, ts,
+      count: (prev?.count || 0) + 1,
+    };
+
+    // Page mode (auto-clear every 12 lines, zero autoscroll, human-readable ~6/s max for RT; priority always immediate)
+    const isPrio = kind !== "rt";
+    if (isPrio || (nowMs - state.oscLastRtLogMs) >= 165) {
+      if (!isPrio) state.oscLastRtLogMs = nowMs;
+      if (state.oscPageLines.length >= OSC_PAGE_SIZE) {
+        state.oscPageLines = [];
+      }
+      state.oscPageLines.push({ ts, tid, addr, kind, argStr });
+    }
+
     updateOscMonButtonLabel();
-    if (state.oscMonOpen) renderOscMonitor();
+    if (state.oscMonOpen && (isPrio || (nowMs - state.oscLastRenderMs) >= 100)) {
+      state.oscLastRenderMs = nowMs;
+      renderOscMonitor();
+    }
   }
 
   function renderOscMonitor() {
     const box = $("osc-monitor");
     if (!box) return;
-    if (!state.oscLogLines.length) {
+    if (state.oscTotalLogged === 0) {
       const hasRoutes = (state.snapshot?.routes?.length || 0) > 0;
       box.innerHTML = `<div class="osc-mon-empty">${hasRoutes ? t("oscMonEmptyWaiting") : t("oscMonEmptyNoRoutes")}</div>`;
       return;
     }
-    box.innerHTML = state.oscLogLines
+    if (state.oscMonMode === "table") {
+      const rows = Object.values(state.oscTable).sort((a, b) => a.addr.localeCompare(b.addr));
+      box.innerHTML = rows
+        .map((r) => `<div class="osc-table-row"><span class="osc-tg">${r.tid}</span><span class="osc-addr">${r.addr}</span><span class="osc-val">${r.argStr}</span><span class="osc-cnt">×${r.count}</span></div>`)
+        .join("");
+      return;
+    }
+    // Page mode: fixed 12-line page, fills top-to-bottom then auto-clears (NO autoscroll!)
+    box.innerHTML = state.oscPageLines
       .map((l) => `<div class="osc-log-line"><span style="color:var(--muted)">${l.ts}</span> [<span class="osc-tg">${l.tid}</span>] <span class="osc-addr">${l.addr}</span> <span class="osc-val">${l.argStr}</span></div>`)
       .join("");
-    box.scrollTop = box.scrollHeight;
   }
 
   function parseCsvArgs(str) {
@@ -1790,7 +1852,18 @@
     $("ro-cent").textContent = ft.centMidi > 0 ? `${ft.centMidi.toFixed(0)} MIDI · ${ft.flatDb.toFixed(0)} dB` : "—";
     $("ro-speed").textContent = `${ft.onsetDensity.toFixed(1)}/s · ${ft.tempoBpm.toFixed(0)} BPM`;
 
-    if (state.graphsVisible) drawScope();
+    if (state.workspaceMode === "show") {
+      for (let ch = 1; ch <= NUM_STRIPS; ch++) {
+        const fill = $(`sm-fill-${ch}`);
+        const led = $(`sm-led-${ch}`);
+        if (!fill) continue;
+        const o = state.overview[ch - 1];
+        fill.style.width = `${(clamp01((o.rmsDb + 72) / 72) * 100).toFixed(1)}%`;
+        if (led) led.classList.toggle("flash", nowMs < o.onsetFlashUntil);
+      }
+    } else if (state.graphsVisible) {
+      drawScope();
+    }
     requestAnimationFrame(animationLoop);
   }
 
@@ -1807,6 +1880,18 @@
   function goCue(idx) { sendCmd("/ui/cmd/cue/go", [idx, getFadeArg()]); }
 
   function wireControls() {
+    // Workspace Mode switcher (Edit vs Show, persisted in localStorage)
+    const applyWorkspaceMode = (mode) => {
+      state.workspaceMode = mode === "show" ? "show" : "edit";
+      localStorage.setItem("ad_mode", state.workspaceMode);
+      document.body.classList.toggle("mode-show", state.workspaceMode === "show");
+      if ($("btn-mode-edit")) $("btn-mode-edit").classList.toggle("active", state.workspaceMode === "edit");
+      if ($("btn-mode-show")) $("btn-mode-show").classList.toggle("active", state.workspaceMode === "show");
+    };
+    applyWorkspaceMode(state.workspaceMode);
+    if ($("btn-mode-edit")) $("btn-mode-edit").addEventListener("click", () => applyWorkspaceMode("edit"));
+    if ($("btn-mode-show")) $("btn-mode-show").addEventListener("click", () => applyWorkspaceMode("show"));
+
     // Language switcher (FR | EN, persisted in localStorage)
     ["fr", "en"].forEach((code) => {
       $(`btn-lang-${code}`).addEventListener("click", () => {
@@ -2076,7 +2161,15 @@
       sendCmd("/ui/cmd/cond/set", [state.focusCh, "_channel", JSON.stringify({ pitchConfThresh: v })]);
     });
 
-    // Step 5: Collapsible Live OSC Monitor Drawer
+    // Step 5: Collapsible Live OSC Monitor Drawer (Page auto-clear / Live Table — ZERO autoscroll)
+    if ($("osc-mon-mode")) {
+      $("osc-mon-mode").value = state.oscMonMode;
+      $("osc-mon-mode").addEventListener("change", (e) => {
+        state.oscMonMode = e.target.value === "table" ? "table" : "page";
+        localStorage.setItem("ad_osc_mon_mode", state.oscMonMode);
+        renderOscMonitor();
+      });
+    }
     $("btn-toggle-osc-mon").addEventListener("click", () => {
       state.oscMonOpen = !state.oscMonOpen;
       $("osc-mon-drawer").classList.toggle("hidden", !state.oscMonOpen);
@@ -2092,7 +2185,9 @@
       $("btn-osc-mon-pause").classList.toggle("is-on", state.oscMonPaused);
     });
     $("btn-osc-mon-clear").addEventListener("click", () => {
-      state.oscLogLines = [];
+      state.oscPageLines = [];
+      state.oscTable = {};
+      state.oscTotalLogged = 0;
       updateOscMonButtonLabel();
       renderOscMonitor();
     });

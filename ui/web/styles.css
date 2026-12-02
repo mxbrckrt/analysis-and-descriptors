@@ -1165,3 +1165,361 @@ html[data-theme="reaper"] .diag-box { fill: #212429; stroke: #484f5a; }
 html[data-theme="reaper"] .diag-val { fill: #2dd4bf; }
 html[data-theme="reaper"] .scope-wrap,
 html[data-theme="reaper"] .osc-monitor-log { background: #131517; }
+
+/* 4b. TOUCHOSC — Pure OLED black, bold 2px solid color-coded tactile outlines */
+html[data-theme="touchosc"] {
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --surface-2: #121212;
+  --surface-3: #1c1c1c;
+  --border: #2c2c2c;
+  --text: #ffffff;
+  --muted: #9a9a9a;
+  --accent: #ff2e2e;
+  --green: #00e676;
+  --amber: #ffab00;
+  --violet: #00d2ff;
+  --rose: #ff2e2e;
+}
+html[data-theme="touchosc"] .panel {
+  border: 2px solid #2e2e2e;
+  border-radius: 6px;
+}
+html[data-theme="touchosc"] .btn {
+  background: #000;
+  border: 2px solid #00d2ff;
+  color: #00d2ff;
+  border-radius: 6px;
+}
+html[data-theme="touchosc"] .btn:hover { background: rgba(0, 210, 255, 0.16); }
+html[data-theme="touchosc"] .btn-primary { background: rgba(255, 46, 46, 0.22); border-color: #ff2e2e; color: #ff6b6b; }
+html[data-theme="touchosc"] .btn-accent { background: rgba(0, 230, 118, 0.18); border-color: #00e676; color: #00e676; }
+html[data-theme="touchosc"] .btn-danger { background: rgba(255, 46, 46, 0.28); border-color: #ff2e2e; color: #fff; }
+html[data-theme="touchosc"] .btn.is-on { background: rgba(0, 230, 118, 0.25); border-color: #00e676; color: #00e676; }
+html[data-theme="touchosc"] .analysis-box.enabled { border: 2px solid #ffab00; }
+html[data-theme="touchosc"] .cue-row.active { background: rgba(255, 46, 46, 0.22); border: 2px solid #ff2e2e; }
+html[data-theme="touchosc"] .step-num { background: #ff2e2e; color: #fff; border-radius: 4px; }
+html[data-theme="touchosc"] .diag-box { fill: #000; stroke: #00d2ff; stroke-width: 2; }
+html[data-theme="touchosc"] .diag-val { fill: #ffab00; }
+html[data-theme="touchosc"] .scope-wrap,
+html[data-theme="touchosc"] .osc-monitor-log { background: #000; border: 2px solid #ffab00; }
+
+/* ========================================================================= */
+/* MODERN & FUN CSS THEMES                                                   */
+/* ========================================================================= */
+
+/* 5. SYNTHWAVE 80s — Twilight purple, hot magenta & laser cyan neon glow */
+html[data-theme="synthwave"] {
+  --bg: #110822;
+  --surface: #1b0e36;
+  --surface-2: #26144a;
+  --surface-3: #361d66;
+  --border: #5a2d9c;
+  --text: #fdf4ff;
+  --muted: #c4a7e7;
+  --accent: #00f5ff;
+  --green: #22f59e;
+  --amber: #ffbe0b;
+  --violet: #ff2e97;
+  --rose: #ff2e97;
+}
+html[data-theme="synthwave"] body {
+  background: radial-gradient(circle at 20% 0%, #2a0d54 0%, #110822 55%, #090414 100%);
+}
+html[data-theme="synthwave"] .panel {
+  box-shadow: 0 0 18px rgba(255, 46, 151, 0.08), inset 0 1px 0 rgba(0, 245, 255, 0.14);
+}
+html[data-theme="synthwave"] .btn-primary { background: linear-gradient(135deg, #ff2e97, #9b2cff); border-color: #ff6ec7; color: #fff; }
+html[data-theme="synthwave"] .btn-accent { background: linear-gradient(135deg, #00b4d8, #00f5ff); border-color: #67f9ff; color: #0a0418; }
+html[data-theme="synthwave"] .step-num { background: linear-gradient(135deg, #ff2e97, #00f5ff); color: #0a0418; }
+html[data-theme="synthwave"] .diag-box { fill: #190d31; stroke: #6b34b8; }
+html[data-theme="synthwave"] .diag-val { fill: #00f5ff; }
+html[data-theme="synthwave"] .scope-wrap,
+html[data-theme="synthwave"] .osc-monitor-log { background: #0a0417; border-color: #7c3aed; }
+
+/* 6. TEENAGE ENGINEERING OP-1 (LIGHT) — Warm aluminum, stark ink, playful primary colors */
+html[data-theme="op1"] {
+  --bg: #ecebe4;
+  --surface: #f7f6f1;
+  --surface-2: #e4e2d8;
+  --surface-3: #d6d3c6;
+  --border: #c4c0b2;
+  --text: #18181b;
+  --muted: #5b5952;
+  --accent: #2563eb;
+  --green: #059669;
+  --amber: #d97706;
+  --violet: #7c3aed;
+  --rose: #dc2626;
+}
+html[data-theme="op1"] .panel {
+  border-radius: 12px;
+  box-shadow: 0 2px 6px rgba(24, 24, 27, 0.06);
+}
+html[data-theme="op1"] .btn { border-radius: 999px; color: #18181b; }
+html[data-theme="op1"] .btn-primary { background: #ef4444; border-color: #dc2626; color: #fff; }
+html[data-theme="op1"] .btn-accent { background: #2563eb; border-color: #1d4ed8; color: #fff; }
+html[data-theme="op1"] .btn-danger { background: #18181b; border-color: #000; color: #fff; }
+html[data-theme="op1"] .btn-warn { background: #fef08a; border-color: #eab308; color: #713f12; }
+html[data-theme="op1"] .btn.is-on { background: #d1fae5; border-color: #059669; color: #065f46; }
+html[data-theme="op1"] .strip-tab.focused { background: #2563eb; color: #fff; border-color: #1d4ed8; }
+html[data-theme="op1"] .strip-tab.focused .tab-in { color: #dbeafe; }
+html[data-theme="op1"] .step-num { background: #ef4444; color: #fff; }
+html[data-theme="op1"] .diag-box { fill: #ffffff; stroke: #b8b4a6; }
+html[data-theme="op1"] .diag-lbl { fill: #18181b; }
+html[data-theme="op1"] .diag-val { fill: #2563eb; }
+html[data-theme="op1"] .diag-sub { fill: #5b5952; }
+html[data-theme="op1"] .diag-chip { fill: #ecebe4; stroke: #c4c0b2; }
+html[data-theme="op1"] .diag-chip-txt { fill: #18181b; }
+html[data-theme="op1"] .scope-wrap,
+html[data-theme="op1"] .osc-monitor-log { background: #18181b; color: #f4f4f0; }
+html[data-theme="op1"] .osc-log-line { color: #e4e4e7; }
+
+/* 7. CYBERPUNK — High-voltage acid yellow, cyber-cyan & crimson on pitch black */
+html[data-theme="cyberpunk"] {
+  --bg: #08090d;
+  --surface: #11131c;
+  --surface-2: #191c29;
+  --surface-3: #23283a;
+  --border: #3a3f58;
+  --text: #f4f6fb;
+  --muted: #93a1be;
+  --accent: #fcee0a;
+  --green: #00f0ff;
+  --amber: #fcee0a;
+  --violet: #d946ef;
+  --rose: #ff003c;
+}
+html[data-theme="cyberpunk"] .panel,
+html[data-theme="cyberpunk"] .btn,
+html[data-theme="cyberpunk"] .analysis-box,
+html[data-theme="cyberpunk"] .cue-row {
+  border-radius: 2px;
+  border-left: 2px solid var(--accent);
+}
+html[data-theme="cyberpunk"] .btn-primary { background: #fcee0a; border-color: #fcee0a; color: #050608; }
+html[data-theme="cyberpunk"] .btn-accent { background: #00f0ff; border-color: #00f0ff; color: #050608; }
+html[data-theme="cyberpunk"] .btn-danger { background: #ff003c; border-color: #ff003c; color: #fff; }
+html[data-theme="cyberpunk"] .step-num { background: #fcee0a; color: #050608; border-radius: 1px; }
+html[data-theme="cyberpunk"] .diag-box { fill: #0e1018; stroke: #fcee0a; }
+html[data-theme="cyberpunk"] .diag-val { fill: #00f0ff; }
+
+/* 8. MATRIX CRT — Pitch black terminal + glowing phosphor green & subtle scanlines */
+html[data-theme="matrix"] {
+  --bg: #020804;
+  --surface: #051109;
+  --surface-2: #081c0f;
+  --surface-3: #0d2b17;
+  --border: #175c2c;
+  --text: #c2ffd1;
+  --muted: #4cb56c;
+  --accent: #22ff66;
+  --green: #22ff66;
+  --amber: #a3ff33;
+  --violet: #00e5a0;
+  --rose: #ff4d6d;
+  --font-sans: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+html[data-theme="matrix"] body {
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(34, 255, 102, 0.03) 0px,
+    rgba(34, 255, 102, 0.03) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+html[data-theme="matrix"] .panel { box-shadow: 0 0 12px rgba(34, 255, 102, 0.08); }
+html[data-theme="matrix"] .btn-primary,
+html[data-theme="matrix"] .btn-accent { background: #0e4421; border-color: #22ff66; color: #c2ffd1; }
+html[data-theme="matrix"] .step-num { background: #22ff66; color: #020804; }
+html[data-theme="matrix"] .diag-box { fill: #041008; stroke: #1e7a3a; }
+html[data-theme="matrix"] .diag-val { fill: #22ff66; }
+
+/* 9. MATCHA STUDIO — Cozy warm dark matcha, oat cream & soft peach */
+html[data-theme="matcha"] {
+  --bg: #171e1a;
+  --surface: #202a24;
+  --surface-2: #29362e;
+  --surface-3: #34453b;
+  --border: #41564a;
+  --text: #f1ede4;
+  --muted: #a6b8ab;
+  --accent: #95d5a2;
+  --green: #a8e6a3;
+  --amber: #f4b87c;
+  --violet: #d4a5e8;
+  --rose: #f28482;
+}
+html[data-theme="matcha"] .panel { border-radius: 12px; }
+html[data-theme="matcha"] .btn { border-radius: 8px; }
+html[data-theme="matcha"] .btn-primary { background: #529463; border-color: #74b885; color: #f7f4ec; }
+html[data-theme="matcha"] .btn-accent { background: #c97a40; border-color: #f4b87c; color: #fff; }
+html[data-theme="matcha"] .step-num { background: #95d5a2; color: #152119; }
+html[data-theme="matcha"] .diag-box { fill: #1c2620; stroke: #486153; }
+html[data-theme="matcha"] .diag-val { fill: #f4b87c; }
+
+/* 10. GAME BOY LCD — Classic 4-shade olive-green handheld nostalgia! */
+html[data-theme="gameboy"] {
+  --bg: #0f380f;
+  --surface: #1b471b;
+  --surface-2: #275827;
+  --surface-3: #306230;
+  --border: #8bac0f;
+  --text: #e0f8d0;
+  --muted: #9bbc0f;
+  --accent: #9bbc0f;
+  --green: #c4e84c;
+  --amber: #e0f8d0;
+  --violet: #8bac0f;
+  --rose: #e0f8d0;
+  --font-sans: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+html[data-theme="gameboy"] .panel,
+html[data-theme="gameboy"] .btn,
+html[data-theme="gameboy"] .analysis-box,
+html[data-theme="gameboy"] .cue-row {
+  border-radius: 0px;
+  border-width: 2px;
+}
+html[data-theme="gameboy"] .btn-primary,
+html[data-theme="gameboy"] .btn-accent { background: #8bac0f; border-color: #e0f8d0; color: #0f380f; }
+html[data-theme="gameboy"] .step-num { background: #9bbc0f; color: #0f380f; border-radius: 0; }
+html[data-theme="gameboy"] .diag-box { fill: #164016; stroke: #8bac0f; }
+html[data-theme="gameboy"] .diag-val { fill: #e0f8d0; }
+html[data-theme="gameboy"] .scope-wrap,
+html[data-theme="gameboy"] .osc-monitor-log { background: #0f380f; }
+
+/* ========================================================================= */
+/* WORKSPACE MODES: EDIT vs SHOW (CUELIST-ONLY LIVE CONSOLE)                 */
+/* ========================================================================= */
+.mode-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.mode-btn {
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mode-btn.active {
+  background: var(--accent);
+  color: #06131f;
+}
+
+.show-only { display: none !important; }
+
+body.mode-show .edit-only { display: none !important; }
+body.mode-show .show-only { display: flex !important; }
+body.mode-show .strip-col { display: none !important; }
+body.mode-show .main-layout {
+  grid-template-columns: minmax(320px, 860px);
+  justify-content: center;
+}
+body.mode-show .cuelist-col {
+  position: static;
+  padding: 16px 20px;
+  gap: 12px;
+}
+body.mode-show .cuelist-items {
+  max-height: 54vh;
+  gap: 7px;
+}
+body.mode-show .cue-transport .btn {
+  padding: 9px 16px;
+  font-size: 14px;
+}
+body.mode-show .active-cue-mini {
+  padding: 12px 14px;
+  font-size: 15px;
+}
+body.mode-show .cue-row {
+  padding: 11px 14px;
+  grid-template-columns: 32px 1fr auto;
+}
+body.mode-show .cue-row-title { font-size: 14px; }
+body.mode-show .cue-row-btns .cue-edit-btn { display: none !important; }
+body.mode-show .cue-row-btns .btn-xs { padding: 5px 12px; font-size: 12px; }
+
+.active-cue-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.show-next-box {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.show-next-box strong { color: var(--amber); }
+.show-lock-badge {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--accent);
+}
+.show-meters-footer {
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.show-meters-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.show-meters-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  gap: 6px;
+}
+.show-meter-chip {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 5px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+.show-meter-chip .sm-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+.osc-mon-select {
+  padding: 2px 5px;
+  font-size: 10px;
+}
+.osc-monitor-log {
+  overflow-y: hidden;
+  height: auto;
+  min-height: 158px;
+}
+.osc-table-row {
+  display: grid;
+  grid-template-columns: 74px 1fr auto 42px;
+  gap: 8px;
+  align-items: center;
+  padding: 1px 0;
+  border-bottom: 1px solid rgba(128, 145, 175, 0.12);
+}
+.osc-cnt { color: var(--muted); text-align: right; font-size: 9.5px; }

@@ -2,6 +2,16 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.2.4] - 2026-12-02
+### Modes `Edit` / `Show`, Moniteur OSC Page Auto-Clear & Valeurs Live (sans autoscroll), 7 Nouveaux Thèmes CSS (dont TouchOSC)
+- **Moniteur OSC lisible sans autoscroll** (`ui/web/index.html`, `styles.css`, `app.js`, `i18n.js`) :
+  - **Mode `Page (12 lignes · auto-clear)`** (défaut) : cadence plafonnée à ~6/s pour le continu (immédiat pour les onsets/pings/one-shots), remplit 12 lignes fixes de haut en bas puis efface et recommence sans jamais scroller.
+  - **Mode `Valeurs Live`** : 1 ligne fixe par `[cible] /adresse` mise à jour sur place avec compteur de paquets (`×N`).
+- **Modes `✎ Edit` | `🎬 Show`** dans la barre supérieure (persistés dans `localStorage`) :
+  - Le mode **Show** masque toute la colonne d'édition droite, centre et agrandit la **Cuelist** avec aperçu *Active* + *Suivante*, barre de fade, transport élargi, mini-bargraphes des tranches actives (lecture seule) et verrouillage des actions destructives (`🗑`, `✕`, `✎`, `↑`/`↓`).
+- **7 nouveaux thèmes CSS (12 thèmes au total)** : ajout de **TouchOSC** (noir OLED, bordures franches 2px rouge/cyan/vert), **Synthwave 80s**, **OP-1 (Clair)**, **Cyberpunk**, **Matrix CRT**, **Matcha Studio** et **Game Boy LCD** (100 % CSS natif + palette Canvas synchronisée).
+- Vérification : `node --check` + audit i18n FR/EN (`I18N_V024_OK`) + suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **42/42 PASS**.
+
 ## [0.2.3] - 2026-12-02
 ### Comportements Onset (Bang / Gate 1→0 / Toggle), Menu Route Normalisé 1–6, Graphe Enrichi (dB / Pitch / Meta / MFCC) & Lecteur Audio Test
 - **Fiabilisation & comportements d'attaque (`onsetBehavior`)** (`sc/engine/osc_router.scd`, `cuelist.scd`, `ui_server.scd`, `ui/web/`) :
