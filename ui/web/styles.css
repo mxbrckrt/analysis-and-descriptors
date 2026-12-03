@@ -759,39 +759,77 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .scope-legend span::before { content: "● "; }
 
 /* STEP 4 & 5 (FULL WIDTH STACKED) */
-.targets-bar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+.osc-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.osc-subbox {
+  background: color-mix(in srgb, var(--surface-2) 55%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.osc-subbox-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.osc-subbox-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.osc-subbox-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: 0.01em;
+}
+.osc-subbox-hint {
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+.targets-bar { display: flex; flex-wrap: wrap; gap: 6px; }
 .target-chip {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 7px;
-  background: var(--surface-2);
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 5px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
 }
-.target-chip.off { opacity: 0.5; }
+.target-chip.is-active { border-color: rgba(52, 211, 153, 0.42); }
+.target-chip.off { opacity: 0.58; }
 .preset-tag {
   font-size: 9px;
-  padding: 1px 4px;
+  padding: 1px 5px;
   border-radius: 3px;
   background: rgba(56, 189, 248, 0.16);
   color: var(--accent);
   text-transform: uppercase;
 }
-.rate-tag { color: var(--green); font-weight: 700; }
 
-.osc-stats-line { font-family: var(--font-mono); font-size: 10px; color: var(--muted); margin-bottom: 6px; }
+.osc-stats-line { font-family: var(--font-mono); font-size: 10px; color: var(--muted); margin-top: 6px; }
 
-.routes-table { display: flex; flex-direction: column; gap: 4px; max-height: 210px; overflow-y: auto; }
+.routes-table { display: flex; flex-direction: column; gap: 5px; max-height: 220px; overflow-y: auto; }
 .route-row {
   display: grid;
   grid-template-columns: 48px 1fr auto;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   padding: 5px 8px;
-  background: var(--surface-2);
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 5px;
 }

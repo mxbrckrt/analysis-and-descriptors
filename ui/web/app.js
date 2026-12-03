@@ -709,8 +709,7 @@
     pill.classList.toggle("warn", r >= 120 && r < 250);
     pill.classList.toggle("high", r >= 250);
     if ($("svg-val-osc")) $("svg-val-osc").textContent = `${r} msg/s`;
-    if (state.snapshot) renderTargetsBar(state.snapshot.targets || []);
-    if (state.snapshot?.oscStats) {
+    if (state.snapshot?.oscStats && $("osc-stats-line")) {
       const s = state.snapshot.oscStats;
       $("osc-stats-line").textContent = t("oscStatsFmt", {
         rate: r,
@@ -1127,24 +1126,33 @@
     wrap.innerHTML = "";
     targets.forEach((tg) => {
       const chip = document.createElement("div");
-      chip.className = `target-chip ${tg.enabled ? "" : "off"}`;
+      chip.className = `target-chip ${tg.enabled ? "is-active" : "off"}`;
       const pLbl = presetDisplayLabel(tg.appPreset);
-      const rateNow = state.udpPerTarget[tg.id] ?? 0;
-      chip.innerHTML = `
-        <strong>${tg.id}</strong>
-        <span class="preset-tag">${pLbl}</span>
-        <span style="color:var(--muted)">${tg.host}:${tg.port}</span>
-        <span class="rate-tag" title="${t("tipRateTag")}">${rateNow}/s</span>
-      `;
+
       const toggleBtn = document.createElement("button");
       toggleBtn.className = `btn btn-xs ${tg.enabled ? "is-on" : ""}`;
       toggleBtn.textContent = tg.enabled ? "ON" : "OFF";
+      toggleBtn.title = t("tipTargetToggle");
       toggleBtn.addEventListener("click", () => sendCmd("/ui/cmd/target/enable", [tg.id, tg.enabled ? 0 : 1]));
+
+      const info = document.createElement("span");
+      info.style.display = "inline-flex";
+      info.style.alignItems = "center";
+      info.style.gap = "5px";
+      info.innerHTML = `
+        <strong>${tg.id}</strong>
+        <span class="preset-tag">${pLbl}</span>
+        <span style="color:var(--muted)">${tg.host}:${tg.port}</span>
+      `;
+
       const editBtn = document.createElement("button");
       editBtn.className = "btn btn-xs";
       editBtn.textContent = "✎";
+      editBtn.title = t("tipTargetEdit");
       editBtn.addEventListener("click", () => openTargetModal(tg));
+
       chip.appendChild(toggleBtn);
+      chip.appendChild(info);
       chip.appendChild(editBtn);
       wrap.appendChild(chip);
     });
@@ -1669,9 +1677,8 @@
   function updateOscMonButtonLabel() {
     const btn = $("btn-toggle-osc-mon");
     if (!btn) return;
-    const base = t("btnToggleOscMon").replace(/\s*▾$/, "");
-    const n = state.oscTotalLogged;
-    btn.textContent = n > 0 ? `${base} (${n > 999 ? "999+" : n}) ▾` : `${base} ▾`;
+    const base = t("btnToggleOscMon").replace(/\s*[▾▴]$/, "");
+    btn.textContent = state.oscMonOpen ? `${base} ▴` : `${base} ▾`;
   }
 
   function appendOscLog(tid, addr, kind, argStr) {
@@ -1698,7 +1705,6 @@
       state.oscPageLines.push({ ts, tid, addr, kind, argStr });
     }
 
-    updateOscMonButtonLabel();
     if (state.oscMonOpen && (isPrio || (nowMs - state.oscLastRenderMs) >= 100)) {
       state.oscLastRenderMs = nowMs;
       renderOscMonitor();
@@ -2640,12 +2646,17 @@
         renderOscMonitor();
       });
     }
-    $("btn-toggle-osc-mon").addEventListener("click", () => {
-      state.oscMonOpen = !state.oscMonOpen;
+    const setOscMonOpen = (open) => {
+      state.oscMonOpen = !!open;
       $("osc-mon-drawer").classList.toggle("hidden", !state.oscMonOpen);
       $("btn-toggle-osc-mon").classList.toggle("is-on", state.oscMonOpen);
+      updateOscMonButtonLabel();
       if (state.oscMonOpen) renderOscMonitor();
-    });
+    };
+    $("btn-toggle-osc-mon").addEventListener("click", () => setOscMonOpen(!state.oscMonOpen));
+    if ($("btn-osc-mon-hide")) {
+      $("btn-osc-mon-hide").addEventListener("click", () => setOscMonOpen(false));
+    }
     $("btn-osc-ping").addEventListener("click", () => {
       sendCmd("/ui/cmd/osc/ping", []);
     });

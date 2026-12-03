@@ -915,24 +915,46 @@
 
           <div class="flow-arrow-down" aria-hidden="true"><span>↓</span></div>
 
-          <!-- STEP 5: DYNAMIC OSC ROUTING & UDP MONITOR — FULL WIDTH & COLLAPSIBLE -->
+          <!-- STEP 5: DYNAMIC OSC DESTINATIONS & ROUTING — FULL WIDTH & COLLAPSIBLE -->
           <div id="stage-5" class="panel stage-card osc-card">
             <div class="stage-head">
               <div class="stage-title">
                 <button type="button" class="stage-collapse-btn" data-collapse-stage="stage-5" data-i18n-title="tipCollapseStage" aria-expanded="true">▾</button>
                 <span class="step-num">5</span>
-                <h3>Envois OSC &amp; Contrôle UDP</h3>
+                <h3>Envois OSC</h3>
               </div>
               <div class="stage-actions">
                 <button class="btn btn-xs" id="btn-toggle-osc-mon" data-i18n="btnToggleOscMon">Moniteur OSC ▾</button>
-                <button class="btn btn-xs" id="btn-add-target">+ Machine / Appli</button>
-                <button class="btn btn-accent btn-xs" id="btn-add-route">+ Route OSC</button>
               </div>
             </div>
             <div class="stage-body">
-              <div id="targets-bar" class="targets-bar"></div>
-              <div class="osc-stats-line" id="osc-stats-line">Débit UDP : 0 msg/s · RateDrop : 0 · Deadband : 0</div>
-              <div id="all-routes-table" class="routes-table"></div>
+              <div class="osc-sections">
+                <!-- 5A. OSC DESTINATIONS / TARGETS -->
+                <div class="osc-subbox">
+                  <div class="osc-subbox-head">
+                    <div class="osc-subbox-title-wrap">
+                      <strong class="osc-subbox-title" data-i18n="oscDestTitle">Destinations OSC (Machines &amp; Applis)</strong>
+                      <span class="osc-subbox-hint" data-i18n="oscDestHint">Activez (ON/OFF), ajoutez ou éditez (✎) les machines et logiciels récepteurs (IP, port UDP, plafond Hz)</span>
+                    </div>
+                    <button class="btn btn-xs" id="btn-add-target">+ Destination OSC</button>
+                  </div>
+                  <div id="targets-bar" class="targets-bar"></div>
+                </div>
+
+                <!-- 5B. OSC MESSAGES / ROUTING -->
+                <div class="osc-subbox">
+                  <div class="osc-subbox-head">
+                    <div class="osc-subbox-title-wrap">
+                      <strong class="osc-subbox-title" data-i18n="oscRoutesTitle">Messages &amp; Routage OSC</strong>
+                      <span class="osc-subbox-hint" data-i18n="oscRoutesHint">Ouvrez/fermez (ON/OFF = OSC Gate instantané), ajoutez ou éditez (✎) les paramètres envoyés et leurs adresses</span>
+                    </div>
+                    <button class="btn btn-accent btn-xs" id="btn-add-route">+ Message / Route OSC</button>
+                  </div>
+                  <div id="all-routes-table" class="routes-table"></div>
+                </div>
+              </div>
+
+              <!-- OPTIONAL OSC MONITOR DRAWER -->
               <div id="osc-mon-drawer" class="osc-mon-drawer hidden">
                 <div class="osc-mon-head">
                   <span class="muted-sm" data-i18n="oscMonTitle">Moniteur OSC (sans autoscroll)</span>
@@ -944,9 +966,11 @@
                     <button class="btn btn-xs btn-accent" id="btn-osc-ping" data-i18n="btnOscPing" data-i18n-title="tipOscPing">⚡ Ping Test</button>
                     <button class="btn btn-xs" id="btn-osc-mon-pause" data-i18n="btnPause">⏸ Pause</button>
                     <button class="btn btn-xs" id="btn-osc-mon-clear" data-i18n="btnClearLog">Effacer</button>
+                    <button class="btn btn-xs" id="btn-osc-mon-hide" data-i18n="btnHideMon">✕ Masquer</button>
                   </div>
                 </div>
                 <div id="osc-monitor" class="osc-monitor-log"></div>
+                <div class="osc-stats-line" id="osc-stats-line">Débit UDP : 0 msg/s · RateDrop : 0 · Deadband : 0</div>
               </div>
             </div>
           </div>

@@ -2,6 +2,16 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.4.2] - 2026-12-03
+### Clarification de l'Étape 5 (Destinations OSC + Messages/Routage) & Correctif Moniteur OSC
+- **Correctif clic Moniteur OSC** (`ui/web/app.js`, `index.html`) : suppression du compteur temps réel `(N)` qui mutait le texte du bouton `Moniteur OSC ▾` à chaque paquet entrant (empêchant de refermer le moniteur sans mettre en pause). Le bouton bascule désormais instantanément (`▾` / `▴`) et un bouton direct **`✕ Masquer`** a été ajouté dans le bandeau du moniteur.
+- **Suppression du compteur `X/s` sur les puces de destinations** (`ui/web/app.js`, `styles.css`) : retrait de l'indicateur `rateNow/s` (débit UDP en msg/s, source de confusion) et de la reconstruction DOM toutes les secondes de `#targets-bar`, rendant les boutons `ON/OFF` et `✎` parfaitement stables.
+- **Normalisation visuelle de l'étape 5 en 2 blocs clairs** (`ui/web/index.html`, `styles.css`, `i18n.js`) :
+  - **Destinations OSC (Machines & Applis)** : sous-titre explicatif (*Activez ON/OFF, ajoutez ou éditez ✎*), bouton `+ Destination OSC`, puces normalisées `[ON/OFF] Nom [Preset] IP:Port [✎]`.
+  - **Messages & Routage OSC** : sous-titre explicatif (*Ouvrez/fermez ON/OFF = OSC Gate instantané, ajoutez ou éditez ✎*), bouton `+ Message / Route OSC`, liste des routes alignée sur la même grammaire `[ON/OFF] Adresse [✎]`.
+  - Statistiques UDP déplacées discrètement en bas du tiroir Moniteur OSC (et toujours visibles dans la pilule `UDP XX msg/s` du bandeau).
+- Vérification : `node --check` + audit HTML/DOM/i18n FR/EN (`I18N_DOM_HTML_AUDIT_OK`, 538 clés FR/EN).
+
 ## [0.4.1] - 2026-12-03
 ### Simulation Multi-Tranches Parallèle (16 Lecteurs Indépendants), Patch 1..128 Entrées & Logs Terminal en Anglais
 - **Simulation multi-tranches indépendante (jusqu'à 16 fichiers simultanés)** (`sc/engine/ui_server.scd`, `ui/web/app.js`, `styles.css`) :
