@@ -28,7 +28,7 @@
             <span id="sr-readout">— kHz</span>
             <span>CPU <strong id="cpu-readout">0.0%</strong></span>
             <span class="udp-pill" id="udp-rate-pill" data-i18n-title="tipUdpPill" title="Débit UDP OSC sortant total (anti-saturation active)">UDP 0 msg/s</span>
-            <span class="ext-ctrl-pill hidden" id="ext-ctrl-pill" data-i18n-title="tipExtCtrlPill">EXT</span>
+            <span class="ext-ctrl-pill" id="ext-ctrl-pill" data-i18n-title="tipExtCtrlPill">🎹 MIDI/OSC :57120</span>
             <span class="conn-badge" id="conn-label" data-i18n-title="tipConnBadge" title="Le moteur audio tourne indépendamment du navigateur : fermer cet onglet ne coupe pas l'audio.">HORS LIGNE</span>
           </div>
           <button class="btn btn-sm btn-osc-mute" id="btn-osc-mute" data-i18n="btnOscMute" data-i18n-title="tipOscMute">🔇 Mute OSC</button>
@@ -158,6 +158,24 @@
 
         <!-- 4-CUE AUTO-SCROLLING VIEWPORT -->
         <div id="cuelist-items" class="cuelist-items"></div>
+
+        <!-- EXTERNAL CONTROL (MIDI LEARN + INCOMING OSC) PANEL DIRECTLY IN CUELIST -->
+        <div class="ext-ctrl-box" id="ext-ctrl-box">
+          <div class="ext-ctrl-head">
+            <div class="ext-ctrl-title-wrap">
+              <strong class="ext-ctrl-title" data-i18n="extCtrlBoxTitle">🎹 Contrôle Externe (MIDI &amp; OSC)</strong>
+              <span class="muted-sm" id="ext-ctrl-status">OSC :57120 · MIDI —</span>
+            </div>
+            <div class="stage-actions">
+              <button type="button" class="btn btn-xs" id="btn-midi-scan-cl" data-i18n="btnMidiScan" data-i18n-title="tipMidiScan">↻ MIDI</button>
+              <button type="button" class="btn btn-xs btn-warn edit-only" id="btn-midi-learn-active" data-i18n="btnMidiLearnActive" data-i18n-title="tipMidiLearnActive">🎹 Learn Cue</button>
+            </div>
+          </div>
+          <div class="ext-ctrl-body">
+            <div class="ext-ctrl-devices" id="midi-devices-list" data-i18n="midiDevicesHint">Cliquez ↻ MIDI pour détecter vos claviers / pédaliers MIDI.</div>
+            <div class="ext-ctrl-osc-line" data-i18n-html="extCtrlOscLine"></div>
+          </div>
+        </div>
 
         <!-- SHOW MODE LIVE STRIP METERS FOOTER -->
         <div class="show-only show-meters-footer">
@@ -1133,6 +1151,16 @@
             <div class="setup-actions">
               <button class="btn btn-accent" id="btn-apply-network">Appliquer Réseau OSC (sans coupure audio)</button>
             </div>
+          </div>
+
+          <!-- 3. EXTERNAL CONTROL: MIDI DEVICES & INCOMING OSC -->
+          <div class="setup-section" id="setup-midi-section">
+            <div class="ce-sec-head">
+              <h3 data-i18n="setupMidiH3">3. Contrôle Externe : Périphériques MIDI &amp; OSC Entrant</h3>
+              <button type="button" class="btn btn-xs" id="btn-midi-scan-setup" data-i18n="btnMidiScan">↻ MIDI</button>
+            </div>
+            <div id="setup-midi-devices" class="panel-hint" data-i18n="midiDevicesHint">Cliquez ↻ MIDI pour détecter vos claviers / pédaliers MIDI.</div>
+            <div class="panel-hint" data-i18n-html="ceExtOscHint"></div>
           </div>
         </div>
       </div>

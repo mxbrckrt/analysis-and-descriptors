@@ -695,12 +695,23 @@
       const detail = String(args[1] ?? "");
       const pill = $("ext-ctrl-pill");
       if (pill) {
-        pill.textContent = `${kind} ${detail}`;
-        pill.classList.remove("hidden");
+        pill.textContent = `🎹 ${kind} ${detail}`;
         pill.classList.add("flash");
         clearTimeout(state.extCtrlTimer);
-        state.extCtrlTimer = setTimeout(() => pill.classList.remove("flash"), 1400);
+        state.extCtrlTimer = setTimeout(() => {
+          pill.classList.remove("flash");
+          const ctrlPort = state.machineInfo?.config?.network?.oscControlPort || 57120;
+          pill.textContent = `🎹 MIDI/OSC :${ctrlPort}`;
+        }, 2200);
       }
+      return;
+    }
+
+    if (address === "/ui/midi/sources" && typeof args[0] === "string") {
+      try {
+        state.midiSources = JSON.parse(args[0]) || [];
+        renderMidiSources();
+      } catch (_) {}
       return;
     }
 
@@ -769,12 +780,25 @@
     }
 
     // Dirty Cue / Dirty File visual cues on Capture & Save buttons
-    if ($("btn-capture-full")) {
-      $("btn-capture-full").classList.toggle("is-dirty-btn", !!snap.dirtyCue && (snap.cues?.length || 0) > 0);
+    if ($("btn-cue-capture")) {
+      $("btn-cue-capture").classList.toggle("is-dirty-btn", !!snap.dirtyCue && (snap.cues?.length || 0) > 0);
     }
-    if ($("btn-save")) {
-      $("btn-save").classList.toggle("is-dirty-btn", !!snap.dirtyFile);
+    if ($("btn-cuelist-save")) {
+      $("btn-cuelist-save").classList.toggle("is-dirty-btn", !!snap.dirtyFile);
     }
+
+    // Sync direct Cuelist MIDI Learn button (learns on active or first Cue)
+    const activeLearnBtn = $("btn-midi-learn-active");
+    if (activeLearnBtn) {
+      const hasCues = (snap.cues?.length || 0) > 0;
+      const learningIdx = Number(snap.midiLearningCue ?? -1);
+      activeLearnBtn.disabled = !hasCues;
+      activeLearnBtn.classList.toggle("is-learning", learningIdx >= 0);
+      activeLearnBtn.textContent = learningIdx >= 0
+        ? t("btnMidiLearning")
+        : t("btnMidiLearnActive");
+    }
+    renderMidiSources();
 
     // Safety banner whenever ANY strip is running an internal test / simulation file
     const simStrips = (snap.channels || []).filter((c) => c.testSource);
@@ -846,6 +870,11 @@
       const metaParts = [`fade ${cue.fadeTime ?? 0}s`];
       if (cue.autoFollowSec) metaParts.push(`auto ${cue.autoFollowSec}s`);
       if (cue.audioTriggers?.length) metaParts.push(`⚡${cue.audioTriggers.length}`);
+      if (cue.midiTrigger && typeof cue.midiTrigger === "object") {
+        const mt = cue.midiTrigger;
+        const mLbl = mt.type === "cc" ? `CC ${mt.cc}` : mt.type === "program" ? `PC ${mt.program}` : `Note ${mt.note}`;
+        metaParts.push(`🎹 ${mLbl}`);
+      }
 
       const pillHtml = isActive
         ? `<span class="cue-state-pill pill-active">${t("pillActive")}</span>`
@@ -1993,6 +2022,23 @@
     $("cue-edit-modal").classList.remove("hidden");
   }
 
+  function renderMidiSources() {
+    const srcs = state.midiSources;
+    const ctrlPort = state.machineInfo?.config?.network?.oscControlPort || 57120;
+    const statusEl = $("ext-ctrl-status");
+    if (statusEl) {
+      const mText = srcs === undefined ? "MIDI —" : `MIDI: ${srcs.length}`;
+      statusEl.textContent = `OSC :${ctrlPort} · ${mText}`;
+    }
+    const text = srcs === undefined
+      ? t("midiDevicesHint")
+      : srcs.length === 0
+      ? t("midiNoDevices")
+      : srcs.join(" · ");
+    if ($("midi-devices-list")) $("midi-devices-list").textContent = text;
+    if ($("setup-midi-devices")) $("setup-midi-devices").textContent = text;
+  }
+
   function populateCueMidiFields(mt) {
     if (!$("ce-midi-type")) return;
     if (!mt || typeof mt !== "object") {
@@ -2739,6 +2785,29 @@
     if ($("btn-stop-all-tests")) {
       $("btn-stop-all-tests").addEventListener("click", () => {
         sendCmd("/ui/cmd/test/stop_all", []);
+      });
+    }
+    ["btn-midi-scan-cl", "btn-midi-scan-setup"].forEach((id) => {
+      if ($(id)) $(id).addEventListener("click", () => sendCmd("/ui/cmd/midi/scan", []));
+    });
+    if ($("btn-midi-learn-active")) {
+      $("btn-midi-learn-active").addEventListener("click", () => {
+        const learningIdx = Number(state.snapshot?.midiLearningCue ?? -1);
+        if (learningIdx >= 0) {
+          sendCmd("/ui/cmd/midi/learn", [-1]);
+          return;
+        }
+        const cues = state.snapshot?.cues || [];
+        if (!cues.length) return;
+        const targetIdx = state.snapshot?.currentCueIndex ?? 0;
+        sendCmd("/ui/cmd/midi/learn", [targetIdx]);
+      });
+    }
+    if ($("ext-ctrl-pill")) {
+      $("ext-ctrl-pill").addEventListener("click", () => {
+        sendCmd("/ui/cmd/midi/scan", []);
+        const box = $("ext-ctrl-box");
+        if (box) box.scrollIntoView({ behavior: "smooth", block: "nearest" });
       });
     }
     if ($("btn-copy-osc-sheet")) {
