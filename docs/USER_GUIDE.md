@@ -77,7 +77,13 @@ En live, on sépare toujours le réseau audio Dante du réseau de données OSC :
 - **5. MFCC (13) & Bandes Mel (16)** — **comprendre simplement** :
   - **16 Bandes Mel** : imaginez un **égaliseur graphique 16 bandes** du grave à l'aigu calibré sur la perception de l'oreille humaine. Envoyé en OSC comme liste de 16 valeurs, c'est parfait pour animer 16 barres, 16 projecteurs ou 16 zones vidéo !
   - **13 MFCC** : c'est la **signature de timbre / voyelle** du son (ex. distinguer un « A » d'un « I », ou un son mat d'un son métallique), *indépendamment du volume et de la note*. L'option **`c1..c13`** (défaut) ignore l'énergie globale pour isoler le timbre pur ; **`c0..c12`** inclut le volume dans `c0`. **OFF par défaut** (économie CPU) ; une fois coché, un graphe en barres dédié s'affiche automatiquement.
-- **6. Méta-descripteurs temporels** : mesurent le *comportement musical sur plusieurs secondes* plutôt qu'à la milliseconde — densité d'attaques (`evts/s`), vitesse lissée (`speed` qui redescend doucement à 0 au silence), tempo estimé (`BPM`), et tendances glissantes (`mean` / `slope` pour détecter crescendos ↗ et decrescendos ↘).
+- **6. Méta-descripteurs musicaux & d'Ensemble (0 dépendance externe)** : traduisent le jeu en **6 familles musicales de haut niveau** (affichées en direct sur la carte 6 et routables en OSC / Triggers Audio) :
+  1. **Énergie musicale globale (`musicalEnergy`, *Arousal*)** : 1 curseur unique `0.0 – 1.0` combinant Volume (40 %) + Vitesse d'attaques (25 %) + Brillance (20 %) + Flux timbral (15 %) — de *calme/sombre* à *intense/climax*.
+  2. **Phrasé & Silence (`phraseActive`, `phraseDuration`, `silenceDuration`, `dutyCycle`)** : sait si l'instrument joue (`1`) ou respire (`0`, réglé via *Seuil Phrasé* dB et *Maintien Phrasé* s), depuis combien de secondes, et son ratio jeu/silence (*staccato ↔ legato*). Idéal pour déclencher un Cue après 3 s de silence !
+  3. **Rythme & Groove (`rhythmicRegularity`, `speed`, `onsetDensity`, `tempoBpm`)** : régularité rythmique (`1.0` = pulsation métronomique · `0.0` = jeu libre/rubato), vitesse lissée et tempo estimé.
+  4. **Geste mélodique (`melodicContour`, `pitchRange`, `pitchStability`)** : phrase montante (`> 0.5` ↗) ou descendante (`< 0.5` ↘), ambitus récent (demi-tons), note droite (`1.0`) vs vibrato/glissando.
+  5. **Couleur & Texture (`tonality`, `timbreFlux`)** : note pure/chantée (`1.0`) vs souffle/bruit (`0.0`), et vitesse de transformation du timbre.
+  6. **Ensemble multi-tranches (`ensembleVoices`, `ensembleEnergy`, `ensembleDensity`)** : combien de tranches actives jouent simultanément (*Solo ↔ Tutti*) et énergie collective de l'ensemble.
 
 ### Comprendre les 3 modes d'envoi OSC (dans `+ Route OSC`)
 1. **Continu (`rt`)** : envoie la mesure en permanence (rate-limité + deadband) — idéal pour les faders, positions, opacités.

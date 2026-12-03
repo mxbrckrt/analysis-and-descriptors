@@ -39,7 +39,7 @@
 
 			IdentityDictionary[
 				\chId -> (i + 1),
-				// Speed / onset density tracker config & runtime
+				// Speed / onset density & phrasing config & runtime
 				\speedCfg -> IdentityDictionary[
 					\history -> 7,             // IOI window size (Data Knot default: 7)
 					\densityWindowSec -> 2.0,  // sliding window for onset density (evts/s)
@@ -47,7 +47,9 @@
 					\slewMs -> 500.0,          // smoothing time constant (ms)
 					\tempoMinBpm -> 30.0,
 					\tempoMaxBpm -> 240.0,
-					\slopeDeadband -> 0.02
+					\slopeDeadband -> 0.02,
+					\phraseThreshDb -> -45.0,  // loudness threshold (dB) for active playing vs silence
+					\phraseHoldSec -> 0.6      // hangover (s) so tiny breaths don't split a phrase
 				],
 				\onsetTimes -> List.new,
 				\iois -> List.new,
@@ -64,6 +66,36 @@
 					\speedDirection -> 0,
 					\timeSinceOnset -> 999.0
 				],
+				// High-level musical meta-descriptors (v2)
+				\lastMusicalTick -> nil,
+				\lastAboveThreshTime -> nil,
+				\phraseStartTime -> nil,
+				\silenceStartTime -> nil,
+				\dutyBuf -> List.new,          // recent 0/1 frames (~4s) for dutyCycle
+				\pitchBuf -> List.new,         // recent reliable MIDI pitches for contour/range/stability
+				\lastMfcc -> nil,
+				\mfccFlux -> 0.0,
+				\lastPitchConf -> 0.0,
+				\lastFlatNorm -> 0.5,
+				\lastCentNorm -> 0.0,
+				\lastCentVar -> 0.0,
+				\lastNovNorm -> 0.0,
+				\musicalState -> IdentityDictionary[
+					\phraseActive -> 0,
+					\phraseDuration -> 0.0,
+					\phraseDurationSec -> 0.0,
+					\silenceDuration -> 0.0,
+					\silenceDurationSec -> 0.0,
+					\dutyCycle -> 0.0,
+					\rhythmicRegularity -> 0.0,
+					\melodicContour -> 0.5,
+					\pitchRange -> 0.0,
+					\pitchRangeSemitones -> 0.0,
+					\pitchStability -> 1.0,
+					\tonality -> 0.0,
+					\timbreFlux -> 0.0,
+					\musicalEnergy -> 0.0
+				],
 				// Rolling controller trackers (default: loudness & centroid)
 				\controllers -> IdentityDictionary[
 					\loudness -> mkController.value(15),
@@ -71,6 +103,15 @@
 				]
 			]
 		});
+
+		// Shared multi-strip Ensemble state across active channels
+		~ensembleState = IdentityDictionary[
+			\ensembleVoices -> 0.0,
+			\ensembleVoicesCount -> 0,
+			\ensembleActiveStrips -> 1,
+			\ensembleEnergy -> 0.0,
+			\ensembleDensity -> 0.0
+		];
 
 		~prCheckCh = { |self, ch|
 			var idx = ch.asInteger - 1;
@@ -295,6 +336,204 @@
 			st
 		};
 
+		// --- High-Level Musical Meta-Descriptors (v2) ---
+
+		// Called on every \loud frame: updates Phrasing/Silence, Duty Cycle, Rhythmic Regularity & Global Musical Energy
+		~updateMusicalLoud = { |self, ch, loudRawDb, loudNorm, now|
+			var idx = self.prCheckCh(ch);
+			var chDict = self[\channels][idx];
+			var cfg = chDict[\speedCfg];
+			var ms = chDict[\musicalState];
+			var sp = chDict[\speedState];
+			var threshDb = (cfg[\phraseThreshDb] ?? { -45.0 }).asFloat;
+			var holdSec = (cfg[\phraseHoldSec] ?? { 0.6 }).asFloat.max(0.05);
+			var above = loudRawDb.asFloat >= threshDb;
+			var wasActive = ms[\phraseActive] > 0;
+			var isActive, dt, slewSec, alpha, targetEnergy, regTarget;
+
+			now = now ?? { Main.elapsedTime };
+			if (above) { chDict[\lastAboveThreshTime] = now };
+
+			isActive = above or: {
+				chDict[\lastAboveThreshTime].notNil and: { (now - chDict[\lastAboveThreshTime]) <= holdSec }
+			};
+
+			if (isActive) {
+				if (wasActive.not or: { chDict[\phraseStartTime].isNil }) {
+					chDict[\phraseStartTime] = now;
+				};
+				chDict[\silenceStartTime] = nil;
+				ms[\phraseActive] = 1;
+				ms[\phraseDurationSec] = (now - chDict[\phraseStartTime]).max(0.0);
+				ms[\phraseDuration] = (ms[\phraseDurationSec] / 15.0).clip(0.0, 1.0);
+				ms[\silenceDurationSec] = 0.0;
+				ms[\silenceDuration] = 0.0;
+			} {
+				if (wasActive or: { chDict[\silenceStartTime].isNil }) {
+					chDict[\silenceStartTime] = now;
+				};
+				chDict[\phraseStartTime] = nil;
+				ms[\phraseActive] = 0;
+				ms[\phraseDurationSec] = 0.0;
+				ms[\phraseDuration] = 0.0;
+				ms[\silenceDurationSec] = (now - chDict[\silenceStartTime]).max(0.0);
+				ms[\silenceDuration] = (ms[\silenceDurationSec] / 15.0).clip(0.0, 1.0);
+			};
+
+			// Rolling duty cycle (~4 s at ~50 Hz = 160 samples max, time-stamped not needed)
+			chDict[\dutyBuf].add(if (above) { 1.0 } { 0.0 });
+			while { chDict[\dutyBuf].size > 160 } { chDict[\dutyBuf].removeAt(0) };
+			ms[\dutyCycle] = (chDict[\dutyBuf].sum / chDict[\dutyBuf].size.max(1)).clip(0.0, 1.0);
+
+			// Rhythmic regularity: 1 - speedVariance while active with >= 2 recent IOIs, decays to 0 on silence
+			regTarget = if (isActive and: { chDict[\iois].size >= 2 } and: { sp[\timeSinceOnset] < (cfg[\densityWindowSec].max(1.5) * 1.5) }) {
+				(1.0 - sp[\speedVariance]).clip(0.0, 1.0)
+			} {
+				0.0
+			};
+
+			// Composite musical arousal / energy (0..1):
+			// 40% loudness + 25% onset speed + 20% spectral brightness + 15% timbral flux
+			targetEnergy = (
+				(loudNorm.asFloat.clip(0.0, 1.0) * 0.40) +
+				(sp[\speed].asFloat.clip(0.0, 1.0) * 0.25) +
+				(chDict[\lastCentNorm].asFloat.clip(0.0, 1.0) * 0.20) +
+				(ms[\timbreFlux].asFloat.clip(0.0, 1.0) * 0.15)
+			).clip(0.0, 1.0);
+			if (isActive.not and: { loudNorm < 0.05 }) { targetEnergy = targetEnergy * 0.25 };
+
+			if (chDict[\lastMusicalTick].isNil) {
+				ms[\musicalEnergy] = targetEnergy;
+				ms[\rhythmicRegularity] = regTarget;
+			} {
+				dt = (now - chDict[\lastMusicalTick]).clip(0.001, 1.0);
+				slewSec = (cfg[\slewMs].max(20.0) * 0.001);
+				alpha = 1.0 - exp(dt.neg / slewSec);
+				ms[\musicalEnergy] = ms[\musicalEnergy] + ((targetEnergy - ms[\musicalEnergy]) * alpha);
+				ms[\rhythmicRegularity] = ms[\rhythmicRegularity] + ((regTarget - ms[\rhythmicRegularity]) * alpha);
+			};
+
+			chDict[\lastMusicalTick] = now;
+			ms
+		};
+
+		// Called on every \pitch frame: updates Melodic Contour, Pitch Range, Stability & Tonality
+		~updateMusicalPitch = { |self, ch, pitchMidi, pitchConf, pitchHeld|
+			var idx = self.prCheckCh(ch);
+			var chDict = self[\channels][idx];
+			var ms = chDict[\musicalState];
+			var lCtrl = chDict[\controllers][\loudness];
+			var winSize = if (lCtrl.notNil) { lCtrl[\windowSize].asInteger.clip(5, 60) } { 15 };
+			var conf = pitchConf.asFloat.clip(0.0, 1.0);
+			var pBuf = chDict[\pitchBuf];
+
+			chDict[\lastPitchConf] = conf;
+
+			// Only push reliable, unheld MIDI notes into melodic gesture buffer
+			if ((pitchHeld !== true) and: { conf >= 0.45 } and: { pitchMidi.asFloat > 12.0 } and: { pitchMidi.asFloat < 127.0 }) {
+				var mean, std, minP, maxP, span, rawSlope;
+				pBuf.add(pitchMidi.asFloat);
+				while { pBuf.size > winSize } { pBuf.removeAt(0) };
+
+				if (pBuf.size >= 3) {
+					mean = pBuf.sum / pBuf.size;
+					std = self.prStdDev(pBuf, mean);
+					minP = pBuf.minItem;
+					maxP = pBuf.maxItem;
+					span = (maxP - minP).max(0.0);
+					rawSlope = self.prLinearSlope(pBuf); // semitones per frame
+
+					ms[\melodicContour] = (0.5 + (0.5 * tanh(rawSlope * 1.4))).clip(0.0, 1.0);
+					ms[\pitchRangeSemitones] = span;
+					ms[\pitchRange] = (span / 24.0).clip(0.0, 1.0);
+					ms[\pitchStability] = (1.0 - (std / 3.0).clip(0.0, 1.0)).clip(0.0, 1.0);
+				};
+			} {
+				// Gentle drift toward neutral contour (0.5) when unvoiced/silent
+				ms[\melodicContour] = ms[\melodicContour] + ((0.5 - ms[\melodicContour]) * 0.08);
+			};
+
+			// Update combined tonality: 60% pitch clarity + 40% inverted spectral flatness
+			ms[\tonality] = ((conf * 0.60) + ((1.0 - chDict[\lastFlatNorm].clip(0.0, 1.0)) * 0.40)).clip(0.0, 1.0);
+			ms
+		};
+
+		// Called on every \spectral frame: updates Tonality & Timbre Flux
+		~updateMusicalSpectral = { |self, ch, centNorm, flatnessNorm, noveltyNorm, centVar|
+			var idx = self.prCheckCh(ch);
+			var chDict = self[\channels][idx];
+			var ms = chDict[\musicalState];
+			var fNorm = flatnessNorm.asFloat.clip(0.0, 1.0);
+			var nNorm = noveltyNorm.asFloat.clip(0.0, 1.0);
+			var cVar = centVar.asFloat.clip(0.0, 1.0);
+			var rawFlux;
+
+			chDict[\lastCentNorm] = centNorm.asFloat.clip(0.0, 1.0);
+			chDict[\lastFlatNorm] = fNorm;
+			chDict[\lastNovNorm] = nNorm;
+			chDict[\lastCentVar] = cVar;
+
+			ms[\tonality] = ((chDict[\lastPitchConf] * 0.60) + ((1.0 - fNorm) * 0.40)).clip(0.0, 1.0);
+
+			rawFlux = ((cVar * 0.45) + (nNorm * 0.35) + (chDict[\mfccFlux] * 0.20)).clip(0.0, 1.0);
+			ms[\timbreFlux] = ms[\timbreFlux] + ((rawFlux - ms[\timbreFlux]) * 0.25);
+			ms
+		};
+
+		// Called on \mfcc frame (when MFCC is active): enriches timbreFlux with frame-to-frame L2 distance
+		~updateMusicalMfcc = { |self, ch, mfccArr|
+			var idx = self.prCheckCh(ch);
+			var chDict = self[\channels][idx];
+			if (mfccArr.notNil and: { mfccArr.size >= 4 }) {
+				var prev = chDict[\lastMfcc];
+				if (prev.notNil and: { prev.size == mfccArr.size }) {
+					var sumSq = 0.0;
+					mfccArr.size.do { |i|
+						var d = mfccArr[i].asFloat - prev[i].asFloat;
+						sumSq = sumSq + (d * d);
+					};
+					chDict[\mfccFlux] = (sumSq.sqrt / 12.0).clip(0.0, 1.0);
+				};
+				chDict[\lastMfcc] = mfccArr.collect(_.asFloat);
+			};
+		};
+
+		// Multi-strip Ensemble Meta-Descriptors across all active channels
+		~updateEnsemble = { |self, dspMgr|
+			var es = self[\ensembleState];
+			var activeCount = 0;
+			var speakingCount = 0;
+			var sumEnergy = 0.0;
+			var sumSpeed = 0.0;
+			self[\numChannels].do { |i|
+				var chInfo = if (dspMgr.notNil) { dspMgr.getChannel(i + 1) } { nil };
+				if (chInfo.notNil and: { chInfo[\active] === true }) {
+					var chDict = self[\channels][i];
+					var ms = chDict[\musicalState];
+					var sp = chDict[\speedState];
+					activeCount = activeCount + 1;
+					if (ms[\phraseActive] > 0) { speakingCount = speakingCount + 1 };
+					sumEnergy = sumEnergy + ms[\musicalEnergy];
+					sumSpeed = sumSpeed + sp[\speed];
+				};
+			};
+			if (activeCount <= 0) { activeCount = 1 };
+			es[\ensembleActiveStrips] = activeCount;
+			es[\ensembleVoicesCount] = speakingCount;
+			es[\ensembleVoices] = (speakingCount / activeCount).clip(0.0, 1.0);
+			es[\ensembleEnergy] = (sumEnergy / activeCount).clip(0.0, 1.0);
+			es[\ensembleDensity] = (sumSpeed / activeCount).clip(0.0, 1.0);
+			es
+		};
+
+		~getMusicalState = { |self, ch|
+			self[\channels][self.prCheckCh(ch)][\musicalState]
+		};
+
+		~getEnsembleState = { |self|
+			self[\ensembleState]
+		};
+
 		~getSpeedState = { |self, ch|
 			self[\channels][self.prCheckCh(ch)][\speedState]
 		};
@@ -326,6 +565,28 @@
 			chDict[\speedState][\speedVariance] = 0.0;
 			chDict[\speedState][\speedDirection] = 0;
 			chDict[\speedState][\timeSinceOnset] = 999.0;
+			chDict[\lastMusicalTick] = nil;
+			chDict[\lastAboveThreshTime] = nil;
+			chDict[\phraseStartTime] = nil;
+			chDict[\silenceStartTime] = nil;
+			chDict[\dutyBuf].clear;
+			chDict[\pitchBuf].clear;
+			chDict[\lastMfcc] = nil;
+			chDict[\mfccFlux] = 0.0;
+			chDict[\musicalState][\phraseActive] = 0;
+			chDict[\musicalState][\phraseDuration] = 0.0;
+			chDict[\musicalState][\phraseDurationSec] = 0.0;
+			chDict[\musicalState][\silenceDuration] = 0.0;
+			chDict[\musicalState][\silenceDurationSec] = 0.0;
+			chDict[\musicalState][\dutyCycle] = 0.0;
+			chDict[\musicalState][\rhythmicRegularity] = 0.0;
+			chDict[\musicalState][\melodicContour] = 0.5;
+			chDict[\musicalState][\pitchRange] = 0.0;
+			chDict[\musicalState][\pitchRangeSemitones] = 0.0;
+			chDict[\musicalState][\pitchStability] = 1.0;
+			chDict[\musicalState][\tonality] = 0.0;
+			chDict[\musicalState][\timbreFlux] = 0.0;
+			chDict[\musicalState][\musicalEnergy] = 0.0;
 			chDict[\controllers].keysValuesDo { |k, c|
 				c[\buf].clear;
 				c[\state][\normalized] = 0.0;
@@ -364,6 +625,8 @@
 				\mfcc -> nil,
 				\mel -> nil,
 				\speed -> nil,
+				\musical -> nil,
+				\ensemble -> nil,
 				\controllers -> nil,
 				\lastOnset -> nil,
 				\lastSnapshot -> IdentityDictionary.new
@@ -390,10 +653,14 @@
 		var cLoud = conditioner.processLoud(ch, rawLoud, now);
 		var speedSt = metaEngine.updateSpeedTick(ch, now);
 		var loudCtrl = metaEngine.pushController(ch, \loudness, cLoud[\loudnessDb][\value]);
+		var musSt = metaEngine.updateMusicalLoud(ch, cLoud[\loudnessDb][\raw], cLoud[\loudnessDb][\value], now);
+		var ensSt = metaEngine.updateEnsemble(dspMgr);
 		var st = pipe[\latest][ch - 1];
 		var cb = pipe[\listeners][\frame];
 		st[\loud] = cLoud;
 		st[\speed] = speedSt;
+		st[\musical] = musSt;
+		st[\ensemble] = ensSt;
 		st[\controllers] = metaEngine.getAllControllers(ch);
 		if (cb.notNil) { cb.value(ch, \loud, cLoud, st) };
 	});
@@ -420,19 +687,29 @@
 	dspMgr.on(\pitch, { |ch, rawPitch|
 		var now = Main.elapsedTime;
 		var cPitch = conditioner.processPitch(ch, rawPitch, now);
+		var musSt = metaEngine.updateMusicalPitch(ch, cPitch[\pitchMidi][\filtered], cPitch[\pitchConf][\raw], cPitch[\pitchHeld]);
 		var st = pipe[\latest][ch - 1];
 		var cb = pipe[\listeners][\frame];
 		st[\pitch] = cPitch;
+		st[\musical] = musSt;
 		if (cb.notNil) { cb.value(ch, \pitch, cPitch, st) };
 	});
 
 	dspMgr.on(\spectral, { |ch, rawSpec|
 		var now = Main.elapsedTime;
 		var cSpec = conditioner.processSpectral(ch, rawSpec, now);
+		var centCtrl = metaEngine.pushController(ch, \centroid, cSpec[\centroid][\value]);
+		var musSt = metaEngine.updateMusicalSpectral(
+			ch,
+			cSpec[\centroid][\value],
+			cSpec[\flatness][\value],
+			cSpec[\novelty][\value],
+			centCtrl[\variance]
+		);
 		var st = pipe[\latest][ch - 1];
 		var cb = pipe[\listeners][\frame];
-		metaEngine.pushController(ch, \centroid, cSpec[\centroid][\value]);
 		st[\spectral] = cSpec;
+		st[\musical] = musSt;
 		st[\controllers] = metaEngine.getAllControllers(ch);
 		if (cb.notNil) { cb.value(ch, \spectral, cSpec, st) };
 	});
@@ -440,6 +717,7 @@
 	dspMgr.on(\mfcc, { |ch, arr|
 		var st = pipe[\latest][ch - 1];
 		var cb = pipe[\listeners][\frame];
+		metaEngine.updateMusicalMfcc(ch, arr);
 		st[\mfcc] = arr;
 		if (cb.notNil) { cb.value(ch, \mfcc, arr, st) };
 	});

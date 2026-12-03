@@ -33,6 +33,20 @@
     speed: "speed",
     onsetDensity: "onset_density",
     tempoBpm: "tempo/bpm",
+    musicalEnergy: "meta/energy",
+    phraseActive: "meta/phrase/active",
+    phraseDuration: "meta/phrase/duration",
+    silenceDuration: "meta/silence/duration",
+    dutyCycle: "meta/duty_cycle",
+    rhythmicRegularity: "meta/regularity",
+    melodicContour: "meta/melody/contour",
+    pitchRange: "meta/melody/range",
+    pitchStability: "meta/melody/stability",
+    tonality: "meta/tonality",
+    timbreFlux: "meta/timbre_flux",
+    ensembleVoices: "ensemble/voices",
+    ensembleEnergy: "ensemble/energy",
+    ensembleDensity: "ensemble/density",
     loudness_mean: "loudness/mean",
     loudness_slope: "loudness/slope",
     centroid_mean: "centroid/mean",
@@ -155,6 +169,12 @@
       centMidi: 0, centNorm: 0, flatDb: -100, flatNorm: 0, noveltyNorm: 0,
       speed: 0, onsetDensity: 0, tempoBpm: 0,
       loudMean: 0, loudSlope: 0.5, centMean: 0, centSlope: 0.5,
+    },
+    metaLive: {
+      musicalEnergy: 0, phraseActive: 0, phraseDurationSec: 0, silenceDurationSec: 0,
+      dutyCycle: 0, rhythmicRegularity: 0, melodicContour: 0.5, pitchRangeSemi: 0,
+      pitchStability: 1, tonality: 0, timbreFlux: 0,
+      ensembleVoices: 0, ensembleActive: 1, ensembleEnergy: 0, ensembleDensity: 0,
     },
     mfccVec: new Float32Array(13),
     melVec: new Float32Array(16),
@@ -510,6 +530,28 @@
       if (ch !== state.focusCh) return;
       for (let i = 0; i < 13 && 1 + i < args.length; i++) state.mfccVec[i] = Number(args[1 + i] ?? 0);
       for (let i = 0; i < 16 && 14 + i < args.length; i++) state.melVec[i] = Number(args[14 + i] ?? 0);
+      return;
+    }
+
+    if (address === "/ui/telem/meta" && args.length >= 16) {
+      const ch = Number(args[0] || 1);
+      if (ch !== state.focusCh) return;
+      const m = state.metaLive;
+      m.musicalEnergy = Number(args[1] ?? 0);
+      m.phraseActive = Number(args[2] ?? 0);
+      m.phraseDurationSec = Number(args[3] ?? 0);
+      m.silenceDurationSec = Number(args[4] ?? 0);
+      m.dutyCycle = Number(args[5] ?? 0);
+      m.rhythmicRegularity = Number(args[6] ?? 0);
+      m.melodicContour = Number(args[7] ?? 0.5);
+      m.pitchRangeSemi = Number(args[8] ?? 0);
+      m.pitchStability = Number(args[9] ?? 1);
+      m.tonality = Number(args[10] ?? 0);
+      m.timbreFlux = Number(args[11] ?? 0);
+      m.ensembleVoices = Number(args[12] ?? 0);
+      m.ensembleActive = Math.max(1, Number(args[13] ?? 1));
+      m.ensembleEnergy = Number(args[14] ?? 0);
+      m.ensembleDensity = Number(args[15] ?? 0);
       return;
     }
 
@@ -921,6 +963,7 @@
     }
     $("ro-mfcc").textContent = an.mfccMel ? "13 MFCC / 16 Mel" : "OFF";
     if ($("mfcc-canvas")) $("mfcc-canvas").classList.toggle("hidden", !an.mfccMel);
+    if ($("meta-live-strip")) $("meta-live-strip").classList.toggle("hidden", !an.meta);
 
     syncParamSliders(fCh.params || {});
     updateOnsetModeVisibility();
@@ -1411,6 +1454,8 @@
     const mc = cs.metaCfg;
     if (mc) {
       [
+        ["phraseThreshDb", 0],
+        ["phraseHoldSec", 1],
         ["densityWindowSec", 1],
         ["maxDensityHz", 0],
         ["slewMs", 0],
@@ -1572,7 +1617,12 @@
 
     const metSel = document.createElement("select");
     metSel.className = "ce-tr-metric";
-    ["speed", "onsetDensity", "loudnessDb", "centroid", "pitchMidi", "timeSinceOnset", "loudness_mean", "centroid_mean"].forEach((m) => {
+    [
+      "musicalEnergy", "phraseActive", "silenceDuration", "phraseDuration", "dutyCycle",
+      "rhythmicRegularity", "melodicContour", "pitchRange", "tonality", "timbreFlux",
+      "ensembleVoices", "ensembleEnergy", "ensembleDensity",
+      "speed", "onsetDensity", "loudnessDb", "centroid", "pitchMidi", "timeSinceOnset", "loudness_mean", "centroid_mean"
+    ].forEach((m) => {
       const o = document.createElement("option");
       o.value = m;
       o.textContent = m;
@@ -1797,7 +1847,8 @@
       }
       if (an.meta) {
         const arrow = ft.loudSlope > 0.54 ? "↗" : ft.loudSlope < 0.46 ? "↘" : "→";
-        parts.push(`<span style="color:#f472b6">Meta ${ft.onsetDensity.toFixed(1)}/s · ${ft.tempoBpm.toFixed(0)} BPM ${arrow}</span>`);
+        const ePct = Math.round(clamp01(state.metaLive.musicalEnergy) * 100);
+        parts.push(`<span style="color:#f472b6">Meta E:${ePct}% · ${ft.onsetDensity.toFixed(1)}/s · ${ft.tempoBpm.toFixed(0)} BPM ${arrow}</span>`);
       }
       hud.innerHTML = parts.join("");
       hud.classList.toggle("hidden", !parts.length);
@@ -1868,6 +1919,28 @@
     $("ro-pitch").textContent = ft.pitchMidi > 0 ? `${midiToNote(ft.pitchMidi)} (${ft.pitchMidi.toFixed(1)})` : "—";
     $("ro-cent").textContent = ft.centMidi > 0 ? `${ft.centMidi.toFixed(0)} MIDI · ${ft.flatDb.toFixed(0)} dB` : "—";
     $("ro-speed").textContent = `${ft.onsetDensity.toFixed(1)}/s · ${ft.tempoBpm.toFixed(0)} BPM`;
+
+    // Live high-level musical meta-descriptors strip inside Card 6
+    const ml = state.metaLive;
+    const ePct = Math.round(clamp01(ml.musicalEnergy) * 100);
+    if ($("meta-energy-fill")) $("meta-energy-fill").style.width = `${ePct}%`;
+    if ($("meta-energy-val")) $("meta-energy-val").textContent = `${ePct}%`;
+    const pChip = $("meta-phrase-chip");
+    if (pChip && $("meta-phrase-val")) {
+      const playing = ml.phraseActive > 0;
+      pChip.classList.toggle("is-playing", playing);
+      $("meta-phrase-val").textContent = playing
+        ? `▶ ${t("mcPhrasePlay")} ${ml.phraseDurationSec.toFixed(1)}s`
+        : `⏸ ${t("mcPhraseRest")} ${ml.silenceDurationSec.toFixed(1)}s`;
+    }
+    if ($("meta-groove-val")) $("meta-groove-val").textContent = `${Math.round(clamp01(ml.rhythmicRegularity) * 100)}%`;
+    if ($("meta-contour-val")) {
+      const arrow = ml.melodicContour > 0.56 ? "↗" : ml.melodicContour < 0.44 ? "↘" : "—";
+      $("meta-contour-val").textContent = `${arrow} ${ml.pitchRangeSemi.toFixed(0)}st`;
+    }
+    if ($("meta-tonal-val")) $("meta-tonal-val").textContent = `${Math.round(clamp01(ml.tonality) * 100)}%`;
+    if ($("meta-flux-val")) $("meta-flux-val").textContent = `${Math.round(clamp01(ml.timbreFlux) * 100)}%`;
+    if ($("meta-ens-val")) $("meta-ens-val").textContent = `${ml.ensembleVoices}/${ml.ensembleActive}`;
 
     if (state.graphsVisible) drawScope();
     if (state.workspaceMode === "show") {
@@ -2213,6 +2286,8 @@
 
     // Step 3F: Meta-Descriptor settings sliders
     [
+      ["phraseThreshDb", 0],
+      ["phraseHoldSec", 1],
       ["densityWindowSec", 1],
       ["maxDensityHz", 0],
       ["slewMs", 0],

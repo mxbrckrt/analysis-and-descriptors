@@ -142,6 +142,7 @@ async def run_e2e():
             "cond_states": [],
             "fade_events": [],
             "mfcc_frames": [],
+            "meta_frames": [],
             "test_files": [],
             "udp_telem": [],
             "overview_count": 0,
@@ -174,6 +175,8 @@ async def run_e2e():
                             received["test_files"].append(json.loads(args[0]))
                         elif addr == "/ui/telem/mfcc" and args:
                             received["mfcc_frames"].append(args)
+                        elif addr == "/ui/telem/meta" and args:
+                            received["meta_frames"].append(args)
                         elif addr == "/ui/cond/state" and len(args) >= 2:
                             received["cond_states"].append(json.loads(args[1]))
                         elif addr == "/ui/telem/fade" and len(args) >= 2:
@@ -244,7 +247,10 @@ async def run_e2e():
         # 6b. Per-descriptor Conditioning, Meta-Descriptors & Envelope/FluCoMa DSP params
         send_cmd("/ui/cmd/cond/set", [1, "loudnessDb", json.dumps({"curve": "exp", "smoothReleaseMs": 180.0, "invert": True})])
         send_cmd("/ui/cmd/cond/set", [1, "_channel", json.dumps({"pitchConfThresh": 0.75})])
-        send_cmd("/ui/cmd/meta/set", [1, json.dumps({"densityWindowSec": 3.5, "slewMs": 750.0, "ctrlWindowSize": 25})])
+        send_cmd("/ui/cmd/meta/set", [1, json.dumps({
+            "densityWindowSec": 3.5, "slewMs": 750.0, "ctrlWindowSize": 25,
+            "phraseThreshDb": -50.0, "phraseHoldSec": 0.8
+        })])
         send_cmd("/ui/cmd/dsp/param", [1, "slideAttackMs", 12.5])
         send_cmd("/ui/cmd/dsp/param", [1, "slideDecayMs", 240.0])
         send_cmd("/ui/cmd/dsp/param", [1, "ampOnThresh", 8.5])
@@ -260,9 +266,23 @@ async def run_e2e():
             f"/ui/cmd/cond/set updated curve/release/invert/pitchConfThresh ({ld_cfg.get('curve')}, {ld_cfg.get('smoothReleaseMs')}, pConf={cs.get('pitchConfThresh')})"
         )
         check(
-            abs(mc_cfg.get("densityWindowSec", 0) - 3.5) < 0.05 and abs(mc_cfg.get("slewMs", 0) - 750.0) < 1.0 and mc_cfg.get("ctrlWindowSize") == 25,
-            f"/ui/cmd/meta/set updated meta-descriptor windows & slew ({mc_cfg})"
+            abs(mc_cfg.get("densityWindowSec", 0) - 3.5) < 0.05 and abs(mc_cfg.get("slewMs", 0) - 750.0) < 1.0
+            and mc_cfg.get("ctrlWindowSize") == 25 and abs(mc_cfg.get("phraseThreshDb", 0) - (-50.0)) < 0.5,
+            f"/ui/cmd/meta/set updated meta-descriptor windows, slew & phrasing ({mc_cfg})"
         )
+        meta_ok = any(len(m) >= 16 and float(m[1]) > 0.01 and int(m[2]) == 1 and int(m[12]) >= 1 for m in received["meta_frames"])
+        check(meta_ok, f"Live /ui/telem/meta (musicalEnergy, phraseActive, ensemble) streamed (n={len(received['meta_frames'])})")
+
+        # Route musicalEnergy over OSC and verify live emission
+        received["osc_logs"].clear()
+        send_cmd("/ui/cmd/route/upsert", [json.dumps({
+            "id": "ch1_meta_energy", "ch": 1, "source": "musicalEnergy", "mode": "rt",
+            "target": "video", "address": "/ch1/meta/energy", "outMin": 0.0, "outMax": 1.0, "gate": True
+        })])
+        await writer.drain()
+        await pump(0.45)
+        has_energy_osc = any(len(l) >= 2 and l[1] == "/ch1/meta/energy" for l in received["osc_logs"])
+        check(has_energy_osc, f"Dynamic OSC route for musicalEnergy streamed /ch1/meta/energy (logs={len(received['osc_logs'])})")
 
         # 6c. Live OSC Ping Test -> guarantees immediate /ui/osc/log event
         received["osc_logs"].clear()

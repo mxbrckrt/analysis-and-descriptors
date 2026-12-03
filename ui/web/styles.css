@@ -1696,6 +1696,49 @@ body.mode-show .cue-row-btns .btn-xs { padding: 5px 12px; font-size: 12px; }
 }
 .osc-cnt { color: var(--muted); text-align: right; font-size: 9.5px; }
 
+/* LIVE MUSICAL META-DESCRIPTOR STRIP INSIDE CARD 6 */
+.meta-live-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+.meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  cursor: help;
+}
+.meta-chip strong { color: var(--text); font-weight: 700; }
+.meta-chip.is-playing {
+  background: rgba(52, 211, 153, 0.14);
+  border-color: var(--green);
+  color: var(--green);
+  font-weight: 700;
+}
+.meta-energy-chip { flex: 1 1 130px; min-width: 120px; }
+.mc-bar {
+  flex: 1;
+  height: 6px;
+  background: var(--surface-3);
+  border-radius: 3px;
+  overflow: hidden;
+  min-width: 36px;
+}
+.mc-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent), var(--amber) 65%, var(--rose));
+  transition: width 0.08s linear;
+}
+
 /* INSTANT FLOATING BILINGUAL HELP TOOLTIPS (FR / EN) */
 label[data-i18n-title] > span:first-child {
   text-decoration: underline dotted rgba(139, 155, 180, 0.55);

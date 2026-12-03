@@ -41,7 +41,7 @@
 
 		~oscFuncs = List.new;
 		~telemRoutine = nil;
-		~lastOscLogTime = 0.0;
+		~lastOscLogPerAddr = Dictionary.new;
 		~cmdPeriodFunc = nil;
 
 		// Build compact, UDP-safe (<8 KB) authoritative JSON state snapshot
@@ -195,7 +195,9 @@
 					"maxDensityHz" -> (sCfg[\maxDensityHz] ?? { 12.0 }),
 					"slewMs" -> (sCfg[\slewMs] ?? { 500.0 }),
 					"history" -> (sCfg[\history] ?? { 7 }),
-					"ctrlWindowSize" -> (if (lCtrl.notNil) { lCtrl[\windowSize] } { 15 })
+					"ctrlWindowSize" -> (if (lCtrl.notNil) { lCtrl[\windowSize] } { 15 }),
+					"phraseThreshDb" -> (sCfg[\phraseThreshDb] ?? { -45.0 }),
+					"phraseHoldSec" -> (sCfg[\phraseHoldSec] ?? { 0.6 })
 				],
 				"descriptors" -> cal
 			];
@@ -302,6 +304,39 @@
 					var mel = st[\mel] ?? { Array.fill(16, 0.0) };
 					var payload = [ch.asInteger] ++ mfcc.collect(_.asFloat) ++ mel.collect(_.asFloat);
 					self[\uiAddr].sendMsg('/ui/telem/mfcc', *payload);
+				};
+			};
+		};
+
+		// Push high-level musical & ensemble meta-descriptors for focusCh (15 Hz when meta enabled)
+		~pushFocusMeta = { |self|
+			var ch = self[\focusCh];
+			var chInfo = self[\dsp].getChannel(ch);
+			if (chInfo.notNil and: { chInfo[\analyses][\meta] !== false }) {
+				var st = self[\pipe].getChannelState(ch);
+				if (st.notNil) {
+					var ms = st[\musical] ?? { self[\meta].getMusicalState(ch) };
+					var es = st[\ensemble] ?? { self[\meta].getEnsembleState };
+					if (ms.notNil and: { es.notNil }) {
+						self[\uiAddr].sendMsg('/ui/telem/meta',
+							ch.asInteger,
+							ms[\musicalEnergy].asFloat,
+							ms[\phraseActive].asInteger,
+							ms[\phraseDurationSec].asFloat,
+							ms[\silenceDurationSec].asFloat,
+							ms[\dutyCycle].asFloat,
+							ms[\rhythmicRegularity].asFloat,
+							ms[\melodicContour].asFloat,
+							ms[\pitchRangeSemitones].asFloat,
+							ms[\pitchStability].asFloat,
+							ms[\tonality].asFloat,
+							ms[\timbreFlux].asFloat,
+							es[\ensembleVoicesCount].asInteger,
+							es[\ensembleActiveStrips].asInteger,
+							es[\ensembleEnergy].asFloat,
+							es[\ensembleDensity].asFloat
+						);
+					};
 				};
 			};
 		};
@@ -604,7 +639,7 @@
 					var patch = ~adJsonParse.value(msg[2].asString);
 					if (patch.isKindOf(Dictionary)) {
 						var sPatch = IdentityDictionary.new;
-						["densityWindowSec", "maxDensityHz", "slewMs", "history"].do { |k|
+						["densityWindowSec", "maxDensityHz", "slewMs", "history", "phraseThreshDb", "phraseHoldSec"].do { |k|
 							if (patch.includesKey(k)) { sPatch[k.asSymbol] = patch[k].asFloat };
 						};
 						if (sPatch.notEmpty) { self[\meta].setSpeedConfig(ch, sPatch) };
@@ -825,15 +860,17 @@
 				});
 			}.value;
 
-			// Forward outgoing external OSC monitor log (capped at 30 msgs/s for RT, always pass priority)
+			// Forward outgoing external OSC monitor log (per-address 10 Hz cap for RT so no route is starved; always pass priority)
 			self[\router].onMonitor({ |tid, addr, args, kind|
 				var now = Main.elapsedTime;
+				var key = tid.asString ++ "|" ++ addr.asString;
+				var lastT = self[\lastOscLogPerAddr][key] ?? { 0.0 };
 				var isPrio = (kind != \rt);
-				if (isPrio or: { (now - self[\lastOscLogTime]) >= 0.033 }) {
+				if (isPrio or: { (now - lastT) >= 0.10 }) {
 					var argStr = args.collect { |a|
 						if (a.isKindOf(Float)) { a.round(0.001).asString } { a.asString }
 					}.join(" ");
-					self[\lastOscLogTime] = now;
+					self[\lastOscLogPerAddr][key] = now;
 					self[\uiAddr].sendMsg('/ui/osc/log', tid.asString, addr.asString, kind.asString, argStr);
 				};
 			});
@@ -844,7 +881,7 @@
 				loop {
 					if (self[\server].serverRunning) {
 						self.pushFocus;
-						if (tick.even) { self.pushOverview } { self.pushFocusMfcc };
+						if (tick.even) { self.pushOverview } { self.pushFocusMfcc; self.pushFocusMeta };
 						if ((tick % 15) == 0) { self.pushUdpThroughput };
 					};
 					tick = tick + 1;

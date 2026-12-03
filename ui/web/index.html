@@ -683,23 +683,62 @@
                 </div>
               </div>
 
-              <!-- F. META-DESCRIPTORS -->
+              <!-- F. META-DESCRIPTORS (HIGH-LEVEL MUSICAL & ENSEMBLE) -->
               <div class="analysis-box" id="abox-meta">
                 <div class="abox-head">
                   <label class="abox-toggle">
                     <input type="checkbox" id="an-meta" checked />
-                    <strong>Méta-descripteurs (Vitesse / Tempo / Tendances)</strong>
+                    <strong>Méta-descripteurs musicaux (Énergie / Phrasé / Geste)</strong>
                   </label>
                   <div class="abox-right">
                     <span class="abox-val" id="ro-speed">0.0/s · 0 BPM</span>
                     <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-meta" data-i18n-title="tipMetaGear">⚙</button>
                   </div>
                 </div>
-                <div class="abox-doc">Analyse l'évolution dans le temps : densité de jeu (evts/s), tempo estimé (BPM), variance rythmique et tendances (crescendo/decrescendo).</div>
-                <div class="abox-params hidden" id="params-meta">
-                  <div class="abox-subdoc full-span" data-i18n-html="metaSubDoc">
-                    <strong>À quoi ça sert :</strong> au lieu de réagir à chaque milliseconde, les méta-descripteurs mesurent le <em>comportement musical sur plusieurs secondes</em> — <code>speed</code> monte quand le musicien joue vite et redescend doucement à 0 au silence ; <code>mean</code> / <code>slope</code> détectent les crescendos (↗) et decrescendos (↘).
+                <div class="abox-doc">Traduit le jeu en concepts musicaux parlants : énergie globale, phrasé/silence, régularité rythmique, contour mélodique, tonalité, flux de timbre et activité d'ensemble.</div>
+
+                <!-- LIVE MUSICAL READOUT STRIP (ALWAYS VISIBLE WHEN META IS ON) -->
+                <div class="meta-live-strip" id="meta-live-strip">
+                  <div class="meta-chip meta-energy-chip" data-i18n-title="tipMetaLiveEnergy">
+                    <span class="mc-lbl" data-i18n="mcEnergy">Énergie</span>
+                    <div class="mc-bar"><div class="mc-bar-fill" id="meta-energy-fill"></div></div>
+                    <strong id="meta-energy-val">0%</strong>
                   </div>
+                  <div class="meta-chip" id="meta-phrase-chip" data-i18n-title="tipMetaLivePhrase">
+                    <span id="meta-phrase-val">⏸ 0.0s</span>
+                  </div>
+                  <div class="meta-chip" data-i18n-title="tipMetaLiveGroove">
+                    <span class="mc-lbl" data-i18n="mcGroove">Groove</span>
+                    <strong id="meta-groove-val">0%</strong>
+                  </div>
+                  <div class="meta-chip" data-i18n-title="tipMetaLiveContour">
+                    <span class="mc-lbl" data-i18n="mcMelody">Mélodie</span>
+                    <strong id="meta-contour-val">—</strong>
+                  </div>
+                  <div class="meta-chip" data-i18n-title="tipMetaLiveTonality">
+                    <span class="mc-lbl" data-i18n="mcTonal">Tonal</span>
+                    <strong id="meta-tonal-val">0%</strong>
+                  </div>
+                  <div class="meta-chip" data-i18n-title="tipMetaLiveFlux">
+                    <span class="mc-lbl" data-i18n="mcFlux">Flux</span>
+                    <strong id="meta-flux-val">0%</strong>
+                  </div>
+                  <div class="meta-chip" data-i18n-title="tipMetaLiveEnsemble">
+                    <span class="mc-lbl" data-i18n="mcEnsemble">Ensemble</span>
+                    <strong id="meta-ens-val">0/1</strong>
+                  </div>
+                </div>
+
+                <div class="abox-params hidden" id="params-meta">
+                  <div class="abox-subdoc full-span" data-i18n-html="metaSubDoc"></div>
+                  <label data-i18n-title="tipMetaPhraseThresh">
+                    <span><span data-i18n="lblMetaPhraseThresh">Seuil Phrasé</span> (<em id="val-meta-phraseThreshDb">-45</em> dB)</span>
+                    <input type="range" id="meta-phraseThreshDb" min="-80" max="-10" step="1" value="-45" />
+                  </label>
+                  <label data-i18n-title="tipMetaPhraseHold">
+                    <span><span data-i18n="lblMetaPhraseHold">Maintien Phrasé</span> (<em id="val-meta-phraseHoldSec">0.6</em> s)</span>
+                    <input type="range" id="meta-phraseHoldSec" min="0.1" max="3.0" step="0.1" value="0.6" />
+                  </label>
                   <label data-i18n-title="tipMetaWin">
                     <span><span data-i18n="lblMetaWin">Fenêtre densité</span> (<em id="val-meta-densityWindowSec">2.0</em> s)</span>
                     <input type="range" id="meta-densityWindowSec" min="0.5" max="10" step="0.5" value="2.0" />
@@ -709,7 +748,7 @@
                     <input type="range" id="meta-maxDensityHz" min="2" max="30" step="1" value="12" />
                   </label>
                   <label data-i18n-title="tipMetaSlew">
-                    <span><span data-i18n="lblMetaSlew">Lissage Vitesse</span> (<em id="val-meta-slewMs">500</em> ms)</span>
+                    <span><span data-i18n="lblMetaSlew">Lissage Énergie / Vitesse</span> (<em id="val-meta-slewMs">500</em> ms)</span>
                     <input type="range" id="meta-slewMs" min="50" max="3000" step="25" value="500" />
                   </label>
                   <label data-i18n-title="tipMetaHist">
@@ -717,7 +756,7 @@
                     <input type="range" id="meta-history" min="3" max="15" step="1" value="7" />
                   </label>
                   <label class="full-span" data-i18n-title="tipMetaCtrlWin">
-                    <span><span data-i18n="lblMetaCtrlWin">Fenêtre tendances</span> (<em id="val-meta-ctrlWindowSize">15</em> fr)</span>
+                    <span><span data-i18n="lblMetaCtrlWin">Fenêtre tendances &amp; geste</span> (<em id="val-meta-ctrlWindowSize">15</em> fr)</span>
                     <input type="range" id="meta-ctrlWindowSize" min="5" max="60" step="1" value="15" />
                   </label>
                 </div>
@@ -1029,14 +1068,30 @@
                   <option value="mfcc">MFCC (13 coefficients)</option>
                   <option value="mel">Bandes Mel (16 bandes)</option>
                 </optgroup>
-                <optgroup data-i18n-label="grp6Meta" label="6. Méta-descripteurs">
-                  <option value="speed">Vitesse / Activité (0..1)</option>
+                <optgroup data-i18n-label="grp6Meta" label="6. Méta-descripteurs musicaux">
+                  <option value="musicalEnergy">Énergie musicale globale (0..1 — Arousal)</option>
+                  <option value="phraseActive">Phrasé actif (1 = joue, 0 = silence)</option>
+                  <option value="phraseDuration">Durée de phrase en cours (0..1 / s)</option>
+                  <option value="silenceDuration">Durée de silence en cours (0..1 / s)</option>
+                  <option value="dutyCycle">Taux de présence jeu/silence (Duty Cycle)</option>
+                  <option value="rhythmicRegularity">Régularité rythmique / Groove (0..1)</option>
+                  <option value="melodicContour">Contour mélodique (0=desc., 0.5=fixe, 1=mont.)</option>
+                  <option value="pitchRange">Ambitus mélodique récent (0..1 / demi-tons)</option>
+                  <option value="pitchStability">Stabilité de hauteur (1=fixe, 0=vibrato/gliss.)</option>
+                  <option value="tonality">Tonal vs Bruité (1=note pure, 0=bruit)</option>
+                  <option value="timbreFlux">Flux timbral / Mutation de couleur (0..1)</option>
+                  <option value="speed">Vitesse / Activité d'attaques (0..1)</option>
                   <option value="onsetDensity">Densité d'attaques (evts/s)</option>
                   <option value="tempoBpm">Tempo estimé (BPM)</option>
                   <option value="loudness_mean">Volume moyen (tendance)</option>
                   <option value="loudness_slope">Pente Volume (cresc./decresc.)</option>
                   <option value="centroid_mean">Brillance moyenne (tendance)</option>
                   <option value="centroid_slope">Pente Brillance</option>
+                </optgroup>
+                <optgroup data-i18n-label="grp7Ensemble" label="7. Ensemble (Multi-tranches)">
+                  <option value="ensembleVoices">Voix actives (Solo ↔ Tutti)</option>
+                  <option value="ensembleEnergy">Énergie collective d'ensemble (0..1)</option>
+                  <option value="ensembleDensity">Activité rythmique collective (0..1)</option>
                 </optgroup>
               </select>
             </label>
@@ -1187,6 +1242,10 @@
           <div class="help-step">
             <strong data-i18n="helpMfccTitle">Comprendre MFCC (13), Bandes Mel (16) &amp; Mode Snapshot</strong>
             <p data-i18n-html="helpMfccBody"></p>
+          </div>
+          <div class="help-step">
+            <strong data-i18n="helpMetaTitle">Méta-descripteurs musicaux (Énergie, Phrasé, Geste &amp; Ensemble)</strong>
+            <p data-i18n-html="helpMetaBody"></p>
           </div>
           <div class="help-step">
             <strong data-i18n="help2Title">Séparation réseau AoIP (Dante) vs Data (OSC)</strong>

@@ -2,6 +2,21 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.3.0] - 2026-12-03
+### Méta-Descripteurs Musicaux de Haut Niveau v2 (Énergie, Phrasé/Silence, Groove, Geste Mélodique, Tonalité/Flux & Ensemble Multi-Tranches)
+- **Moteur méta-descripteurs v2 en pur `sclang` (0 dépendance externe)** (`sc/engine/meta_descriptors.scd`, `osc_router.scd`, `ui_server.scd`) :
+  - **Énergie musicale globale** : `musicalEnergy` (*Arousal* composite : 40 % volume + 25 % vitesse + 20 % brillance + 15 % flux timbral).
+  - **Phrasé & Silence** : `phraseActive` (0/1), `phraseDuration` (0..1 / s), `silenceDuration` (0..1 / s), `dutyCycle` (staccato ↔ legato), configurables via `phraseThreshDb` et `phraseHoldSec`.
+  - **Rythme & Groove** : `rhythmicRegularity` (`1 - speedVariance`, pulsation régulière ↔ rubato).
+  - **Geste mélodique** : `melodicContour` (↗ / ↘), `pitchRange` (ambitus en demi-tons), `pitchStability` (note droite ↔ vibrato/glissando).
+  - **Couleur & Texture** : `tonality` (note pure ↔ souffle/bruit) et `timbreFlux` (vitesse de mutation timbrale, enrichi par delta MFCC quand actif).
+  - **Ensemble multi-tranches (1..16)** : `ensembleVoices` (Solo ↔ Tutti), `ensembleEnergy` et `ensembleDensity` sur l'ensemble des tranches actives.
+  - Tous routables en **OSC** (`+ Route OSC`, groupes `6. Méta-descripteurs musicaux` & `7. Ensemble`) et utilisables comme **Triggers Audio conditionnels** dans l'éditeur de Cue (ex. `silenceDuration > 3.0`, `musicalEnergy > 0.85`).
+- **Interface pédagogique & retour temps réel** (`ui/web/index.html`, `styles.css`, `app.js`, `i18n.js`, `docs/USER_GUIDE*.md`) :
+  - Bandeau live coloré directement dans la carte **6. Méta-descripteurs** (`/ui/telem/meta` à 15 Hz : barre *Énergie*, badge *▶ PHRASE / ⏸ SILENCE*, *Groove*, *Mélodie*, *Tonal*, *Flux*, *Ensemble*) + `Meta E:XX%` dans le HUD du graphe.
+  - Bulles d'aide flottantes instantanées FR & EN sur chaque indicateur et réglage, guide détaillé dans le tiroir `⚙`, la modale `? Aide` et les guides FR/EN.
+- Vérification : `node --check`, audit i18n FR/EN + DOM (`I18N_AND_DOM_AUDIT_OK`) et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) (incluant `/ui/telem/meta` + réglages `phraseThreshDb`/`phraseHoldSec` + routage `musicalEnergy`) → **47/47 PASS**.
+
 ## [0.2.9] - 2026-12-03
 ### Bulles d'Aide Pédagogiques Instantanées (FR & EN) sur Tous les Paramètres de Contrôle
 - **Bulles d'aide flottantes instantanées (`#ad-tooltip`)** (`ui/web/index.html`, `styles.css`, `app.js`) : remplacement du tooltip natif lent par une bulle thématisée réactive (~140 ms, repositionnée automatiquement dans l'écran) + soulignement pointillé subtil sur chaque libellé de paramètre documenté.

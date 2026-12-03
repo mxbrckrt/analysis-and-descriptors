@@ -247,6 +247,29 @@
 				val = chState[\speed][sym];
 			};
 
+			// 3b. Check high-level musical meta-descriptors (v2)
+			if (val.isNil and: { chState[\musical].notNil } and: { chState[\musical][sym].notNil }) {
+				val = if (useRaw) {
+					switch (sym,
+						\phraseDuration, { chState[\musical][\phraseDurationSec] },
+						\silenceDuration, { chState[\musical][\silenceDurationSec] },
+						\pitchRange, { chState[\musical][\pitchRangeSemitones] },
+						{ chState[\musical][sym] }
+					)
+				} {
+					chState[\musical][sym]
+				};
+			};
+
+			// 3c. Check multi-strip Ensemble meta-descriptors (v2)
+			if (val.isNil and: { chState[\ensemble].notNil } and: { chState[\ensemble][sym].notNil }) {
+				val = if (useRaw and: { sym == \ensembleVoices }) {
+					chState[\ensemble][\ensembleVoicesCount]
+				} {
+					chState[\ensemble][sym]
+				};
+			};
+
 			// 4. Check rolling controllers ("loudness_mean", "centroid_slope", etc.)
 			if (val.isNil and: { chState[\controllers].notNil }) {
 				var parts = srcStr.split($_);
@@ -276,15 +299,20 @@
 				\loud, {
 					["loudnessDb", "truePeakDb", "loudnessDeriv", "grainerEnv", "rmsDb", "peakDb", "gateOpen",
 					 "onsetDensity", "speed", "tempoBpm", "tempoNorm", "speedSlope", "speedVariance", "speedDirection", "timeSinceOnset",
+					 "phraseActive", "phraseDuration", "silenceDuration", "dutyCycle", "rhythmicRegularity", "musicalEnergy",
+					 "ensembleVoices", "ensembleEnergy", "ensembleDensity",
 					 "loudness_normalized", "loudness_mean", "loudness_slope", "loudness_variance", "loudness_direction"
 					].includesEqual(srcStr)
 				},
 				\pitch, {
-					["pitchMidi", "pitchHz", "pitchConf", "pitchHeld"].includesEqual(srcStr)
+					["pitchMidi", "pitchHz", "pitchConf", "pitchHeld",
+					 "melodicContour", "pitchRange", "pitchStability", "tonality"
+					].includesEqual(srcStr)
 				},
 				\spectral, {
 					["centroid", "spread", "skewness", "kurtosis", "rolloffLow", "rolloffMid", "rolloffHigh",
 					 "flatness", "crest", "novelty", "centroidDeriv", "flatnessDeriv",
+					 "tonality", "timbreFlux",
 					 "centroid_normalized", "centroid_mean", "centroid_slope", "centroid_variance", "centroid_direction"
 					].includesEqual(srcStr)
 				},

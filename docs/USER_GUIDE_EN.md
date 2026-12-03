@@ -77,7 +77,13 @@ In live shows, Dante audio traffic and OSC control data should stay strictly sep
 - **5. MFCC (13) & MelBands (16)** — **in plain English**:
   - **16 MelBands**: think of a **16-band graphic EQ** from bass to treble shaped like human hearing. Sent over OSC as a 16-float list — ideal for driving 16 lights, visual bars, or shader bands!
   - **13 MFCCs**: a **timbre / vowel fingerprint** (telling an "Ah" from an "Ee", or warm vs metallic texture) *independently of pitch and volume*. **`c1..c13`** (default) excludes overall loudness for pure timbre; **`c0..c12`** includes overall energy in `c0`. **OFF by default** (saves CPU); when enabled, a dedicated bar spectrum appears automatically in the graph.
-- **6. Meta-Descriptors**: measure *musical behavior over several seconds* rather than millisecond-by-millisecond — onset density (`evts/s`), smoothed activity (`speed`, decaying cleanly to 0 in silence), estimated tempo (`BPM`), and rolling trends (`mean` / `slope` for crescendos ↗ and decrescendos ↘).
+- **6. Musical & Ensemble Meta-Descriptors (zero external dependencies)**: translate sound into **6 high-level musical families** (shown live right on Card 6 and ready for OSC routing & Cue Audio Triggers):
+  1. **Global Musical Energy (`musicalEnergy`, *Arousal*)**: 1 composite `0.0 – 1.0` intensity fader combining Loudness (40%) + Onset Speed (25%) + Brightness (20%) + Timbre Flux (15%) — from *calm/dark* to *climax*.
+  2. **Phrasing & Silence (`phraseActive`, `phraseDuration`, `silenceDuration`, `dutyCycle`)**: tracks playing (`1`) vs rest (`0`, tuned via *Phrase Threshold* dB and *Phrase Hold* s), live duration in seconds, and staccato ↔ legato ratio. Ideal to auto-trigger a Cue after 3 s of silence!
+  3. **Rhythm & Groove (`rhythmicRegularity`, `speed`, `onsetDensity`, `tempoBpm`)**: rhythmic steadiness (`1.0` = steady pulse/groove · `0.0` = free/rubato), smoothed speed, and estimated tempo.
+  4. **Melodic Gesture (`melodicContour`, `pitchRange`, `pitchStability`)**: ascending (`> 0.5` ↗) vs descending (`< 0.5` ↘) phrase, recent melodic span (semitones), and straight tone (`1.0`) vs vibrato/glissando.
+  5. **Color & Texture (`tonality`, `timbreFlux`)**: pure pitched tone (`1.0`) vs breath/noise (`0.0`), plus rate of timbral mutation.
+  6. **Multi-Strip Ensemble (`ensembleVoices`, `ensembleEnergy`, `ensembleDensity`)**: how many active strips are playing together (*Solo ↔ Tutti*) and collective group energy.
 
 ### Understanding the 3 OSC Send Modes (inside `+ OSC Route`)
 1. **Continuous (`rt`)**: streams values continuously (rate-limited + deadband) — great for faders, positions, opacity.
