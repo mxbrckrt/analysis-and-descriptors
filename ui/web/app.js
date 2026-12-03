@@ -2033,17 +2033,33 @@
   function renderMidiSources() {
     const srcs = state.midiSources;
     const ctrlPort = state.machineInfo?.config?.network?.oscControlPort || 57120;
+    const activeFilt = String(state.snapshot?.midiDeviceFilter ?? state.machineInfo?.config?.midi?.inputDevice ?? "");
     const statusEl = $("ext-ctrl-status");
     if (statusEl) {
-      const mText = srcs === undefined ? "MIDI —" : `MIDI: ${srcs.length}`;
-      statusEl.textContent = `OSC :${ctrlPort} · ${mText}`;
+      const devShort = activeFilt ? (activeFilt.length > 22 ? activeFilt.slice(0, 21) + "…" : activeFilt) : t("midiAllShort");
+      statusEl.textContent = `OSC :${ctrlPort} · MIDI: ${devShort}`;
     }
+
+    // Populate MIDI device filter dropdown (always keeps selected saved device even before scan!)
+    const sel = $("midi-device-select");
+    if (sel) {
+      sel.innerHTML = `<option value="">${t("optMidiAllDevices")}</option>`;
+      const list = Array.isArray(srcs) ? [...srcs] : [];
+      if (activeFilt && !list.includes(activeFilt)) list.unshift(activeFilt);
+      list.forEach((name) => {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = name;
+        sel.appendChild(opt);
+      });
+      sel.value = activeFilt;
+    }
+
     const text = srcs === undefined
       ? t("midiDevicesHint")
       : srcs.length === 0
       ? t("midiNoDevices")
       : srcs.join(" · ");
-    if ($("midi-devices-list")) $("midi-devices-list").textContent = text;
     if ($("setup-midi-devices")) $("setup-midi-devices").textContent = text;
   }
 
@@ -2070,6 +2086,7 @@
     actions.forEach(([act, label]) => {
       const mt = map[act];
       const isLearn = learningAct === act;
+      const mode = mt?.mode === "toggle" ? "toggle" : "latch";
       const item = document.createElement("div");
       item.className = `mt-item ${mt ? "has-map" : ""} ${isLearn ? "is-learning" : ""}`;
 
@@ -2083,6 +2100,18 @@
 
       const btns = document.createElement("div");
       btns.className = "mt-btns";
+
+      if (mt) {
+        const mBtn = document.createElement("button");
+        mBtn.type = "button";
+        mBtn.className = `mt-mode-btn ${mode === "toggle" ? "is-toggle" : ""}`;
+        mBtn.textContent = mode === "toggle" ? "Toggle" : "Latch";
+        mBtn.title = t("tipMidiMode");
+        mBtn.addEventListener("click", () => {
+          sendCmd("/ui/cmd/midi/set_transport_mode", [act, mode === "toggle" ? "latch" : "toggle"]);
+        });
+        btns.appendChild(mBtn);
+      }
 
       const lBtn = document.createElement("button");
       lBtn.type = "button";
@@ -2257,6 +2286,7 @@
       $("ce-midi-type").value = "";
       $("ce-midi-num").value = "";
       $("ce-midi-chan").value = "";
+      if ($("ce-midi-mode")) $("ce-midi-mode").value = "latch";
       return;
     }
     const tp = mt.type || "noteOn";
@@ -2264,6 +2294,7 @@
     const num = tp === "cc" ? mt.cc : tp === "program" ? mt.program : mt.note;
     $("ce-midi-num").value = num !== null && num !== undefined ? String(num) : "";
     $("ce-midi-chan").value = mt.chan !== null && mt.chan !== undefined ? String(Number(mt.chan) + 1) : "";
+    if ($("ce-midi-mode")) $("ce-midi-mode").value = mt.mode === "toggle" ? "toggle" : "latch";
   }
 
   function buildOscRoutingSheet() {
@@ -3002,6 +3033,34 @@
     ["btn-midi-scan-cl", "btn-midi-scan-setup"].forEach((id) => {
       if ($(id)) $(id).addEventListener("click", () => sendCmd("/ui/cmd/midi/scan", []));
     });
+    if ($("midi-device-select")) {
+      $("midi-device-select").addEventListener("change", (e) => {
+        sendCmd("/ui/cmd/midi/set_device", [e.target.value || ""]);
+      });
+    }
+    if ($("btn-midi-clear-all")) {
+      $("btn-midi-clear-all").addEventListener("click", () => {
+        sendCmd("/ui/cmd/midi/clear_all_transport", []);
+      });
+    }
+    // Collapsible External Control bar above Cuelist (Edit-only, collapsed by default)
+    const setExtCtrlOpen = (open) => {
+      const box = $("ext-ctrl-box");
+      const btn = $("btn-toggle-ext-ctrl");
+      if (!box || !btn) return;
+      box.classList.toggle("is-collapsed", !open);
+      btn.textContent = open ? "▾" : "▸";
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      try { localStorage.setItem("ad_ext_ctrl_open", open ? "on" : "off"); } catch (_) {}
+      if (open && state.midiSources === undefined) sendCmd("/ui/cmd/midi/scan", []);
+    };
+    setExtCtrlOpen(localStorage.getItem("ad_ext_ctrl_open") === "on");
+    if ($("btn-toggle-ext-ctrl")) {
+      $("btn-toggle-ext-ctrl").addEventListener("click", () => {
+        const isClosed = $("ext-ctrl-box")?.classList.contains("is-collapsed");
+        setExtCtrlOpen(!!isClosed);
+      });
+    }
     if ($("btn-midi-learn-active")) {
       $("btn-midi-learn-active").addEventListener("click", () => {
         const learningIdx = Number(state.snapshot?.midiLearningCue ?? -1);
@@ -3017,9 +3076,13 @@
     }
     if ($("ext-ctrl-pill")) {
       $("ext-ctrl-pill").addEventListener("click", () => {
-        sendCmd("/ui/cmd/midi/scan", []);
-        const box = $("ext-ctrl-box");
-        if (box) box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        if (state.workspaceMode === "edit") {
+          setExtCtrlOpen(true);
+          $("ext-ctrl-box")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } else {
+          renderOscIoModal();
+          $("osc-io-modal").classList.remove("hidden");
+        }
       });
     }
     if ($("btn-copy-osc-sheet")) {
@@ -3183,7 +3246,8 @@
         const num = Math.max(0, Math.min(127, Math.round(Number(mNumRaw))));
         const chRaw = ($("ce-midi-chan")?.value || "").trim();
         const chan = chRaw === "" ? null : Math.max(0, Math.min(15, Math.round(Number(chRaw)) - 1));
-        midiTrigger = { type: mType, chan };
+        const mode = $("ce-midi-mode")?.value === "toggle" ? "toggle" : "latch";
+        midiTrigger = { type: mType, chan, mode };
         if (mType === "cc") midiTrigger.cc = num;
         else if (mType === "program") midiTrigger.program = num;
         else midiTrigger.note = num;

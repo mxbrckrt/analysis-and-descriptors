@@ -73,6 +73,11 @@
 | `/ui/cmd/osc/mute` | `[muted: int 0\|1]` | Coupe-circuit maître : suspend/reprend tous les envois OSC sortants sans toucher aux Gates ni aux Cues. |
 | `/ui/cmd/midi/scan` | *(aucun)* | Initialise/connecte le MIDI et renvoie la liste des périphériques d'entrée (`/ui/midi/sources`). |
 | `/ui/cmd/midi/learn` | `[cueIdxOrNeg1: int]` | Arme (`>= 0`) ou annule (`-1`) le *MIDI Learn* (`Note On`, `CC >= 64`, `Program Change`) sur la Cue indiquée. |
+| `/ui/cmd/midi/set_device` | `[deviceNameOrEmpty: str]` | Filtre matériel MIDI (via `srcID` CoreMIDI) pour n'écouter qu'un périphérique précis, sauvegardé dans `config/machine.json`. |
+| `/ui/cmd/midi/learn_transport` | `[actionStr: str]` | Arme le *MIDI Learn* pour le transport Cuelist (`go`, `goback`, `stepNext`, `stepPrev`, `stop`, `muteOsc` ; `""` annule), sauvegardé dans `config/machine.json`. |
+| `/ui/cmd/midi/set_transport` | `[actionStr: str, jsonOrEmpty: str]` | Définit ou désaffecte (`""`) une commande MIDI de transport dans `config/machine.json`. |
+| `/ui/cmd/midi/set_transport_mode` | `[actionStr: str, "latch"\|"toggle"]` | Bascule le comportement `Latch` (front montant / appui) ou `Toggle` (chaque bascule `0 ↔ 127`) d'une commande MIDI de transport. |
+| `/ui/cmd/midi/clear_all_transport` | *(aucun)* | Désaffecte toutes les commandes MIDI de transport dans `config/machine.json`. |
 | `/ui/cmd/machine/scan` | *(aucun)* | Scanne les périphériques CoreAudio (`inDevices`/`outDevices`) et interfaces réseau macOS, renvoie `/ui/machine/info`. |
 | `/ui/cmd/machine/apply_audio` | `[jsonStr: str]` | Sauve la section `audio` dans `config/machine.json` (hors Cues) et redémarre proprement `scsynth` en restaurant la Cue active. |
 | `/ui/cmd/machine/apply_network` | `[jsonStr: str]` | Sauve la section `network` dans `config/machine.json` (hors Cues) et applique à chaud les overrides IP/ports OSC sans coupure audio. |

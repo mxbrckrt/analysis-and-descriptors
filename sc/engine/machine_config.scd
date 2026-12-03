@@ -33,6 +33,10 @@
 					"webPort" -> 8080,
 					"broadcastEnabled" -> false,
 					"targetOverrides" -> Dictionary.new
+				],
+				"midi" -> Dictionary[
+					"inputDevice" -> "",
+					"transport" -> Dictionary.new
 				]
 			]
 		};
@@ -44,15 +48,20 @@
 					var loaded = ~adJsonReadFile.value(self[\configPath]);
 					var audio = loaded["audio"] ?? { Dictionary.new };
 					var net = loaded["network"] ?? { Dictionary.new };
+					var midi = loaded["midi"] ?? { Dictionary.new };
 					defs["audio"].keysValuesDo { |k, v|
 						if (audio[k].isNil) { audio[k] = v };
 					};
 					defs["network"].keysValuesDo { |k, v|
 						if (net[k].isNil) { net[k] = v };
 					};
+					defs["midi"].keysValuesDo { |k, v|
+						if (midi[k].isNil) { midi[k] = v };
+					};
 					loaded["schemaVersion"] = loaded["schemaVersion"] ?? { 1 };
 					loaded["audio"] = audio;
 					loaded["network"] = net;
+					loaded["midi"] = midi;
 					self[\data] = loaded;
 				} { |err|
 					("WARNING [machine_config]: failed to read " ++ self[\configPath] ++ " (" ++ err.errorString ++ "); using defaults.").postln;
@@ -205,6 +214,30 @@
 				n["targetOverrides"] = netDict["targetOverrides"];
 			};
 			self.save
+		};
+
+		~updateMidi = { |self, midiDict|
+			var m = self[\data]["midi"] ?? { Dictionary["inputDevice" -> "", "transport" -> Dictionary.new] };
+			if (midiDict["inputDevice"].notNil) { m["inputDevice"] = midiDict["inputDevice"].asString };
+			if (midiDict["transport"].isKindOf(Dictionary)) { m["transport"] = midiDict["transport"].copy };
+			self[\data]["midi"] = m;
+			self.save
+		};
+
+		~applyMidiConfig = { |self, cuelist|
+			var m = self[\data]["midi"];
+			if (cuelist.notNil and: { m.isKindOf(Dictionary) }) {
+				cuelist.setMidiDeviceFilter(m["inputDevice"] ?? { "" });
+				cuelist[\midiTransport].clear;
+				if (m["transport"].isKindOf(Dictionary)) {
+					m["transport"].keysValuesDo { |act, td|
+						if (td.isKindOf(Dictionary)) { cuelist[\midiTransport][act.asString] = td.copy };
+					};
+				};
+				if ((m["inputDevice"] ?? { "" }).asString.notEmpty or: { cuelist[\midiTransport].notEmpty }) {
+					cuelist.enableMidiControl(true);
+				};
+			};
 		};
 
 		~buildHardwareReport = { |self|

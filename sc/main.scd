@@ -128,6 +128,7 @@ startEngineAfterBoot = {
 		};
 
 		cuelist.enableOscControl(oscControlPort);
+		machineConfig.applyMidiConfig(cuelist);
 		if (enableMidi) { cuelist.enableMidiControl(true) };
 
 		// Nil-safe live audio reboot routine with automatic fallback if device/SR fails

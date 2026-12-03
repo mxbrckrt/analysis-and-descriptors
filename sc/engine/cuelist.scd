@@ -40,8 +40,9 @@
 		~midiLearnCueIdx = nil;
 		~midiLearnTransportAction = nil; // "go" | "goback" | "stepNext" | "stepPrev" | "stop" | "muteOsc"
 		~midiLearnCallback = nil;
-		~midiTransport = Dictionary.new; // actionStr -> Dictionary["type" -> ..., "note"|"cc"|"program" -> int, "chan" -> intOrNil]
-		~externalCtrlCallback = nil; // |kindStr, detailStr|
+		~midiDeviceFilter = "";          // "" = all MIDI inputs, or exact "device — name" label
+		~midiTransport = Dictionary.new; // machine-local (config/machine.json): actionStr -> Dictionary
+		~externalCtrlCallback = nil;     // |kindStr, detailStr|
 		~lastCcState = Dictionary.new;
 		~cmdPeriodFunc = nil;
 
@@ -150,14 +151,6 @@
 				};
 			};
 
-			// 4b. Load optional global MIDI transport mappings (go/goback/stepNext/stepPrev/stop/muteOsc)
-			self[\midiTransport].clear;
-			if (dict["midiTransport"].isKindOf(Dictionary)) {
-				dict["midiTransport"].keysValuesDo { |act, td|
-					if (td.isKindOf(Dictionary)) { self[\midiTransport][act.asString] = td.copy };
-				};
-			};
-
 			self[\currentCueIndex] = nil;
 			self[\currentCueId] = nil;
 			("[cuelist] Loaded '" ++ self[\projectName] ++ "' (schema v" ++ self[\schemaVersion]
@@ -241,20 +234,14 @@
 				};
 			};
 
-			{
-				var outDict = Dictionary[
-					"schemaVersion" -> self[\schemaVersion],
-					"name" -> self[\projectName],
-					"targets" -> targetsArr.asArray,
-					"channels" -> channelsDict,
-					"routes" -> routesArr.asArray,
-					"cues" -> self[\cues].asArray
-				];
-				if (self[\midiTransport].notEmpty) {
-					outDict["midiTransport"] = self[\midiTransport].copy;
-				};
-				outDict
-			}.value
+			Dictionary[
+				"schemaVersion" -> self[\schemaVersion],
+				"name" -> self[\projectName],
+				"targets" -> targetsArr.asArray,
+				"channels" -> channelsDict,
+				"routes" -> routesArr.asArray,
+				"cues" -> self[\cues].asArray
+			]
 		};
 
 		~saveFile = { |self, path|
@@ -412,11 +399,10 @@
 			}
 		};
 
-		// Empty the current Cuelist cleanly (does not touch machine config)
+		// Empty the current Cuelist cleanly (does not touch machine config or machine MIDI bindings)
 		~clearCuelist = { |self, newName = "Nouveau Projet"|
 			self.stopSequencer;
 			self[\cues].clear;
-			self[\midiTransport].clear;
 			self[\currentCueIndex] = nil;
 			self[\currentCueId] = nil;
 			self[\projectName] = newName.asString;
@@ -948,15 +934,52 @@
 			}
 		};
 
+		~setMidiDeviceFilter = { |self, devLabel|
+			self[\midiDeviceFilter] = (devLabel ?? { "" }).asString;
+			self[\midiDeviceFilter]
+		};
+
+		~prSrcAllowed = { |self, srcId|
+			var filt = (self[\midiDeviceFilter] ?? { "" }).asString;
+			if (filt.isEmpty) {
+				true
+			} {
+				var ok = false;
+				try {
+					MIDIClient.sources.do { |ep|
+						var lbl = ep.device.asString ++ " — " ++ ep.name.asString;
+						if ((lbl == filt) and: { ep.uid == srcId }) { ok = true };
+					};
+				};
+				ok
+			}
+		};
+
 		~setMidiTransport = { |self, actionStr, trigDictOrNil|
 			var act = actionStr.asString;
 			if (trigDictOrNil.isNil) {
 				self[\midiTransport].removeAt(act);
 			} {
 				if (trigDictOrNil.isKindOf(Dictionary)) {
-					self[\midiTransport][act] = trigDictOrNil.copy;
+					var copyD = trigDictOrNil.copy;
+					if (copyD["mode"].isNil) { copyD["mode"] = "latch" };
+					self[\midiTransport][act] = copyD;
 				};
 			};
+			self[\midiTransport]
+		};
+
+		~setMidiTransportMode = { |self, actionStr, modeStr|
+			var act = actionStr.asString;
+			var mt = self[\midiTransport][act];
+			if (mt.isKindOf(Dictionary)) {
+				mt["mode"] = if (modeStr.asString == "toggle") { "toggle" } { "latch" };
+			};
+			self[\midiTransport]
+		};
+
+		~clearAllMidiTransport = { |self|
+			self[\midiTransport].clear;
 			self[\midiTransport]
 		};
 
@@ -997,6 +1020,10 @@
 			var act = self[\midiLearnTransportAction];
 			var cb = self[\midiLearnCallback];
 			if (act.notNil) {
+				var existing = self[\midiTransport][act];
+				if (existing.isKindOf(Dictionary) and: { existing["mode"].notNil }) {
+					trigDict["mode"] = existing["mode"];
+				};
 				self[\midiTransport][act] = trigDict;
 				self[\midiLearnTransportAction] = nil;
 				self[\midiLearnCallback] = nil;
@@ -1025,33 +1052,58 @@
 			}
 		};
 
-		~prDispatchMidiEvent = { |self, typeStr, num, chan, labelStr|
-			if (self[\midiLearnCueIdx].notNil or: { self[\midiLearnTransportAction].notNil }) {
-				var key = switch (typeStr, "cc", { "cc" }, "program", { "program" }, { "note" });
-				self.prCompleteMidiLearn(Dictionary["type" -> typeStr, key -> num.asInteger, "chan" -> chan.asInteger]);
-			} {
-				if (self[\externalCtrlCallback].notNil) {
-					self[\externalCtrlCallback].value("midi", labelStr ++ " ch" ++ (chan + 1));
-				};
-				// 1. Check global Cuelist Transport MIDI bindings (GO / GO-BACK / Step+ / Step- / Stop / Mute OSC)
-				self[\midiTransport].keysValuesDo { |act, mt|
-					if (self.prMatchMidiDict(mt, typeStr, num, chan)) {
-						switch (act,
-							"go", { self.nextCue },
-							"goback", { self.prevCue },
-							"stepNext", { self.nextCue(0.0) },
-							"stepPrev", { self.prevCue(0.0) },
-							"stop", { self.stopSequencer },
-							"muteOsc", {
-								self[\osc].setGlobalMute((self[\osc][\globalMute] === true).not);
-							}
-						);
-					};
-				};
-				// 2. Check per-Cue direct MIDI triggers
-				self[\cues].do { |cue, idx|
-					if (self.prMatchMidiDict(cue["midiTrigger"], typeStr, num, chan)) {
-						self.go(idx);
+		~prDispatchMidiEvent = { |self, typeStr, num, chan, srcId, isRising, labelStr|
+			if (self.prSrcAllowed(srcId)) {
+				if ((self[\midiLearnCueIdx].notNil or: { self[\midiLearnTransportAction].notNil }) and: { isRising === true }) {
+					var key = switch (typeStr, "cc", { "cc" }, "program", { "program" }, { "note" });
+					self.prCompleteMidiLearn(Dictionary["type" -> typeStr, key -> num.asInteger, "chan" -> chan.asInteger, "mode" -> "latch"]);
+				} {
+					if (self[\midiLearnCueIdx].isNil and: { self[\midiLearnTransportAction].isNil }) {
+						if (isRising and: { self[\externalCtrlCallback].notNil }) {
+							self[\externalCtrlCallback].value("midi", labelStr ++ " ch" ++ (chan + 1));
+						};
+						// 1. Machine-level Cuelist Transport MIDI bindings (respects Latch vs Toggle per action)
+						self[\midiTransport].keysValuesDo { |act, mt|
+							if (self.prMatchMidiDict(mt, typeStr, num, chan)) {
+								var mode = (mt["mode"] ?? { "latch" }).asString;
+								if (act == "muteOsc") {
+									if (mode == "toggle") {
+										if (isRising) {
+											self[\osc].setGlobalMute((self[\osc][\globalMute] === true).not);
+											if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("midi", "mute toggle") };
+										};
+									} {
+										// Latch (momentary / gate follow): high = muted, low = unmuted
+										self[\osc].setGlobalMute(isRising === true);
+										if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("midi", "mute " ++ if (isRising) { "1" } { "0" }) };
+									};
+								} {
+									// Trigger actions (go/goback/stepNext/stepPrev/stop):
+									//   latch  = rising edge only (push button / Note On / CC >= 64)
+									//   toggle = every edge (rising AND falling — for latching foot pedals sending 127 then 0)
+									var shouldFire = (mode == "toggle") or: { isRising === true };
+									if (shouldFire) {
+										switch (act,
+											"go", { self.nextCue },
+											"goback", { self.prevCue },
+											"stepNext", { self.nextCue(0.0) },
+											"stepPrev", { self.prevCue(0.0) },
+											"stop", { self.stopSequencer }
+										);
+									};
+								};
+							};
+						};
+						// 2. Per-Cue direct MIDI triggers
+						self[\cues].do { |cue, idx|
+							var mt = cue["midiTrigger"];
+							if (self.prMatchMidiDict(mt, typeStr, num, chan)) {
+								var mode = (mt["mode"] ?? { "latch" }).asString;
+								if ((mode == "toggle") or: { isRising === true }) {
+									self.go(idx);
+								};
+							};
+						};
 					};
 				};
 			};
@@ -1068,24 +1120,30 @@
 				};
 			};
 
-			self[\midiDefs].add(MIDIdef.noteOn(\ad_cue_noteOn, { |vel, note, chan|
+			self[\midiDefs].add(MIDIdef.noteOn(\ad_cue_noteOn, { |vel, note, chan, src|
 				if (vel > 0) {
-					self.prDispatchMidiEvent("noteOn", note, chan, "Note " ++ note);
+					self.prDispatchMidiEvent("noteOn", note, chan, src, true, "Note " ++ note);
+				} {
+					self.prDispatchMidiEvent("noteOn", note, chan, src, false, "NoteOff " ++ note);
 				};
 			}));
 
-			self[\midiDefs].add(MIDIdef.cc(\ad_cue_cc, { |val, num, chan|
-				var key = chan.asString ++ ":" ++ num.asString;
+			self[\midiDefs].add(MIDIdef.noteOff(\ad_cue_noteOff, { |vel, note, chan, src|
+				self.prDispatchMidiEvent("noteOn", note, chan, src, false, "NoteOff " ++ note);
+			}));
+
+			self[\midiDefs].add(MIDIdef.cc(\ad_cue_cc, { |val, num, chan, src|
+				var key = src.asString ++ ":" ++ chan.asString ++ ":" ++ num.asString;
 				var wasHigh = self[\lastCcState][key] === true;
 				var isHigh = val >= 64;
-				self[\lastCcState][key] = isHigh;
-				if (isHigh and: { wasHigh.not }) {
-					self.prDispatchMidiEvent("cc", num, chan, "CC " ++ num);
+				if (isHigh != wasHigh) {
+					self[\lastCcState][key] = isHigh;
+					self.prDispatchMidiEvent("cc", num, chan, src, isHigh, "CC " ++ num);
 				};
 			}));
 
-			self[\midiDefs].add(MIDIdef.program(\ad_cue_program, { |prog, chan|
-				self.prDispatchMidiEvent("program", prog, chan, "PC " ++ prog);
+			self[\midiDefs].add(MIDIdef.program(\ad_cue_program, { |prog, chan, src|
+				self.prDispatchMidiEvent("program", prog, chan, src, true, "PC " ++ prog);
 			}));
 		};
 

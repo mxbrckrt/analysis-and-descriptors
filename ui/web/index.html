@@ -96,8 +96,39 @@
     <!-- 2. BALANCED TWO-COLUMN WORKSPACE: CUELIST (~33%) | STRIP (~67%)  -->
     <!-- ================================================================ -->
     <main class="main-layout">
-      <!-- LEFT COLUMN (~33%): AUTONOMOUS CUELIST -->
+      <!-- LEFT COLUMN (~33%): COLLAPSIBLE MIDI/OSC BAR (EDIT-ONLY) + AUTONOMOUS CUELIST -->
       <aside class="panel cuelist-col">
+        <!-- COLLAPSIBLE EXTERNAL CONTROL (MIDI & OSC) BLOCK — ABOVE CUELIST, EDIT-ONLY, COLLAPSED BY DEFAULT -->
+        <div class="ext-ctrl-box edit-only is-collapsed" id="ext-ctrl-box">
+          <div class="ext-ctrl-head">
+            <div class="ext-ctrl-title-wrap">
+              <div class="ext-ctrl-title-row">
+                <button type="button" class="stage-collapse-btn ext-ctrl-collapse-btn" id="btn-toggle-ext-ctrl" data-i18n-title="tipCollapseStage" aria-expanded="false">▸</button>
+                <strong class="ext-ctrl-title" data-i18n="extCtrlBoxTitle">🎹 Contrôle Externe (MIDI &amp; OSC)</strong>
+              </div>
+              <span class="muted-sm" id="ext-ctrl-status">OSC :57120 · MIDI</span>
+            </div>
+            <div class="stage-actions">
+              <button type="button" class="btn btn-xs btn-accent" id="btn-open-osc-io-cl" data-i18n="btnOscIoPage" data-i18n-title="tipOscIoPage">📡 OSC IN/OUT</button>
+            </div>
+          </div>
+          <div class="ext-ctrl-body" id="ext-ctrl-body">
+            <div class="ext-ctrl-machine-note" data-i18n="midiMachineNote">Stocké dans config/machine.json (avec l'audio/réseau — indépendant des Cuelists)</div>
+            <div class="midi-device-row">
+              <select id="midi-device-select" class="midi-device-select" data-i18n-title="tipMidiDeviceFilter">
+                <option value="" data-i18n="optMidiAllDevices">Tous les périphériques MIDI</option>
+              </select>
+              <button type="button" class="btn btn-xs" id="btn-midi-scan-cl" data-i18n="btnMidiScan" data-i18n-title="tipMidiScan">↻ MIDI</button>
+            </div>
+            <div class="midi-transport-label" data-i18n="midiTransportLbl">Transport Cuelist via MIDI (cliquez 🎹 puis appuyez sur une touche / pédale) :</div>
+            <div class="midi-transport-grid" id="midi-transport-grid"></div>
+            <div class="ext-ctrl-footer-actions">
+              <button type="button" class="btn btn-xs btn-warn" id="btn-midi-learn-active" data-i18n="btnMidiLearnActive" data-i18n-title="tipMidiLearnActive">🎹 Learn Cue</button>
+              <button type="button" class="btn btn-xs btn-danger-soft" id="btn-midi-clear-all" data-i18n="btnMidiClearAll" data-i18n-title="tipMidiClearAll">🗑 Tout désaffecter</button>
+            </div>
+          </div>
+        </div>
+
         <div class="panel-header">
           <h2>Cuelist</h2>
           <span class="badge" id="cue-count-badge">0 Cue</span>
@@ -158,26 +189,6 @@
 
         <!-- 4-CUE AUTO-SCROLLING VIEWPORT -->
         <div id="cuelist-items" class="cuelist-items"></div>
-
-        <!-- EXTERNAL CONTROL (MIDI LEARN + INCOMING OSC) PANEL DIRECTLY IN CUELIST -->
-        <div class="ext-ctrl-box" id="ext-ctrl-box">
-          <div class="ext-ctrl-head">
-            <div class="ext-ctrl-title-wrap">
-              <strong class="ext-ctrl-title" data-i18n="extCtrlBoxTitle">🎹 Contrôle Externe (MIDI &amp; OSC)</strong>
-              <span class="muted-sm" id="ext-ctrl-status">OSC :57120 · MIDI —</span>
-            </div>
-            <div class="stage-actions">
-              <button type="button" class="btn btn-xs" id="btn-midi-scan-cl" data-i18n="btnMidiScan" data-i18n-title="tipMidiScan">↻ MIDI</button>
-              <button type="button" class="btn btn-xs btn-accent" id="btn-open-osc-io-cl" data-i18n="btnOscIoPage" data-i18n-title="tipOscIoPage">📡 OSC IN/OUT</button>
-              <button type="button" class="btn btn-xs btn-warn edit-only" id="btn-midi-learn-active" data-i18n="btnMidiLearnActive" data-i18n-title="tipMidiLearnActive">🎹 Learn Cue</button>
-            </div>
-          </div>
-          <div class="ext-ctrl-body">
-            <div class="ext-ctrl-devices" id="midi-devices-list" data-i18n="midiDevicesHint">Cliquez ↻ MIDI pour détecter vos claviers / pédaliers MIDI.</div>
-            <div class="midi-transport-label" data-i18n="midiTransportLbl">Transport Cuelist via MIDI (cliquez 🎹 puis appuyez sur une touche / pédale) :</div>
-            <div class="midi-transport-grid" id="midi-transport-grid"></div>
-          </div>
-        </div>
 
         <!-- SHOW MODE LIVE STRIP METERS FOOTER -->
         <div class="show-only show-meters-footer">
@@ -1580,6 +1591,13 @@
               <label>
                 <span data-i18n="ceMidiChanLbl">Canal MIDI (vide = tous)</span>
                 <input type="number" id="ce-midi-chan" min="1" max="16" step="1" placeholder="Tous" />
+              </label>
+              <label data-i18n-title="tipMidiMode">
+                <span data-i18n="ceMidiModeLbl">Mode MIDI (Latch / Toggle)</span>
+                <select id="ce-midi-mode">
+                  <option value="latch" data-i18n="optMidiLatch">Latch (front montant / appui)</option>
+                  <option value="toggle" data-i18n="optMidiToggle">Toggle (chaque bascule 0 ↔ 127)</option>
+                </select>
               </label>
             </div>
             <div class="panel-hint" style="margin-top:6px;" data-i18n-html="ceExtOscHint"></div>

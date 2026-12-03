@@ -17,5 +17,9 @@
     "webPort": 8080,
     "broadcastEnabled": false,
     "targetOverrides": {}
+  },
+  "midi": {
+    "inputDevice": "",
+    "transport": {}
   }
 }

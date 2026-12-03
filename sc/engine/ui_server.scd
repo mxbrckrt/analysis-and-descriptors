@@ -157,6 +157,7 @@
 				"dirtyFile" -> (self[\dirtyFile] === true),
 				"midiLearningCue" -> (self[\cuelist][\midiLearnCueIdx] ?? { -1 }),
 				"midiLearningTransport" -> (self[\cuelist][\midiLearnTransportAction] ?? { "" }),
+				"midiDeviceFilter" -> (self[\cuelist][\midiDeviceFilter] ?? { "" }),
 				"midiTransport" -> self[\cuelist][\midiTransport],
 				"sampleRate" -> (self[\server].sampleRate ?? { 48000.0 }),
 				"cpuAvg" -> ((self[\server].avgCPU ?? { 0.0 }).round(0.1)),
@@ -1047,8 +1048,13 @@
 					self.pushSnapshot;
 				} {
 					if (self[\cuelist].startMidiTransportLearn(act, { |actionStr, trig|
-						self[\dirtyFile] = true;
-						self.notify("ok", "MIDI Transport learned for " ++ actionStr);
+						if (self[\machineConfig].notNil) {
+							self[\machineConfig].updateMidi(Dictionary[
+								"inputDevice" -> (self[\cuelist][\midiDeviceFilter] ?? { "" }),
+								"transport" -> self[\cuelist][\midiTransport]
+							]);
+						};
+						self.notify("ok", "MIDI Transport saved to machine config (" ++ actionStr ++ ")");
 						self.pushSnapshot;
 					})) {
 						self.notify("info", "MIDI Learn armed for " ++ act ++ " — press a MIDI key, pad, or pedal...");
@@ -1066,9 +1072,55 @@
 					} {
 						self[\cuelist].setMidiTransport(act, ~adJsonParse.value(rawJson));
 					};
-					self[\dirtyFile] = true;
+					if (self[\machineConfig].notNil) {
+						self[\machineConfig].updateMidi(Dictionary[
+							"inputDevice" -> (self[\cuelist][\midiDeviceFilter] ?? { "" }),
+							"transport" -> self[\cuelist][\midiTransport]
+						]);
+					};
 					self.pushSnapshot;
 				};
+			});
+
+			addCmd.value('/ui/cmd/midi/set_transport_mode', { |msg|
+				if (msg.size >= 3) {
+					var act = msg[1].asString;
+					var mode = msg[2].asString;
+					self[\cuelist].setMidiTransportMode(act, mode);
+					if (self[\machineConfig].notNil) {
+						self[\machineConfig].updateMidi(Dictionary[
+							"inputDevice" -> (self[\cuelist][\midiDeviceFilter] ?? { "" }),
+							"transport" -> self[\cuelist][\midiTransport]
+						]);
+					};
+					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/midi/clear_all_transport', { |msg|
+				self[\cuelist].clearAllMidiTransport;
+				if (self[\machineConfig].notNil) {
+					self[\machineConfig].updateMidi(Dictionary[
+						"inputDevice" -> (self[\cuelist][\midiDeviceFilter] ?? { "" }),
+						"transport" -> self[\cuelist][\midiTransport]
+					]);
+				};
+				self.notify("info", "All MIDI transport bindings cleared");
+				self.pushSnapshot;
+			});
+
+			addCmd.value('/ui/cmd/midi/set_device', { |msg|
+				var dev = if (msg.size >= 2) { msg[1].asString } { "" };
+				self[\cuelist].setMidiDeviceFilter(dev);
+				self[\cuelist].enableMidiControl(true);
+				if (self[\machineConfig].notNil) {
+					self[\machineConfig].updateMidi(Dictionary[
+						"inputDevice" -> dev,
+						"transport" -> self[\cuelist][\midiTransport]
+					]);
+				};
+				self.notify("ok", "MIDI input filter saved: " ++ if (dev.isEmpty) { "All devices" } { dev });
+				self.pushSnapshot;
 			});
 
 			// --- Machine-local Hardware & Network Setup (saved in config/machine.json, never in Cues) ---
