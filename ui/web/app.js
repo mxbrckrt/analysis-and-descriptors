@@ -690,6 +690,31 @@
       return;
     }
 
+    if (address === "/ui/telem/ext_ctrl") {
+      const kind = String(args[0] ?? "ext").toUpperCase();
+      const detail = String(args[1] ?? "");
+      const pill = $("ext-ctrl-pill");
+      if (pill) {
+        pill.textContent = `${kind} ${detail}`;
+        pill.classList.remove("hidden");
+        pill.classList.add("flash");
+        clearTimeout(state.extCtrlTimer);
+        state.extCtrlTimer = setTimeout(() => pill.classList.remove("flash"), 1400);
+      }
+      return;
+    }
+
+    if (address === "/ui/midi/learned" && args.length >= 2) {
+      try {
+        const cueIdx = Number(args[0]);
+        const trig = JSON.parse(args[1]);
+        if (!$("cue-edit-modal").classList.contains("hidden") && Number($("ce-idx").value) === cueIdx) {
+          populateCueMidiFields(trig);
+        }
+      } catch (_) {}
+      return;
+    }
+
     if (address === "/ui/notify") {
       showToast(String(args[0] ?? "info"), translateBackend(args[1] ?? ""));
     }
@@ -730,8 +755,50 @@
 
     const fname = snap.filePath ? snap.filePath.split("/").pop() : t("notSaved");
     const pName = !snap.projectName || snap.projectName === "Nouveau Projet" ? t("newProject") : snap.projectName;
-    $("project-name").textContent = `${pName} (${fname})`;
+    const dirtyMark = snap.dirtyFile ? " ●" : "";
+    $("project-name").textContent = `${pName} (${fname})${dirtyMark}`;
+    $("project-name").classList.toggle("is-dirty", !!snap.dirtyFile);
     $("sr-readout").textContent = `${((snap.sampleRate || 48000) / 1000).toFixed(1)} kHz · ${snap.maxPhysicalInputs || 16} in`;
+
+    // Global Mute OSC kill-switch state
+    const muteBtn = $("btn-osc-mute");
+    if (muteBtn) {
+      const muted = !!snap.oscMuted;
+      muteBtn.classList.toggle("is-muted", muted);
+      muteBtn.textContent = muted ? t("btnOscMuted") : t("btnOscMute");
+    }
+
+    // Dirty Cue / Dirty File visual cues on Capture & Save buttons
+    if ($("btn-capture-full")) {
+      $("btn-capture-full").classList.toggle("is-dirty-btn", !!snap.dirtyCue && (snap.cues?.length || 0) > 0);
+    }
+    if ($("btn-save")) {
+      $("btn-save").classList.toggle("is-dirty-btn", !!snap.dirtyFile);
+    }
+
+    // Safety banner whenever ANY strip is running an internal test / simulation file
+    const simStrips = (snap.channels || []).filter((c) => c.testSource);
+    const testBanner = $("test-active-banner");
+    if (testBanner) {
+      testBanner.classList.toggle("hidden", simStrips.length === 0);
+      if (simStrips.length > 0 && $("test-active-banner-text")) {
+        const listStr = simStrips.map((c) => {
+          const sel = String(c.testSourceSel || "0");
+          const lbl = sel.startsWith("file:") ? sel.slice(5) : `Test #${sel}`;
+          return `${t("stripWord")} ${c.ch} (${lbl})`;
+        }).join(", ");
+        $("test-active-banner-text").textContent = t("testBannerFmt", { list: listStr });
+      }
+    }
+
+    // Sync MIDI Learn button visual state if Cue Editor modal is open
+    const mlBtn = $("btn-ce-midi-learn");
+    if (mlBtn && !$("cue-edit-modal").classList.contains("hidden")) {
+      const editingIdx = Number($("ce-idx").value);
+      const isLearning = Number(snap.midiLearningCue ?? -1) === editingIdx;
+      mlBtn.classList.toggle("is-learning", isLearning);
+      mlBtn.textContent = isLearning ? t("btnMidiLearning") : t("btnMidiLearn");
+    }
 
     const activeCue =
       snap.currentCueIndex !== null && snap.currentCueIndex !== undefined
@@ -1065,7 +1132,7 @@
   }
 
   const DSP_PARAM_DEFAULTS = {
-    onsetMode: 0, analysisGainDb: 0, hpfFreq: 40, hpfBypass: 0,
+    onsetMode: 0, analysisGainDb: 0, hpfFreq: 40, hpfBypass: 0, lpfFreq: 18000, lpfBypass: 1,
     gateThreshDb: -90, gateHystDb: 3.0, gateAttackMs: 2.0, gateReleaseMs: 80,
     replyRate: 50,
     slideAttackMs: 5.0, slideDecayMs: 50, grainerGain: 4.0, grainerThresh: 40, grainerHyst: 2.0,
@@ -1560,13 +1627,14 @@
 
     // Sync config sliders
     [
-      ["minLoudDb", 0],
-      ["smoothFrames", 0],
-      ["kNeighbors", 0],
-    ].forEach(([k, dec]) => {
+      ["minLoudDb", 0, 1],
+      ["smoothFrames", 0, 1],
+      ["kNeighbors", 0, 1],
+      ["minConf", 0, 100],
+    ].forEach(([k, dec, scale]) => {
       const el = $(`ml-${k}`);
       if (!el || ms[k] === undefined || document.activeElement === el) return;
-      const v = Number(ms[k]);
+      const v = Number(ms[k]) * scale;
       el.value = String(v);
       const ve = $(`val-ml-${k}`);
       if (ve) ve.textContent = v.toFixed(dec);
@@ -1914,7 +1982,67 @@
       triggers.forEach((tr) => addTriggerRow(tr));
     }
 
+    populateCueMidiFields(cue.midiTrigger || null);
+    const mlBtn = $("btn-ce-midi-learn");
+    if (mlBtn) {
+      const isLearning = Number(state.snapshot?.midiLearningCue ?? -1) === idx;
+      mlBtn.classList.toggle("is-learning", isLearning);
+      mlBtn.textContent = isLearning ? t("btnMidiLearning") : t("btnMidiLearn");
+    }
+
     $("cue-edit-modal").classList.remove("hidden");
+  }
+
+  function populateCueMidiFields(mt) {
+    if (!$("ce-midi-type")) return;
+    if (!mt || typeof mt !== "object") {
+      $("ce-midi-type").value = "";
+      $("ce-midi-num").value = "";
+      $("ce-midi-chan").value = "";
+      return;
+    }
+    const tp = mt.type || "noteOn";
+    $("ce-midi-type").value = tp;
+    const num = tp === "cc" ? mt.cc : tp === "program" ? mt.program : mt.note;
+    $("ce-midi-num").value = num !== null && num !== undefined ? String(num) : "";
+    $("ce-midi-chan").value = mt.chan !== null && mt.chan !== undefined ? String(Number(mt.chan) + 1) : "";
+  }
+
+  function buildOscRoutingSheet() {
+    const snap = state.snapshot;
+    if (!snap) return "";
+    const targets = snap.targets || [];
+    const routes = snap.routes || [];
+    const lines = [];
+    const pName = snap.projectName || "analysis-and-descriptors";
+    lines.push(`# OSC Routing Sheet — ${pName}`);
+    lines.push("");
+    lines.push("## OSC Destinations");
+    if (!targets.length) {
+      lines.push("- (none)");
+    } else {
+      targets.forEach((tg) => {
+        lines.push(`- **${tg.id}** [${tg.enabled ? "ON" : "OFF"}] → \`${tg.host}:${tg.port}\` (preset: ${tg.appPreset || "custom"}, cap: ${tg.maxRateHz} Hz)`);
+      });
+    }
+    lines.push("");
+    lines.push("## OSC Messages / Routes");
+    if (!routes.length) {
+      lines.push("- (none)");
+    } else {
+      lines.push("| Gate | Strip | Descriptor | Mode | Destination | OSC Address | Range |");
+      lines.push("| :--- | :---: | :--- | :--- | :--- | :--- | :--- |");
+      routes.forEach((r) => {
+        const tg = targets.find((x) => x.id === r.target);
+        const destStr = tg ? `${r.target} (${tg.host}:${tg.port})` : r.target;
+        const rangeStr = r.raw ? "raw (dB/MIDI/int)" : `${r.outMin ?? 0}..${r.outMax ?? 1}`;
+        lines.push(`| ${r.gate ? "ON" : "OFF"} | Ch ${r.ch} | ${r.source} | ${r.mode} | ${destStr} | \`${r.address}\` | ${rangeStr} |`);
+      });
+    }
+    lines.push("");
+    lines.push("## External Show Control (Incoming OSC on port 57120)");
+    lines.push("- `/cue/go <idOrIdx> [fadeSec]` · `/cue/next [fadeSec]` · `/cue/prev [fadeSec]` · `/cue/stop` · `/gate <routeId> <0|1>`");
+    return lines.join("\n");
   }
 
   // =========================================================================
@@ -2586,19 +2714,54 @@
       $("btn-ml-reset").addEventListener("click", () => sendCmd("/ui/cmd/ml/reset", [state.focusCh]));
     }
     [
-      ["minLoudDb", 0],
-      ["smoothFrames", 0],
-      ["kNeighbors", 0],
-    ].forEach(([mk, dec]) => {
+      ["minLoudDb", 0, 1],
+      ["smoothFrames", 0, 1],
+      ["kNeighbors", 0, 1],
+      ["minConf", 0, 100],
+    ].forEach(([mk, dec, scale]) => {
       const el = $(`ml-${mk}`);
       if (!el) return;
       el.addEventListener("input", () => {
         const v = Number(el.value);
         const ve = $(`val-ml-${mk}`);
         if (ve) ve.textContent = v.toFixed(dec);
-        sendCmd("/ui/cmd/ml/config", [state.focusCh, JSON.stringify({ [mk]: v })]);
+        sendCmd("/ui/cmd/ml/config", [state.focusCh, JSON.stringify({ [mk]: v / scale })]);
       });
     });
+
+    // Global Mute OSC kill-switch & Stop All Tests safety button
+    if ($("btn-osc-mute")) {
+      $("btn-osc-mute").addEventListener("click", () => {
+        const muted = !!state.snapshot?.oscMuted;
+        sendCmd("/ui/cmd/osc/mute", [muted ? 0 : 1]);
+      });
+    }
+    if ($("btn-stop-all-tests")) {
+      $("btn-stop-all-tests").addEventListener("click", () => {
+        sendCmd("/ui/cmd/test/stop_all", []);
+      });
+    }
+    if ($("btn-copy-osc-sheet")) {
+      $("btn-copy-osc-sheet").addEventListener("click", async () => {
+        const text = buildOscRoutingSheet();
+        if (!text) return;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            ta.remove();
+          }
+          showToast("ok", t("oscSheetCopied"));
+        } catch (_) {
+          showToast("warn", t("oscSheetCopyFail"));
+        }
+      });
+    }
 
     // Step 4: Learn & Per-Descriptor Conditioning Drawer
     $("btn-learn").addEventListener("click", () => {
@@ -2674,11 +2837,28 @@
     });
 
     // Visual Cue Editor Modal
-    $("btn-ce-close").addEventListener("click", () => $("cue-edit-modal").classList.add("hidden"));
+    $("btn-ce-close").addEventListener("click", () => {
+      if (Number(state.snapshot?.midiLearningCue ?? -1) >= 0) sendCmd("/ui/cmd/midi/learn", [-1]);
+      $("cue-edit-modal").classList.add("hidden");
+    });
+    if ($("btn-ce-midi-learn")) {
+      $("btn-ce-midi-learn").addEventListener("click", () => {
+        const idx = Number($("ce-idx").value);
+        const already = Number(state.snapshot?.midiLearningCue ?? -1) === idx;
+        sendCmd("/ui/cmd/midi/learn", [already ? -1 : idx]);
+      });
+    }
+    if ($("btn-ce-midi-clear")) {
+      $("btn-ce-midi-clear").addEventListener("click", () => {
+        if (Number(state.snapshot?.midiLearningCue ?? -1) >= 0) sendCmd("/ui/cmd/midi/learn", [-1]);
+        populateCueMidiFields(null);
+      });
+    }
     $("btn-ce-add-oneshot").addEventListener("click", () => addOneShotRow({}));
     $("btn-ce-add-trigger").addEventListener("click", () => addTriggerRow({}));
     $("btn-ce-save").addEventListener("click", () => {
       const idx = Number($("ce-idx").value);
+      if (Number(state.snapshot?.midiLearningCue ?? -1) >= 0) sendCmd("/ui/cmd/midi/learn", [-1]);
       const afRaw = $("ce-autoFollowSec").value.trim();
       const autoFollowSec = afRaw === "" ? null : Number(afRaw);
       const autoFollowTarget = $("ce-autoFollowTarget").value || null;
@@ -2711,6 +2891,19 @@
         });
       });
 
+      let midiTrigger = null;
+      const mType = $("ce-midi-type")?.value || "";
+      const mNumRaw = ($("ce-midi-num")?.value || "").trim();
+      if (mType && mNumRaw !== "") {
+        const num = Math.max(0, Math.min(127, Math.round(Number(mNumRaw))));
+        const chRaw = ($("ce-midi-chan")?.value || "").trim();
+        const chan = chRaw === "" ? null : Math.max(0, Math.min(15, Math.round(Number(chRaw)) - 1));
+        midiTrigger = { type: mType, chan };
+        if (mType === "cc") midiTrigger.cc = num;
+        else if (mType === "program") midiTrigger.program = num;
+        else midiTrigger.note = num;
+      }
+
       sendCmd("/ui/cmd/cue/edit", [idx, JSON.stringify({
         name: $("ce-name").value.trim() || `Cue ${idx + 1}`,
         fadeTime: Math.max(0, Number($("ce-fadeTime").value || 0)),
@@ -2718,6 +2911,7 @@
         autoFollowTarget,
         oneShots,
         audioTriggers,
+        midiTrigger,
       })]);
       $("cue-edit-modal").classList.add("hidden");
     });

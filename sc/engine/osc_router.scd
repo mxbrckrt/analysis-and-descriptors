@@ -16,6 +16,7 @@
 	router.use {
 		~targets = Dictionary.new; // targetId (String) -> Dictionary
 		~routes = Dictionary.new;  // routeId (String) -> Dictionary
+		~globalMute = false;       // master stage kill-switch (blocks all outgoing UDP without mutating Gates)
 		~monitorCallback = nil;    // |targetId, address, args, kind|
 		~stats = IdentityDictionary[
 			\sentContinuous -> 0,
@@ -175,6 +176,10 @@
 			self[\monitorCallback] = func;
 		};
 
+		~setGlobalMute = { |self, bool|
+			self[\globalMute] = bool.asBoolean;
+		};
+
 		~resetStats = { |self|
 			self[\stats].keysDo { |k| self[\stats][k] = 0 };
 		};
@@ -182,26 +187,30 @@
 		// --- Priority Immediate Send (Cue one-shots, onsets, snapshots) ---
 
 		~sendOneShot = { |self, targetId, address, args = nil, kind = \oneshot|
-			var t = self[\targets][targetId.asString];
-			var argArr = if (args.isNil) {
-				[]
-			} {
-				if (args.isKindOf(SequenceableCollection) and: { args.isKindOf(String).not }) {
-					args.asArray
-				} {
-					[args]
-				}
-			};
-			if (t.notNil and: { t[\enabled] }) {
-				t[\netAddr].sendMsg(address.asString, *argArr);
-				self.prRecordSend(t, Main.elapsedTime);
-				self[\stats][\sentPriority] = self[\stats][\sentPriority] + 1;
-				if (self[\monitorCallback].notNil) {
-					self[\monitorCallback].value(t[\id], address.asString, argArr, kind);
-				};
-				true
-			} {
+			if (self[\globalMute] === true) {
 				false
+			} {
+				var t = self[\targets][targetId.asString];
+				var argArr = if (args.isNil) {
+					[]
+				} {
+					if (args.isKindOf(SequenceableCollection) and: { args.isKindOf(String).not }) {
+						args.asArray
+					} {
+						[args]
+					}
+				};
+				if (t.notNil and: { t[\enabled] }) {
+					t[\netAddr].sendMsg(address.asString, *argArr);
+					self.prRecordSend(t, Main.elapsedTime);
+					self[\stats][\sentPriority] = self[\stats][\sentPriority] + 1;
+					if (self[\monitorCallback].notNil) {
+						self[\monitorCallback].value(t[\id], address.asString, argArr, kind);
+					};
+					true
+				} {
+					false
+				}
 			}
 		};
 
@@ -378,6 +387,7 @@
 
 		// Continuous RT frame handler (enforces OSC Gate + active analysis + rate-limit + deadband)
 		~handleFrame = { |self, ch, streamSym, data, chState, now, analysesDict = nil|
+			if (self[\globalMute] !== true) {
 			now = now ?? { Main.elapsedTime };
 
 			self[\routes].keysValuesDo { |rid, r|
@@ -425,6 +435,7 @@
 						};
 					};
 				};
+			};
 			};
 		};
 

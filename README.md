@@ -43,9 +43,15 @@ Built on **SuperCollider (`scsynth` + `sclang`) + FluCoMa** with a strictly deco
   - Strict AoIP (Dante) vs. Data (OSC) network interface separation in machine-local `config/machine.json` (never leaked into Cuelists).
 - **16-Strip Offline Parallel Simulation**:
   - Every strip has its own independent silent audio file player (`audio_samples/*.wav/.aiff`) or synthetic generator, runnable simultaneously in parallel to prepare multi-instrument shows and Cues without an audio interface.
-- **Headless-First Architecture & Bilingual UI (`FR / EN`)**:
-  - All DSP, conditioning, ML, Cuelist, and OSC logic lives strictly in `sc/` — closing or reloading the browser never interrupts audio analysis or OSC output.
-  - Bilingual French/English Web UI with instant parameter help tooltips, interactive signal-flow diagram, and multiple themes.
+- **Stage Safety & Show Control**:
+  - **Global `🔇 Mute OSC` kill-switch** in the top bar (instantly suspends all outgoing UDP without modifying Gates or Cues).
+  - **Unsaved (`●`) indicators** on active Cue & project file, plus a prominent **Simulation Active warning banner** with 1-click **`■ Stop All Tests`** so you never walk on stage still playing a test file.
+  - **MIDI Learn & External OSC**: 1-click **`🎹 MIDI Learn`** (`Note On`, `CC ≥ 64`, `Program Change`) inside the Cue Editor + live external OSC/MIDI activity pill (port `57120`).
+  - **1-Click `📋 Copy OSC Sheet`**: copies a clean Markdown routing table of all active destinations & OSC addresses to share with video/lighting teams.
+  - **Band-Pass Pre-Processing (`HPF + LPF`)** to isolate target frequency bands against stage bleed, and **ML `minConf` confidence hysteresis** to prevent jittery class flips.
+- **Multi-OS Launchers & Ready-to-Open Examples**:
+  - Preflight SuperCollider + FluCoMa checks in [`launch.command`](launch.command) (macOS), plus [`launch.sh`](launch.sh) (Linux) and [`launch.bat`](launch.bat) (Windows).
+  - Zero-dependency receiver examples in [`examples/`](examples/README.md) (vanilla **Max/MSP** patch + **SuperCollider** script + TouchDesigner/Resolume/D::Light tips).
 
 ---
 
@@ -76,9 +82,9 @@ Physical Inputs (1..128: Audio Interface / Dante / MADI)
 
 ## Requirements
 
-- **macOS** (tested on macOS with CoreAudio; SuperCollider engine & Python bridge are portable to Linux/Windows with minor launcher adaptation)
-- **[SuperCollider](https://supercollider.github.io/)** installed at `/Applications/supercollider/SuperCollider.app`
-- **[FluCoMa for SuperCollider](https://www.flucoma.org/)** installed in `~/Library/Application Support/SuperCollider/Extensions/`
+- **macOS, Linux, or Windows** (`launch.command` on macOS, `launch.sh` on Linux, `launch.bat` on Windows)
+- **[SuperCollider](https://supercollider.github.io/)** (`sclang` + `scsynth`)
+- **[FluCoMa for SuperCollider](https://www.flucoma.org/)** installed in your SuperCollider `Extensions/` folder
 - **Python 3** (standard library only — **zero `pip install` needed**)
 - *(Optional)* **SC3-plugins** if you want the `Tartini` pitch algorithm (`SC Pitch` and `FluidPitch` work out of the box without it)
 

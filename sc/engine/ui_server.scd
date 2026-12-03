@@ -39,6 +39,8 @@
 		~testSourceActive = Array.fill(dsp[\numChannels], false);
 		~testSourceSel = Array.fill(dsp[\numChannels], { "0" });
 		~learnActive = Array.fill(dsp[\numChannels], false);
+		~dirtyCue = false;
+		~dirtyFile = false;
 
 		~oscFuncs = List.new;
 		~telemRoutine = nil;
@@ -150,6 +152,10 @@
 				"currentCueIndex" -> self[\cuelist][\currentCueIndex],
 				"currentCueId" -> self[\cuelist][\currentCueId],
 				"focusCh" -> self[\focusCh],
+				"oscMuted" -> (self[\router][\globalMute] === true),
+				"dirtyCue" -> (self[\dirtyCue] === true),
+				"dirtyFile" -> (self[\dirtyFile] === true),
+				"midiLearningCue" -> (self[\cuelist][\midiLearnCueIdx] ?? { -1 }),
 				"sampleRate" -> (self[\server].sampleRate ?? { 48000.0 }),
 				"cpuAvg" -> ((self[\server].avgCPU ?? { 0.0 }).round(0.1)),
 				"cues" -> cuesSummaryArr,
@@ -402,9 +408,31 @@
 
 		~start = { |self|
 			var port = self[\recvPort];
+			var mutatingCueCmds = IdentitySet[
+				'/ui/cmd/gate', '/ui/cmd/route/range', '/ui/cmd/target/enable',
+				'/ui/cmd/target/upsert', '/ui/cmd/target/delete', '/ui/cmd/route/upsert', '/ui/cmd/route/delete',
+				'/ui/cmd/dsp/channel', '/ui/cmd/dsp/block', '/ui/cmd/dsp/param',
+				'/ui/cmd/channel/hwbus', '/ui/cmd/channel/analysis', '/ui/cmd/channel/name',
+				'/ui/cmd/cond/set', '/ui/cmd/meta/set', '/ui/cmd/learn/stop', '/ui/cmd/learn/reset',
+				'/ui/cmd/ml/train', '/ui/cmd/ml/config', '/ui/cmd/ml/reset'
+			];
+			var mutatingFileOnlyCmds = IdentitySet[
+				'/ui/cmd/cue/add', '/ui/cmd/cue/edit', '/ui/cmd/cue/move',
+				'/ui/cmd/cue/duplicate', '/ui/cmd/cue/delete', '/ui/cmd/cue/capture_full', '/ui/cmd/cue/update_gates'
+			];
 			var addCmd = { |path, handler|
 				self[\oscFuncs].add(OSCFunc({ |msg|
 					try {
+						if (mutatingCueCmds.includes(path)) {
+							self[\dirtyCue] = true;
+							self[\dirtyFile] = true;
+						};
+						if (mutatingFileOnlyCmds.includes(path)) {
+							self[\dirtyFile] = true;
+							if ((path == '/ui/cmd/cue/capture_full') or: { path == '/ui/cmd/cue/add' }) {
+								self[\dirtyCue] = false;
+							};
+						};
 						handler.value(msg);
 					} { |err|
 						("ERROR [ui_server] " ++ path ++ ": " ++ err.errorString).postln;
@@ -436,6 +464,8 @@
 			addCmd.value('/ui/cmd/cuelist/clear', { |msg|
 				self[\cuelist].clearCuelist("Nouveau Projet");
 				self[\currentFilePath] = nil;
+				self[\dirtyCue] = false;
+				self[\dirtyFile] = false;
 				self.notify("info", "Cuelist vidée");
 				self.pushSnapshot;
 			});
@@ -489,6 +519,7 @@
 					if (File.exists(self[\cuesDir]).not) { File.mkdir(self[\cuesDir]) };
 					self[\cuelist].saveFile(path);
 					self[\currentFilePath] = path;
+					self[\dirtyFile] = false;
 					self.notify("ok", "Cuelist sauvegardée : " ++ path.basename);
 					self.pushCuelistFiles;
 					self.pushSnapshot;
@@ -508,6 +539,8 @@
 						};
 						self[\currentFilePath] = path;
 						if (self[\cuelist][\cues].notEmpty) { self[\cuelist].go(0) };
+						self[\dirtyCue] = false;
+						self[\dirtyFile] = false;
 						self.notify("ok", "Cuelist chargée : " ++ path.basename);
 						self.pushSnapshot;
 						self.pushCondState(self[\focusCh]);
@@ -959,6 +992,51 @@
 				};
 			});
 
+			addCmd.value('/ui/cmd/test/stop_all', { |msg|
+				self[\dsp][\numChannels].do { |i|
+					var ch = i + 1;
+					if (self[\testSourceActive][i] === true) {
+						self[\dsp].stopTestSource(ch);
+						self[\dsp].setInputSource(ch, \hardware);
+						self[\testSourceActive][i] = false;
+					};
+				};
+				self.notify("info", "All test sources stopped -> hardware inputs active");
+				self.pushSnapshot;
+			});
+
+			addCmd.value('/ui/cmd/osc/mute', { |msg|
+				var mute = if (msg.size >= 2) { msg[1].asFloat > 0.5 } { (self[\router][\globalMute] === true).not };
+				self[\router].setGlobalMute(mute);
+				self.notify(if (mute) { "warn" } { "ok" }, if (mute) { "OSC Output MUTED (all targets paused)" } { "OSC Output ACTIVE" });
+				self.pushSnapshot;
+			});
+
+			addCmd.value('/ui/cmd/midi/scan', { |msg|
+				var sources = self[\cuelist].listMidiSources;
+				self[\cuelist].enableMidiControl(true);
+				self[\uiAddr].sendMsg('/ui/midi/sources', ~adJsonStringify.value(sources, 0));
+			});
+
+			addCmd.value('/ui/cmd/midi/learn', { |msg|
+				var idx = if (msg.size >= 2) { msg[1].asInteger } { -1 };
+				if (idx < 0) {
+					self[\cuelist].stopMidiLearn;
+					self.notify("info", "MIDI Learn cancelled");
+					self.pushSnapshot;
+				} {
+					if (self[\cuelist].startMidiLearn(idx, { |cueIdx, trig|
+						self[\dirtyFile] = true;
+						self[\uiAddr].sendMsg('/ui/midi/learned', cueIdx.asInteger, ~adJsonStringify.value(trig, 0));
+						self.notify("ok", "MIDI Trigger learned for Cue #" ++ (cueIdx + 1));
+						self.pushSnapshot;
+					})) {
+						self.notify("info", "MIDI Learn armed — press a MIDI note, pedal CC, or Program Change...");
+						self.pushSnapshot;
+					};
+				};
+			});
+
 			// --- Machine-local Hardware & Network Setup (saved in config/machine.json, never in Cues) ---
 			addCmd.value('/ui/cmd/machine/scan', { |msg|
 				self.pushMachineInfo;
@@ -1001,10 +1079,14 @@
 				var lastFadeUiSync = 0.0;
 				self[\cuelist].on(\cueChanged, { |idx, cue, fadeTime|
 					if (prevCueCb.notNil) { prevCueCb.value(idx, cue, fadeTime) };
+					self[\dirtyCue] = false;
 					lastFadeUiSync = Main.elapsedTime;
 					self.pushSnapshot;
 					self.pushCondState(self[\focusCh]);
 				});
+				self[\cuelist][\externalCtrlCallback] = { |kind, detail|
+					self[\uiAddr].sendMsg('/ui/telem/ext_ctrl', kind.asString, detail.asString);
+				};
 				self[\cuelist].on(\fadeProgress, { |idx, p|
 					var now = Main.elapsedTime;
 					if (prevFadeCb.notNil) { prevFadeCb.value(idx, p) };

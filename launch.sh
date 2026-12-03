@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# analysis-and-descriptors — Linux Launcher
+#
+# Launches:
+#   1. Headless SuperCollider engine (`sc/main.scd`)
+#   2. WebSocket <-> OSC micro-bridge (`ui/bridge/ws_osc_bridge.py`)
+#   3. Web UI in default browser (unless `--no-browser` or `--headless`)
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$SCRIPT_DIR"
+
+SCLANG="${SCLANG:-$(command -v sclang || true)}"
+MACHINE_CFG="$SCRIPT_DIR/config/machine.json"
+
+HEADLESS=0
+OPEN_BROWSER=1
+for arg in "$@"; do
+  case "$arg" in
+    --headless) HEADLESS=1; OPEN_BROWSER=0 ;;
+    --no-browser) OPEN_BROWSER=0 ;;
+    -h|--help)
+      echo "Usage: ./launch.sh [--no-browser] [--headless]"
+      echo "  --no-browser  Start engine + bridge without opening the browser"
+      echo "  --headless    Start only the SuperCollider engine (no bridge, no UI)"
+      exit 0
+      ;;
+  esac
+done
+
+if [ -z "$SCLANG" ] || [ ! -x "$SCLANG" ]; then
+  echo "ERROR: sclang not found in PATH (or set SCLANG=/path/to/sclang)."
+  echo "       Install SuperCollider from https://supercollider.github.io/"
+  exit 1
+fi
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "ERROR: python3 not found in PATH."
+  exit 1
+fi
+
+# Preflight check for FluCoMa SuperCollider extension
+FLUCOMA_FOUND=0
+for ext_dir in \
+  "$HOME/.local/share/SuperCollider/Extensions" \
+  "/usr/share/SuperCollider/Extensions" \
+  "/usr/local/share/SuperCollider/Extensions"; do
+  if [ -d "$ext_dir" ] && find "$ext_dir" -maxdepth 3 \( -iname "*FluCoMa*" -o -iname "FluidPitch*" \) 2>/dev/null | grep -q .; then
+    FLUCOMA_FOUND=1
+    break
+  fi
+done
+if [ "$FLUCOMA_FOUND" -eq 0 ]; then
+  echo "WARNING: FluCoMa extension was not detected in SuperCollider/Extensions."
+  echo "         Download FluCoMa for SuperCollider from https://www.flucoma.org/"
+  echo "         and place it in ~/.local/share/SuperCollider/Extensions/"
+fi
+
+read -r WEB_HOST WEB_PORT SC_UI_PORT BRIDGE_OSC_PORT < <(
+  python3 - "$MACHINE_CFG" <<'PY'
+import json, sys
+path = sys.argv[1]
+host, port, sc_port, osc_port = "127.0.0.1", 8080, 57121, 57122
+try:
+    with open(path) as f:
+        net = json.load(f).get("network", {})
+    host = net.get("webHost", host) or host
+    port = int(net.get("webPort", port))
+    sc_port = int(net.get("uiRecvPort", sc_port))
+    osc_port = int(net.get("uiPushPort", osc_port))
+except Exception:
+    pass
+print(host, port, sc_port, osc_port)
+PY
+)
+
+BRIDGE_PID=""
+SC_PID=""
+
+cleanup() {
+  trap - INT TERM EXIT
+  echo ""
+  echo "[launch] Stopping engine and bridge cleanly..."
+  [ -n "$BRIDGE_PID" ] && kill -TERM "$BRIDGE_PID" 2>/dev/null || true
+  [ -n "$SC_PID" ] && kill -TERM "$SC_PID" 2>/dev/null || true
+  pkill -f "scsynth.*57110" 2>/dev/null || true
+  echo "[launch] Stopped."
+  exit 0
+}
+trap cleanup INT TERM EXIT
+
+echo "=================================================================="
+echo "  analysis-and-descriptors — 16-Strip Engine + WS<->OSC Bridge"
+echo "  Dir    : $SCRIPT_DIR"
+echo "  Config : config/machine.json (machine-local, outside Cues)"
+echo "=================================================================="
+
+if [ "$HEADLESS" -eq 0 ]; then
+  python3 "$SCRIPT_DIR/ui/bridge/ws_osc_bridge.py" \
+    --host "$WEB_HOST" \
+    --port "$WEB_PORT" \
+    --sc-port "$SC_UI_PORT" \
+    --osc-port "$BRIDGE_OSC_PORT" &
+  BRIDGE_PID=$!
+fi
+
+"$SCLANG" "$SCRIPT_DIR/sc/main.scd" &
+SC_PID=$!
+
+if [ "$OPEN_BROWSER" -eq 1 ] && command -v xdg-open >/dev/null 2>&1; then
+  URL="http://127.0.0.1:${WEB_PORT}"
+  (
+    for _ in $(seq 1 30); do
+      if command -v curl >/dev/null 2>&1 && curl -sf "$URL/" >/dev/null 2>&1; then
+        sleep 1.2
+        echo "[launch] Opening UI: $URL"
+        xdg-open "$URL" >/dev/null 2>&1 || true
+        exit 0
+      fi
+      sleep 0.25
+    done
+  ) &
+fi
+
+echo "[launch] Running. Press Ctrl+C to stop everything cleanly."
+wait "$SC_PID"

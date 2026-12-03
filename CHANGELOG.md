@@ -2,6 +2,22 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.5.0] - 2026-12-03
+### Sécurité Scène (`Mute OSC`, Alerte Simulation, `●` Non Sauvé, `MIDI Learn`), Passe-Bande `LPF`, `minConf` ML, Fiche OSC, Exemples & Multi-OS
+- **Sécurité & confort de scène** (`sc/engine/osc_router.scd`, `cuelist.scd`, `ui_server.scd`, `ui/web/`) :
+  - **Coupe-circuit maître `🔇 Mute OSC`** (`/ui/cmd/osc/mute`) dans le bandeau supérieur : bloque instantanément tous les paquets OSC sortants (RT, attaques, snapshots, one-shots) sans toucher aux Gates ni aux Cues.
+  - **Bandeau d'alerte simulation active + `■ Couper tous les tests`** (`/ui/cmd/test/stop_all`) : avertissement ambre bien visible dès qu'une tranche lit un fichier test (notamment en mode `🎬 Show`), permettant de revenir aux entrées micro en 1 clic.
+  - **Indicateurs non sauvegardé (`●`)** (`dirtyCue` / `dirtyFile`) sur le nom de projet, `Mémoriser État` et `Sauvegarder`.
+  - **MIDI Learn & activité externe** : support `Note On`, `CC >= 64` et `Program Change` + bouton **`🎹 MIDI Learn`** dans l'éditeur de Cue (`/ui/cmd/midi/learn`, `/ui/midi/learned`) + pilule d'activité externe OSC/MIDI (`/ui/telem/ext_ctrl`).
+- **Précision DSP & ML** (`sc/synthdefs/ad_synthdefs.scd`, `dsp_manager.scd`, `cuelist.scd`, `ml_classifier.scd`, `ui/web/`) :
+  - **Filtre coupe-haut `LPF` (`lpfFreq`, `lpfBypass` = OFF par défaut)** à l'Étape 2, formant un passe-bande (`HPF + LPF`) contre la repisse scénique, mémorisé et interpolé par Cue.
+  - **Hystérésis de confiance `minConf` (défaut 55 %)** sur la Carte 7 ML : empêche les bascules de `mlClass` sur les trames ambiguës.
+- **Interopérabilité, Exemples & Multi-OS** :
+  - **Bouton `📋 Copier fiche OSC`** dans l'Étape 5 : copie un tableau Markdown complet des destinations et adresses OSC actives pour l'équipe vidéo/lumière.
+  - **Nouveau dossier [`examples/`](examples/README.md)** : patch récepteur **Max/MSP natif** ([`examples/maxmsp_receiver.maxpat`](examples/maxmsp_receiver.maxpat), 0 dépendance externe) + récepteur **SuperCollider** ([`examples/sc_osc_receiver.scd`](examples/sc_osc_receiver.scd)).
+  - **Pré-vérification SuperCollider + FluCoMa** dans [`launch.command`](launch.command), nouveaux lanceurs **[`launch.sh`](launch.sh)** (Linux) et **[`launch.bat`](launch.bat)** (Windows), et détection d'interfaces réseau multi-OS dans [`sc/engine/machine_config.scd`](sc/engine/machine_config.scd).
+- Vérification : `bash -n launch.command launch.sh`, `python3 -m json.tool` (incluant `examples/maxmsp_receiver.maxpat`), `node --check`, audit HTML/DOM/i18n FR/EN (`I18N_DOM_HTML_AUDIT_OK`) et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **56/56 PASS**.
+
 ## [0.4.3] - 2026-12-03
 ### Préparation Release GitHub (`main` + `dev`), Nettoyage Dépôt & Documentation Complète
 - **Nettoyage des fichiers obsolètes & isolation de la config machine** :

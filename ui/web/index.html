@@ -28,8 +28,10 @@
             <span id="sr-readout">— kHz</span>
             <span>CPU <strong id="cpu-readout">0.0%</strong></span>
             <span class="udp-pill" id="udp-rate-pill" data-i18n-title="tipUdpPill" title="Débit UDP OSC sortant total (anti-saturation active)">UDP 0 msg/s</span>
+            <span class="ext-ctrl-pill hidden" id="ext-ctrl-pill" data-i18n-title="tipExtCtrlPill">EXT</span>
             <span class="conn-badge" id="conn-label" data-i18n-title="tipConnBadge" title="Le moteur audio tourne indépendamment du navigateur : fermer cet onglet ne coupe pas l'audio.">HORS LIGNE</span>
           </div>
+          <button class="btn btn-sm btn-osc-mute" id="btn-osc-mute" data-i18n="btnOscMute" data-i18n-title="tipOscMute">🔇 Mute OSC</button>
           <button class="btn btn-danger btn-sm" id="btn-quit" data-i18n-title="tipQuit" title="Arrêter complètement le moteur audio SuperCollider (fermer simplement l'onglet laisse l'audio actif)">
             ⏻ Arrêter Moteur
           </button>
@@ -83,6 +85,12 @@
         </div>
       </div>
     </header>
+
+    <!-- SAFETY BANNER: VISIBLE WHENEVER ANY STRIP IS RUNNING A SIMULATION / TEST SOURCE -->
+    <div id="test-active-banner" class="test-active-banner hidden" role="status">
+      <span id="test-active-banner-text">⚠ Simulation active</span>
+      <button type="button" class="btn btn-xs btn-warn" id="btn-stop-all-tests" data-i18n="btnStopAllTests">■ Couper tous les tests</button>
+    </div>
 
     <!-- ================================================================ -->
     <!-- 2. BALANCED TWO-COLUMN WORKSPACE: CUELIST (~33%) | STRIP (~67%)  -->
@@ -355,6 +363,14 @@
                   <label class="checkbox-label" data-i18n-title="tipHpfBypass">
                     <input type="checkbox" id="param-hpfBypass" />
                     <span data-i18n="lblHpfBypass">Bypass Coupe-bas (HPF OFF)</span>
+                  </label>
+                  <label data-i18n-title="tipLpf">
+                    <span><span data-i18n="lblLpf">Coupe-haut LPF</span> (<em id="val-lpfFreq">18000</em> Hz)</span>
+                    <input type="range" id="param-lpfFreq" min="150" max="20000" step="50" value="18000" />
+                  </label>
+                  <label class="checkbox-label" data-i18n-title="tipLpfBypass">
+                    <input type="checkbox" id="param-lpfBypass" checked />
+                    <span data-i18n="lblLpfBypass">Bypass Coupe-haut (LPF OFF)</span>
                   </label>
                   <label data-i18n-title="tipGateHyst">
                     <span><span data-i18n="lblGateHyst">Hystérésis Gate</span> (<em id="val-gateHystDb">3.0</em> dB)</span>
@@ -821,6 +837,10 @@
                       <span><span data-i18n="lblMlK">Voisins k (k-NN)</span> (<em id="val-ml-kNeighbors">5</em>)</span>
                       <input type="range" id="ml-kNeighbors" min="1" max="15" step="2" value="5" />
                     </label>
+                    <label data-i18n-title="tipMlMinConf">
+                      <span><span data-i18n="lblMlMinConf">Confiance min</span> (<em id="val-ml-minConf">55</em>%)</span>
+                      <input type="range" id="ml-minConf" min="0" max="95" step="5" value="55" />
+                    </label>
                   </div>
                 </div>
               </div>
@@ -925,6 +945,7 @@
                 <h3>Envois OSC</h3>
               </div>
               <div class="stage-actions">
+                <button class="btn btn-xs" id="btn-copy-osc-sheet" data-i18n="btnCopyOscSheet" data-i18n-title="tipCopyOscSheet">📋 Copier fiche OSC</button>
                 <button class="btn btn-xs" id="btn-toggle-osc-mon" data-i18n="btnToggleOscMon">Moniteur OSC ▾</button>
               </div>
             </div>
@@ -1501,6 +1522,36 @@
               <button type="button" class="btn btn-xs btn-accent" id="btn-ce-add-trigger" data-i18n="btnAddTrigger">+ Trigger Audio</button>
             </div>
             <div id="ce-triggers-list" class="ce-dyn-list"></div>
+          </div>
+
+          <div class="setup-section">
+            <div class="ce-sec-head">
+              <h3 data-i18n="ceMidiH3">4. Déclenchement MIDI &amp; Contrôle Externe OSC</h3>
+              <div class="stage-actions">
+                <button type="button" class="btn btn-xs btn-warn" id="btn-ce-midi-learn" data-i18n="btnMidiLearn">🎹 MIDI Learn</button>
+                <button type="button" class="btn btn-xs" id="btn-ce-midi-clear" data-i18n="btnMidiClear">✕ Effacer</button>
+              </div>
+            </div>
+            <div class="setup-grid">
+              <label>
+                <span data-i18n="ceMidiTypeLbl">Type MIDI</span>
+                <select id="ce-midi-type">
+                  <option value="" data-i18n="optMidiNone">Aucun (désactivé)</option>
+                  <option value="noteOn">Note On</option>
+                  <option value="cc">Control Change (CC ≥ 64)</option>
+                  <option value="program">Program Change (PC)</option>
+                </select>
+              </label>
+              <label>
+                <span data-i18n="ceMidiNumLbl">Numéro (Note / CC / PC : 0–127)</span>
+                <input type="number" id="ce-midi-num" min="0" max="127" step="1" placeholder="60" />
+              </label>
+              <label>
+                <span data-i18n="ceMidiChanLbl">Canal MIDI (vide = tous)</span>
+                <input type="number" id="ce-midi-chan" min="1" max="16" step="1" placeholder="Tous" />
+              </label>
+            </div>
+            <div class="panel-hint" style="margin-top:6px;" data-i18n-html="ceExtOscHint"></div>
           </div>
 
           <div class="setup-actions">

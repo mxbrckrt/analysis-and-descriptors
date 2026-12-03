@@ -24,6 +24,7 @@
 				\kNeighbors -> 5,
 				\smoothFrames -> 5,
 				\minLoudDb -> -55.0,
+				\minConf -> 0.55,
 				\recordingClassIdx -> nil,
 				\trained -> false,
 				\classes -> List[
@@ -101,6 +102,9 @@
 				};
 				if (patch[\minLoudDb].notNil or: { patch["minLoudDb"].notNil }) {
 					c[\minLoudDb] = (patch[\minLoudDb] ?? { patch["minLoudDb"] }).asFloat.clip(-90.0, -5.0);
+				};
+				if (patch[\minConf].notNil or: { patch["minConf"].notNil }) {
+					c[\minConf] = (patch[\minConf] ?? { patch["minConf"] }).asFloat.clip(0.0, 0.95);
 				};
 			};
 			c
@@ -341,9 +345,12 @@
 					};
 
 					st[\trained] = true;
-					st[\classIdx] = bestIdx;
-					st[\classNorm] = if (numCls > 1) { bestIdx.asFloat / (numCls - 1).asFloat } { 0.0 };
-					st[\className] = c[\classes][bestIdx][\name];
+					// Sticky confidence hysteresis: only switch winning class when confidence >= minConf (or first prediction)
+					if ((st[\classIdx] < 0) or: { bestProb >= (c[\minConf] ?? { 0.55 }) }) {
+						st[\classIdx] = bestIdx;
+						st[\classNorm] = if (numCls > 1) { bestIdx.asFloat / (numCls - 1).asFloat } { 0.0 };
+						st[\className] = c[\classes][bestIdx][\name];
+					};
 					st[\conf] = bestProb.clip(0.0, 1.0);
 					self.prSyncProbsScalars(st, smoothProbs);
 				};
@@ -366,6 +373,7 @@
 				"kNeighbors" -> c[\kNeighbors],
 				"smoothFrames" -> c[\smoothFrames],
 				"minLoudDb" -> c[\minLoudDb],
+				"minConf" -> (c[\minConf] ?? { 0.55 }),
 				"classes" -> c[\classes].collect { |cls, i|
 					Dictionary[
 						"idx" -> i,
@@ -388,6 +396,7 @@
 					"kNeighbors" -> c[\kNeighbors],
 					"smoothFrames" -> c[\smoothFrames],
 					"minLoudDb" -> c[\minLoudDb],
+					"minConf" -> (c[\minConf] ?? { 0.55 }),
 					"classes" -> c[\classes].collect { |cls|
 						var sub = self.prSubsample(cls[\samples], 40);
 						Dictionary[

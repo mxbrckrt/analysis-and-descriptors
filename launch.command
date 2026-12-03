@@ -33,8 +33,30 @@ for arg in "$@"; do
 done
 
 if [ ! -x "$SCLANG" ]; then
-  echo "ERROR: sclang not found at $SCLANG"
+  echo "ERROR: SuperCollider (sclang) not found at $SCLANG"
+  echo "       Install SuperCollider from https://supercollider.github.io/"
   exit 1
+fi
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "ERROR: python3 not found in PATH."
+  exit 1
+fi
+
+# Preflight check for FluCoMa SuperCollider extension
+FLUCOMA_FOUND=0
+for ext_dir in \
+  "$HOME/Library/Application Support/SuperCollider/Extensions" \
+  "/Library/Application Support/SuperCollider/Extensions"; do
+  if [ -d "$ext_dir" ] && find "$ext_dir" -maxdepth 3 -iname "*FluCoMa*" -o -iname "FluidPitch*" 2>/dev/null | grep -q .; then
+    FLUCOMA_FOUND=1
+    break
+  fi
+done
+if [ "$FLUCOMA_FOUND" -eq 0 ]; then
+  echo "WARNING: FluCoMa extension was not detected in SuperCollider/Extensions."
+  echo "         Download FluCoMa for SuperCollider from https://www.flucoma.org/"
+  echo "         and place it in ~/Library/Application Support/SuperCollider/Extensions/"
 fi
 
 # Read web/bridge ports from config/machine.json (never stored in Cues)

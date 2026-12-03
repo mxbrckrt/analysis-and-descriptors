@@ -13,7 +13,7 @@
 
 	// Discrete DSP parameters that must jump immediately rather than interpolate
 	var discreteDspParams = IdentitySet[
-		\inBus, \useExtBus, \hpfBypass, \onsetMode, \onsetUseGate,
+		\inBus, \useExtBus, \hpfBypass, \lpfBypass, \onsetMode, \onsetUseGate,
 		\onsetMetric, \pitchAlgo, \noveltyAlgo, \mfccStartCoeff, \melScale,
 		\rtEnabled, \snapshotEnabled
 	];
@@ -37,6 +37,10 @@
 		~autoFollowRoutine = nil;
 		~oscControlFuncs = List.new;
 		~midiDefs = List.new;
+		~midiLearnCueIdx = nil;
+		~midiLearnCallback = nil;
+		~externalCtrlCallback = nil; // |kindStr, detailStr|
+		~lastCcState = Dictionary.new;
 		~cmdPeriodFunc = nil;
 
 		// Per-cue audio trigger runtime state: triggerId -> IdentityDictionary
@@ -857,37 +861,46 @@
 			self[\oscControlFuncs].add(OSCFunc({ |msg|
 				var target = msg[1];
 				var fade = if (msg.size > 2) { msg[2].asFloat } { nil };
-				if (target.notNil) { self.go(target, fade) };
+				if (target.notNil) {
+					if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("osc", "/cue/go " ++ target) };
+					self.go(target, fade);
+				};
 			}, '/cue/go', recvPort: recvPort));
 
 			self[\oscControlFuncs].add(OSCFunc({ |msg|
 				var fade = if (msg.size > 1) { msg[1].asFloat } { nil };
+				if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("osc", "/cue/next") };
 				self.nextCue(fade);
 			}, '/cue/next', recvPort: recvPort));
 
 			self[\oscControlFuncs].add(OSCFunc({ |msg|
 				var fade = if (msg.size > 1) { msg[1].asFloat } { nil };
+				if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("osc", "/cue/prev") };
 				self.prevCue(fade);
 			}, '/cue/prev', recvPort: recvPort));
 
 			self[\oscControlFuncs].add(OSCFunc({ |msg|
+				if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("osc", "/cue/stop") };
 				self.stopSequencer;
 			}, '/cue/stop', recvPort: recvPort));
 
 			self[\oscControlFuncs].add(OSCFunc({ |msg|
 				if (msg.size >= 3) {
+					if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("osc", "/gate " ++ msg[1]) };
 					self[\osc].setGate(msg[1].asString, msg[2].asFloat > 0.5);
 				};
 			}, '/gate', recvPort: recvPort));
 
 			self[\oscControlFuncs].add(OSCFunc({ |msg|
 				if (msg.size >= 3) {
+					if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("osc", "/dsp/channel " ++ msg[1]) };
 					self[\dsp].setChannelActive(msg[1].asInteger, msg[2].asFloat > 0.5);
 				};
 			}, '/dsp/channel', recvPort: recvPort));
 
 			self[\oscControlFuncs].add(OSCFunc({ |msg|
 				if (msg.size >= 4) {
+					if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("osc", "/dsp/block " ++ msg[1] ++ " " ++ msg[2]) };
 					self[\dsp].setBlockActive(msg[1].asInteger, msg[2].asSymbol, msg[3].asFloat > 0.5);
 				};
 			}, '/dsp/block', recvPort: recvPort));
@@ -900,8 +913,48 @@
 			self[\oscControlFuncs].clear;
 		};
 
-		// --- Optional MIDI Control Listener ---
+		// --- Optional MIDI Control Listener + Live MIDI Learn ---
 		// Safe when called in headless environments without MIDI hardware if connectHardware=false.
+
+		~listMidiSources = { |self|
+			try {
+				if (MIDIClient.initialized.not) { MIDIClient.init };
+				MIDIClient.sources.collect { |ep| (ep.device.asString ++ " — " ++ ep.name.asString) }.asArray
+			} {
+				[]
+			}
+		};
+
+		~startMidiLearn = { |self, cueIdx, callback = nil|
+			var idx = cueIdx.asInteger;
+			if ((idx >= 0) and: { idx < self[\cues].size }) {
+				if (self[\midiDefs].isEmpty) { self.enableMidiControl(true) };
+				self[\midiLearnCueIdx] = idx;
+				self[\midiLearnCallback] = callback;
+				true
+			} {
+				false
+			}
+		};
+
+		~stopMidiLearn = { |self|
+			self[\midiLearnCueIdx] = nil;
+			self[\midiLearnCallback] = nil;
+		};
+
+		~prCompleteMidiLearn = { |self, trigDict|
+			var idx = self[\midiLearnCueIdx];
+			var cb = self[\midiLearnCallback];
+			if (idx.notNil and: { idx >= 0 } and: { idx < self[\cues].size }) {
+				self[\cues][idx]["midiTrigger"] = trigDict;
+				self[\midiLearnCueIdx] = nil;
+				self[\midiLearnCallback] = nil;
+				if (cb.notNil) { cb.value(idx, trigDict) };
+				true
+			} {
+				false
+			}
+		};
 
 		~enableMidiControl = { |self, connectHardware = true|
 			self.disableMidiControl;
@@ -916,12 +969,40 @@
 
 			self[\midiDefs].add(MIDIdef.noteOn(\ad_cue_noteOn, { |vel, note, chan|
 				if (vel > 0) {
-					self[\cues].do { |cue, idx|
-						var mt = cue["midiTrigger"];
-						if (mt.isKindOf(Dictionary) and: { (mt["type"] ?? { "noteOn" }).asString == "noteOn" }) {
-							var chOk = mt["chan"].isNil or: { mt["chan"].asInteger == chan };
-							if (chOk and: { mt["note"].notNil } and: { mt["note"].asInteger == note }) {
-								self.go(idx);
+					if (self[\midiLearnCueIdx].notNil) {
+						self.prCompleteMidiLearn(Dictionary["type" -> "noteOn", "note" -> note.asInteger, "chan" -> chan.asInteger]);
+					} {
+						if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("midi", "Note " ++ note ++ " ch" ++ (chan + 1)) };
+						self[\cues].do { |cue, idx|
+							var mt = cue["midiTrigger"];
+							if (mt.isKindOf(Dictionary) and: { (mt["type"] ?? { "noteOn" }).asString == "noteOn" }) {
+								var chOk = mt["chan"].isNil or: { mt["chan"].asInteger == chan };
+								if (chOk and: { mt["note"].notNil } and: { mt["note"].asInteger == note }) {
+									self.go(idx);
+								};
+							};
+						};
+					};
+				};
+			}));
+
+			self[\midiDefs].add(MIDIdef.cc(\ad_cue_cc, { |val, num, chan|
+				var key = chan.asString ++ ":" ++ num.asString;
+				var wasHigh = self[\lastCcState][key] === true;
+				var isHigh = val >= 64;
+				self[\lastCcState][key] = isHigh;
+				if (isHigh and: { wasHigh.not }) {
+					if (self[\midiLearnCueIdx].notNil) {
+						self.prCompleteMidiLearn(Dictionary["type" -> "cc", "cc" -> num.asInteger, "chan" -> chan.asInteger]);
+					} {
+						if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("midi", "CC " ++ num ++ " ch" ++ (chan + 1)) };
+						self[\cues].do { |cue, idx|
+							var mt = cue["midiTrigger"];
+							if (mt.isKindOf(Dictionary) and: { mt["type"].asString == "cc" }) {
+								var chOk = mt["chan"].isNil or: { mt["chan"].asInteger == chan };
+								if (chOk and: { mt["cc"].notNil } and: { mt["cc"].asInteger == num }) {
+									self.go(idx);
+								};
 							};
 						};
 					};
@@ -929,12 +1010,17 @@
 			}));
 
 			self[\midiDefs].add(MIDIdef.program(\ad_cue_program, { |prog, chan|
-				self[\cues].do { |cue, idx|
-					var mt = cue["midiTrigger"];
-					if (mt.isKindOf(Dictionary) and: { mt["type"].asString == "program" }) {
-						var chOk = mt["chan"].isNil or: { mt["chan"].asInteger == chan };
-						if (chOk and: { mt["program"].notNil } and: { mt["program"].asInteger == prog }) {
-							self.go(idx);
+				if (self[\midiLearnCueIdx].notNil) {
+					self.prCompleteMidiLearn(Dictionary["type" -> "program", "program" -> prog.asInteger, "chan" -> chan.asInteger]);
+				} {
+					if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("midi", "PC " ++ prog ++ " ch" ++ (chan + 1)) };
+					self[\cues].do { |cue, idx|
+						var mt = cue["midiTrigger"];
+						if (mt.isKindOf(Dictionary) and: { mt["type"].asString == "program" }) {
+							var chOk = mt["chan"].isNil or: { mt["chan"].asInteger == chan };
+							if (chOk and: { mt["program"].notNil } and: { mt["program"].asInteger == prog }) {
+								self.go(idx);
+							};
 						};
 					};
 				};

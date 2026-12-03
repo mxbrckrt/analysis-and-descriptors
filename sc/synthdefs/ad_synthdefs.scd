@@ -32,12 +32,14 @@
 			analysisGainDb = 0.0,
 			hpfFreq = 40.0,
 			hpfBypass = 0,
+			lpfFreq = 18000.0,
+			lpfBypass = 1,
 			gateThreshDb = -90.0,
 			gateHystDb = 3.0,
 			gateAttackMs = 2.0,
 			gateReleaseMs = 80.0;
 
-		var src, gained, filtered, amp, rmsDb, peakDb;
+		var src, gained, hpfSig, filtered, amp, rmsDb, peakDb;
 		var openThresh, closeThresh, gateState, gateEnv, gatedSig;
 
 		src = Select.ar(useExtBus.clip(0, 1), [
@@ -46,9 +48,13 @@
 		]);
 
 		gained = src * analysisGainDb.clip(-36.0, 48.0).dbamp;
-		filtered = Select.ar(hpfBypass.clip(0, 1), [
+		hpfSig = Select.ar(hpfBypass.clip(0, 1), [
 			HPF.ar(gained, hpfFreq.clip(15.0, 2000.0)),
 			gained
+		]);
+		filtered = Select.ar(lpfBypass.clip(0, 1), [
+			LPF.ar(hpfSig, lpfFreq.clip(120.0, 20000.0)),
+			hpfSig
 		]);
 
 		// Fast level metering for gate & input bargraphs

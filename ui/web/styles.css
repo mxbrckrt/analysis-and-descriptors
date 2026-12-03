@@ -148,6 +148,53 @@ html, body {
 }
 .udp-pill.warn { background: rgba(251, 191, 36, 0.18); color: var(--amber); }
 .udp-pill.high { background: rgba(251, 113, 133, 0.22); color: var(--rose); }
+.ext-ctrl-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  transition: all 0.2s ease;
+}
+.ext-ctrl-pill.flash {
+  border-color: var(--green);
+  color: var(--green);
+  background: rgba(52, 211, 153, 0.16);
+}
+.btn-osc-mute {
+  border-color: rgba(251, 113, 133, 0.45);
+  color: var(--text);
+}
+.btn-osc-mute.is-muted {
+  background: #dc2626 !important;
+  border-color: #ef4444 !important;
+  color: #fff !important;
+  font-weight: 800;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.55);
+}
+.project-sub.is-dirty { color: var(--amber); }
+.btn.is-dirty-btn {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--amber) 35%, transparent);
+}
+.test-active-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 14px;
+  background: color-mix(in srgb, var(--amber) 16%, var(--surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--amber) 55%, transparent);
+  color: var(--amber);
+  font-size: 12px;
+  font-weight: 600;
+}
+body.mode-show .test-active-banner {
+  background: color-mix(in srgb, var(--amber) 24%, var(--surface));
+  border-bottom-width: 2px;
+  font-size: 13px;
+}
 
 .conn-badge {
   padding: 2px 6px;

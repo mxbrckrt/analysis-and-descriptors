@@ -69,6 +69,10 @@
 | `/ui/cmd/test/source` | `[ch: int, enable: int 0\|1, mode: int 0..3, freq: float, rate: float]` | Active/coupe le générateur de test interne silencieux sur le canal `ch`. |
 | `/ui/cmd/test/files` | *(aucun)* | Liste les fichiers `.wav`/`.aif`/`.aiff` dans `audio_samples/` et renvoie `/ui/test/files`. |
 | `/ui/cmd/test/file` | `[ch: int, enable: int 0\|1, filenameOrPath: str]` | Lit en boucle silencieuse un fichier audio dans le bus d'analyse interne de la tranche `ch`. |
+| `/ui/cmd/test/stop_all` | *(aucun)* | Coupe tous les lecteurs de test/simulation sur les 16 tranches et rétablit les entrées physiques. |
+| `/ui/cmd/osc/mute` | `[muted: int 0\|1]` | Coupe-circuit maître : suspend/reprend tous les envois OSC sortants sans toucher aux Gates ni aux Cues. |
+| `/ui/cmd/midi/scan` | *(aucun)* | Initialise/connecte le MIDI et renvoie la liste des périphériques d'entrée (`/ui/midi/sources`). |
+| `/ui/cmd/midi/learn` | `[cueIdxOrNeg1: int]` | Arme (`>= 0`) ou annule (`-1`) le *MIDI Learn* (`Note On`, `CC >= 64`, `Program Change`) sur la Cue indiquée. |
 | `/ui/cmd/machine/scan` | *(aucun)* | Scanne les périphériques CoreAudio (`inDevices`/`outDevices`) et interfaces réseau macOS, renvoie `/ui/machine/info`. |
 | `/ui/cmd/machine/apply_audio` | `[jsonStr: str]` | Sauve la section `audio` dans `config/machine.json` (hors Cues) et redémarre proprement `scsynth` en restaurant la Cue active. |
 | `/ui/cmd/machine/apply_network` | `[jsonStr: str]` | Sauve la section `network` dans `config/machine.json` (hors Cues) et applique à chaud les overrides IP/ports OSC sans coupure audio. |
@@ -104,4 +108,7 @@
 | `/ui/telem/meta` | 15 Hz (si `meta` ON) | `[ch, musicalEnergy, phraseActive, phraseDuration, silenceDuration, dutyCycle, rhythmicRegularity, melodicContour, pitchRange, pitchStability, tonality, timbreFlux, ensembleVoices, ensembleEnergy, ensembleDensity, activeCount]` | Méta-descripteurs musicaux & d'ensemble en temps réel. |
 | `/ui/ml/state` | Sur `/sync`, `/focus`, `/ml/*` | `[ch: int, jsonStr: str]` | Classes nommées, compteurs de trames, statut `trained`, `recordingClassIdx` et hyperparamètres ML du canal `ch`. |
 | `/ui/telem/ml` | 15 Hz (si `ml` ON) | `[ch, trained, classIdx, className, conf, p0..p5]` | Classe gagnante, confiance et probabilités continues temps réel. |
+| `/ui/telem/ext_ctrl` | Sur événement | `[kind: str, detail: str]` | Activité de commande externe reçue (`osc` port 57120 ou `midi`). |
+| `/ui/midi/learned` | Sur capture MIDI Learn | `[cueIdx: int, triggerJson: str]` | Confirme la capture d'un déclencheur MIDI (`noteOn`, `cc`, `program`) sur une Cue. |
+| `/ui/midi/sources` | Sur `/midi/scan` | `[jsonArray: str]` | Liste des périphériques d'entrée MIDI détectés. |
 | `/ui/system/goodbye` | Sur `/system/shutdown` | `[message: str]` | Confirme à l'UI l'arrêt propre du moteur et du bridge. |
