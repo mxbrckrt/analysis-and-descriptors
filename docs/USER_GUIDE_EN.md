@@ -84,6 +84,9 @@ In live shows, Dante audio traffic and OSC control data should stay strictly sep
   4. **Melodic Gesture (`melodicContour`, `pitchRange`, `pitchStability`)**: ascending (`> 0.5` ↗) vs descending (`< 0.5` ↘) phrase, recent melodic span (semitones), and straight tone (`1.0`) vs vibrato/glissando.
   5. **Color & Texture (`tonality`, `timbreFlux`)**: pure pitched tone (`1.0`) vs breath/noise (`0.0`), plus rate of timbral mutation.
   6. **Multi-Strip Ensemble (`ensembleVoices`, `ensembleEnergy`, `ensembleDensity`)**: how many active strips are playing together (*Solo ↔ Tutti*) and collective group energy.
+- **7. Timbre / Playing-Technique Classifier (ML — optional, OFF by default)**: real-time *Small-Data ML* classifier (weighted k-NN on 13 MFCC + 4 Spectral features, **0 external dependencies**) recognizing **2 to 6 playing techniques or textures** (e.g. *Arco / Pizz / Sul Ponticello / Noise*) in a 30-second soundcheck:
+  1. Check Card 7 (auto-enables MFCC & Spectral), name your classes, and click **`● Rec`** for 3–5 s on each sound (silence is ignored automatically).
+  2. Click **`⚡ Train`** (< 10 ms): the winning class, confidence, and **continuous per-class probabilities** appear live, route via **`+ OSC Route → 8. Timbre Classifier (ML)`** (`mlClass`, `mlConf`, `mlProbs`, `mlProb0..5`) or Cue **Audio Triggers**, and **persist directly inside your Cuelist (`.json`)**.
 
 ### Understanding the 3 OSC Send Modes (inside `+ OSC Route`)
 1. **Continuous (`rt`)**: streams values continuously (rate-limited + deadband) — great for faders, positions, opacity.

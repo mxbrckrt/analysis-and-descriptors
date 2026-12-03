@@ -607,7 +607,7 @@
 // Connects dsp_manager -> conditioner -> meta_engine and exposes clean callbacks
 // for Stage 3 (Cuelist / Sequencer / OSC Router) and Stage 4 (UI telemetry).
 // -----------------------------------------------------------------------------
-~adAttachAnalysisPipeline = { |dspMgr, conditioner, metaEngine|
+~adAttachAnalysisPipeline = { |dspMgr, conditioner, metaEngine, mlEngine = nil|
 	var pipe = Environment.make;
 	var numCh = dspMgr[\numChannels];
 
@@ -615,6 +615,7 @@
 		~dsp = dspMgr;
 		~cond = conditioner;
 		~meta = metaEngine;
+		~ml = mlEngine;
 		~numChannels = numCh;
 		~latest = Array.fill(numCh, { |i|
 			IdentityDictionary[
@@ -627,6 +628,7 @@
 				\speed -> nil,
 				\musical -> nil,
 				\ensemble -> nil,
+				\ml -> nil,
 				\controllers -> nil,
 				\lastOnset -> nil,
 				\lastSnapshot -> IdentityDictionary.new
@@ -719,6 +721,15 @@
 		var cb = pipe[\listeners][\frame];
 		metaEngine.updateMusicalMfcc(ch, arr);
 		st[\mfcc] = arr;
+		if (mlEngine.notNil) {
+			var chInfo = dspMgr.getChannel(ch);
+			var mlCh = mlEngine[\channels][ch - 1];
+			var mlOn = (chInfo.notNil and: { chInfo[\analyses][\ml] === true }) or: { mlCh[\recordingClassIdx].notNil };
+			if (mlOn) {
+				var loudDb = if (st[\loud].notNil) { st[\loud][\loudnessDb][\raw] } { -120.0 };
+				st[\ml] = mlEngine.processFrame(ch, arr, st[\spectral], loudDb);
+			};
+		};
 		if (cb.notNil) { cb.value(ch, \mfcc, arr, st) };
 	});
 

@@ -270,6 +270,22 @@
 				};
 			};
 
+			// 3d. Check ML Timbre Classifier outputs (mlClass, mlConf, mlProbs, mlProb0..5)
+			if (val.isNil and: { chState[\ml].notNil } and: { chState[\ml][\trained] === true }) {
+				val = switch (sym,
+					\mlClass, { if (useRaw) { chState[\ml][\classIdx] } { chState[\ml][\classNorm] } },
+					\mlConf, { chState[\ml][\conf] },
+					\mlProbs, { chState[\ml][\probs] },
+					\mlProb0, { chState[\ml][\prob0] },
+					\mlProb1, { chState[\ml][\prob1] },
+					\mlProb2, { chState[\ml][\prob2] },
+					\mlProb3, { chState[\ml][\prob3] },
+					\mlProb4, { chState[\ml][\prob4] },
+					\mlProb5, { chState[\ml][\prob5] },
+					{ nil }
+				);
+			};
+
 			// 4. Check rolling controllers ("loudness_mean", "centroid_slope", etc.)
 			if (val.isNil and: { chState[\controllers].notNil }) {
 				var parts = srcStr.split($_);
@@ -316,7 +332,9 @@
 					 "centroid_normalized", "centroid_mean", "centroid_slope", "centroid_variance", "centroid_direction"
 					].includesEqual(srcStr)
 				},
-				\mfcc, { srcStr == "mfcc" },
+				\mfcc, {
+					["mfcc", "mlClass", "mlConf", "mlProbs", "mlProb0", "mlProb1", "mlProb2", "mlProb3", "mlProb4", "mlProb5"].includesEqual(srcStr)
+				},
 				\mel, { srcStr == "mel" },
 				{ true }
 			)
@@ -341,10 +359,14 @@
 							if (["mfcc", "mel"].includesEqual(srcStr)) {
 								\mfccMel
 							} {
-								if (["centroid", "spread", "skewness", "kurtosis", "rolloffLow", "rolloffMid", "rolloffHigh", "flatness", "crest", "novelty", "centroidDeriv", "flatnessDeriv"].includesEqual(srcStr)) {
-									\spectral
+								if (["mlClass", "mlConf", "mlProbs", "mlProb0", "mlProb1", "mlProb2", "mlProb3", "mlProb4", "mlProb5"].includesEqual(srcStr)) {
+									\ml
 								} {
-									\meta
+									if (["centroid", "spread", "skewness", "kurtosis", "rolloffLow", "rolloffMid", "rolloffHigh", "flatness", "crest", "novelty", "centroidDeriv", "flatnessDeriv"].includesEqual(srcStr)) {
+										\spectral
+									} {
+										\meta
+									}
 								}
 							}
 						}

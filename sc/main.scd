@@ -50,6 +50,7 @@ bootAndWait = { |srv, timeoutSec = 6.0|
 	"engine/dsp_manager.scd",
 	"engine/conditioning.scd",
 	"engine/meta_descriptors.scd",
+	"engine/ml_classifier.scd",
 	"engine/json_io.scd",
 	"engine/machine_config.scd",
 	"engine/osc_router.scd",
@@ -73,7 +74,7 @@ uiPushPort = (cfg[\uiPushPort] ?? { netCfg["uiPushPort"] ?? { 57122 } }).asInteg
 
 startEngineAfterBoot = {
 	Routine({
-		var dsp, cond, meta, pipe, router, cuelist, uiSrv;
+		var dsp, cond, meta, ml, pipe, router, cuelist, uiSrv;
 		var rebootAudioFunc, isRebooting = false;
 
 		~adLoadSynthDefs.value(server);
@@ -84,10 +85,11 @@ startEngineAfterBoot = {
 
 		cond = ~adCreateConditioner.value(numStrips);
 		meta = ~adCreateMetaEngine.value(numStrips);
-		pipe = ~adAttachAnalysisPipeline.value(dsp, cond, meta);
+		ml = ~adCreateMlClassifier.value(numStrips);
+		pipe = ~adAttachAnalysisPipeline.value(dsp, cond, meta, ml);
 
 		router = ~adCreateOscRouter.value;
-		cuelist = ~adCreateCuelistEngine.value(dsp, cond, meta, router);
+		cuelist = ~adCreateCuelistEngine.value(dsp, cond, meta, router, ml);
 		cuelist.attachToPipeline(pipe);
 
 		if (cuelistPath.notNil and: { File.exists(cuelistPath) }) {
@@ -153,7 +155,7 @@ startEngineAfterBoot = {
 						dsp.init(if (savedActive.notEmpty) { savedActive } { [1] });
 						savedNames.do { |nm, idx| dsp.setChannelName(idx + 1, nm) };
 						savedHwBuses.do { |hb, idx| dsp.setHwBus(idx + 1, hb) };
-						pipe = ~adAttachAnalysisPipeline.value(dsp, cond, meta);
+						pipe = ~adAttachAnalysisPipeline.value(dsp, cond, meta, ml);
 						cuelist.attachToPipeline(pipe);
 						if (uiSrv.notNil) { uiSrv.reattachPipe(pipe) };
 						if (savedCueId.notNil) { cuelist.go(savedCueId, 0.0) };
@@ -264,6 +266,7 @@ startEngineAfterBoot = {
 			\dsp -> dsp,
 			\cond -> cond,
 			\meta -> meta,
+			\ml -> ml,
 			\pipe -> pipe,
 			\router -> router,
 			\cuelist -> cuelist,

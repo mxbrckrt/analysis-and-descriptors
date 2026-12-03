@@ -143,6 +143,8 @@ async def run_e2e():
             "fade_events": [],
             "mfcc_frames": [],
             "meta_frames": [],
+            "ml_states": [],
+            "ml_frames": [],
             "test_files": [],
             "udp_telem": [],
             "overview_count": 0,
@@ -177,6 +179,10 @@ async def run_e2e():
                             received["mfcc_frames"].append(args)
                         elif addr == "/ui/telem/meta" and args:
                             received["meta_frames"].append(args)
+                        elif addr == "/ui/ml/state" and len(args) >= 2:
+                            received["ml_states"].append(json.loads(args[1]))
+                        elif addr == "/ui/telem/ml" and args:
+                            received["ml_frames"].append(args)
                         elif addr == "/ui/cond/state" and len(args) >= 2:
                             received["cond_states"].append(json.loads(args[1]))
                         elif addr == "/ui/telem/fade" and len(args) >= 2:
@@ -558,6 +564,89 @@ async def run_e2e():
             full_ok,
             f"Full Cue recall + fade restored Steps 1-5 (hwBus={ch1_rec.get('hwBus')}, mfcc={ch1_rec.get('analyses',{}).get('mfccMel')}, meta={ch1_rec.get('analyses',{}).get('meta')}, gain={ch1_rec.get('params',{}).get('analysisGainDb')}, inMin={cond_rec.get('descriptors',{}).get('loudnessDb',{}).get('inMin')}, pThresh={cond_rec.get('metaCfg',{}).get('phraseThreshDb')})"
         )
+
+        # 10a-ml: Small-Data ML Timbre Classifier (record 2 real WAVs or synth contrast -> train -> predict -> OSC -> JSON save)
+        use_real_wavs = (ROOT / "audio_samples" / "cello_pizz.wav").exists() and (ROOT / "audio_samples" / "hihat_figure.wav").exists()
+        send_cmd("/ui/cmd/channel/analysis", [1, "ml", 1])
+        send_cmd("/ui/cmd/ml/rename", [1, 0, "Pizz"])
+        send_cmd("/ui/cmd/ml/rename", [1, 1, "HiHat"])
+        send_cmd("/ui/cmd/ml/config", [1, json.dumps({"smoothFrames": 2, "minLoudDb": -65.0})])
+        await writer.drain()
+        # Record Class 0
+        if use_real_wavs:
+            send_cmd("/ui/cmd/test/file", [1, 1, "cello_pizz.wav"])
+        else:
+            send_cmd("/ui/cmd/test/source", [1, 1, 0, 180.0, 3.0])
+        await writer.drain()
+        await pump(0.3)
+        send_cmd("/ui/cmd/ml/rec", [1, 0])
+        await writer.drain()
+        await pump(0.9)
+        send_cmd("/ui/cmd/ml/rec", [1, -1])
+        await writer.drain()
+        # Record Class 1
+        if use_real_wavs:
+            send_cmd("/ui/cmd/test/file", [1, 1, "hihat_figure.wav"])
+        else:
+            send_cmd("/ui/cmd/test/source", [1, 1, 2, 1800.0, 4.0])
+        await writer.drain()
+        await pump(0.3)
+        send_cmd("/ui/cmd/ml/rec", [1, 1])
+        await writer.drain()
+        await pump(0.9)
+        send_cmd("/ui/cmd/ml/rec", [1, -1])
+        await writer.drain()
+        # Train model
+        received["ml_states"].clear()
+        send_cmd("/ui/cmd/ml/train", [1])
+        await writer.drain()
+        await pump(0.3)
+        ml_st = received["ml_states"][-1] if received["ml_states"] else {}
+        c0_n = ml_st.get("classes", [{}])[0].get("count", 0) if ml_st.get("classes") else 0
+        c1_n = ml_st.get("classes", [{}, {}])[1].get("count", 0) if len(ml_st.get("classes", [])) > 1 else 0
+        check(ml_st.get("trained") is True and c0_n >= 3 and c1_n >= 3,
+              f"ML Timbre Classifier trained live (Pizz={c0_n} fr, HiHat={c1_n} fr)")
+
+        # Predict Class 1 (currently playing HiHat) & Class 0 (switch back to Pizz) + OSC /ch1/ml/class
+        send_cmd("/ui/cmd/route/upsert", [json.dumps({
+            "id": "ch1_ml_class", "ch": 1, "source": "mlClass", "mode": "rt",
+            "target": "video", "address": "/ch1/ml/class", "raw": True, "gate": True
+        })])
+        received["ml_frames"].clear()
+        received["osc_logs"].clear()
+        await writer.drain()
+        await pump(0.6)
+        pred_hihat = [int(f[2]) for f in received["ml_frames"] if len(f) >= 5 and int(f[1]) == 1]
+        if use_real_wavs:
+            send_cmd("/ui/cmd/test/file", [1, 1, "cello_pizz.wav"])
+        else:
+            send_cmd("/ui/cmd/test/source", [1, 1, 0, 180.0, 3.0])
+        received["ml_frames"].clear()
+        await writer.drain()
+        await pump(0.8)
+        pred_pizz = [int(f[2]) for f in received["ml_frames"] if len(f) >= 5 and int(f[1]) == 1]
+        has_ml_osc = any(len(l) >= 2 and l[1] == "/ch1/ml/class" for l in received["osc_logs"])
+        check(
+            (1 in pred_hihat) and (0 in pred_pizz),
+            f"Live ML prediction distinguished Pizz (class 0) vs HiHat (class 1) (pizz={set(pred_pizz)}, hihat={set(pred_hihat)})"
+        )
+
+        # Verify ML model persists inside saved Cuelist JSON & streams OSC
+        tmp_ml_json = Path("/tmp/ad_e2e_ml_saved.json")
+        try:
+            send_cmd("/ui/cmd/cuelist/save", [str(tmp_ml_json)])
+            await writer.drain()
+            await pump(0.35)
+            ml_saved = json.loads(tmp_ml_json.read_text()).get("channels", {}).get("1", {}).get("mlModel", {})
+            check(
+                has_ml_osc and ml_saved.get("trained") is True and len(ml_saved.get("classes", [])) == 2,
+                f"ML routed /ch1/ml/class over OSC & persisted trained model inside Cuelist JSON (osc={has_ml_osc})"
+            )
+        finally:
+            if tmp_ml_json.exists():
+                tmp_ml_json.unlink()
+        send_cmd("/ui/cmd/test/file", [1, 0, ""])
+        await writer.drain()
 
         # 10b. Clear Cuelist -> 0 cues
         send_cmd("/ui/cmd/cuelist/clear", [])

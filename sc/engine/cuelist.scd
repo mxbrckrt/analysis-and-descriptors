@@ -8,7 +8,7 @@
 //   - Audio-conditional triggers with sustained hold duration (`holdSec`) and cooldown
 
 (
-~adCreateCuelistEngine = { |dspMgr, conditioner, metaEngine, oscRouter|
+~adCreateCuelistEngine = { |dspMgr, conditioner, metaEngine, oscRouter, mlEngine = nil|
 	var eng = Environment.make;
 
 	// Discrete DSP parameters that must jump immediately rather than interpolate
@@ -23,6 +23,7 @@
 		~cond = conditioner;
 		~meta = metaEngine;
 		~osc = oscRouter;
+		~ml = mlEngine;
 
 		~schemaVersion = 1;
 		~projectName = "Untitled";
@@ -116,6 +117,9 @@
 								self[\meta].trackController(ch, \centroid, ws);
 							};
 						};
+						if (self[\ml].notNil and: { chCfg["mlModel"].isKindOf(Dictionary) }) {
+							self[\ml].importModel(ch, chCfg["mlModel"]);
+						};
 					};
 				};
 			};
@@ -199,7 +203,7 @@
 					var metaCh = self[\meta][\channels][i];
 					var sCfg = metaCh[\speedCfg];
 					var lCtrl = metaCh[\controllers][\loudness];
-					channelsDict[chId.asString] = Dictionary[
+					var chEntry = Dictionary[
 						"name" -> chInfo[\name],
 						"active" -> chInfo[\active],
 						"hwBus" -> (chInfo[\hwBus] ?? { i }),
@@ -215,6 +219,11 @@
 							"phraseHoldSec" -> (sCfg[\phraseHoldSec] ?? { 0.6 })
 						]
 					];
+					if (self[\ml].notNil) {
+						var mlExport = self[\ml].exportModel(chId);
+						if (mlExport.notNil) { chEntry["mlModel"] = mlExport };
+					};
+					channelsDict[chId.asString] = chEntry;
 				};
 			};
 

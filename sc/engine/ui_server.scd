@@ -53,7 +53,10 @@
 				var pDict = Dictionary.new;
 				if (chInfo.notNil) {
 					var aDict = Dictionary.new;
-					chInfo[\params].keysValuesDo { |k, v| pDict[k.asString] = v };
+					// Only embed the 36 DSP params for the focused strip to keep UDP snapshots well under macOS's 9216-byte datagram limit even with 16 active strips
+					if (chId == self[\focusCh]) {
+						chInfo[\params].keysValuesDo { |k, v| pDict[k.asString] = v };
+					};
 					if (chInfo[\analyses].notNil) {
 						chInfo[\analyses].keysValuesDo { |k, v| aDict[k.asString] = v.asBoolean };
 					};
@@ -78,7 +81,7 @@
 						"hwBus" -> chId,
 						"name" -> ("Tranche " ++ chId),
 						"active" -> false,
-						"analyses" -> Dictionary["loudness" -> true, "onset" -> true, "pitch" -> false, "spectral" -> false, "mfccMel" -> false, "meta" -> true],
+						"analyses" -> Dictionary["loudness" -> true, "onset" -> true, "pitch" -> false, "spectral" -> false, "mfccMel" -> false, "meta" -> true, "ml" -> false],
 						"blocks" -> Dictionary["pitch" -> false, "spectral" -> false, "mfccMel" -> false],
 						"learning" -> false,
 						"testSource" -> false,
@@ -86,6 +89,21 @@
 					]
 				}
 			});
+
+			// Compact UI-only Cue summaries (full DSP/conditioning/meta/route snapshots remain intact inside self[\cuelist][\cues] & saved JSON)
+			var cuesSummaryArr = self[\cuelist][\cues].collect { |c|
+				var cd = Dictionary[
+					"id" -> c["id"],
+					"name" -> c["name"],
+					"fadeTime" -> (c["fadeTime"] ?? { 0.0 })
+				];
+				if (c["autoFollowSec"].notNil) { cd["autoFollowSec"] = c["autoFollowSec"] };
+				if (c["autoFollowTarget"].notNil) { cd["autoFollowTarget"] = c["autoFollowTarget"] };
+				if (c["oneShots"].notNil) { cd["oneShots"] = c["oneShots"] };
+				if (c["audioTriggers"].notNil) { cd["audioTriggers"] = c["audioTriggers"] };
+				if (c["midiTrigger"].notNil) { cd["midiTrigger"] = c["midiTrigger"] };
+				cd
+			}.asArray;
 
 			var targetsArr = List.new;
 			var routesArr = List.new;
@@ -131,7 +149,7 @@
 				"focusCh" -> self[\focusCh],
 				"sampleRate" -> (self[\server].sampleRate ?? { 48000.0 }),
 				"cpuAvg" -> ((self[\server].avgCPU ?? { 0.0 }).round(0.1)),
-				"cues" -> self[\cuelist][\cues].asArray,
+				"cues" -> cuesSummaryArr,
 				"targets" -> targetsArr.asArray,
 				"routes" -> routesArr.asArray,
 				"channels" -> channelsArr,
@@ -341,6 +359,43 @@
 			};
 		};
 
+		// Push ML Classifier summary (classes, counts, trained, config) for channel ch
+		~pushMlState = { |self, ch = nil|
+			var ml = self[\pipe][\ml];
+			if (ml.notNil) {
+				var cId = (ch ?? { self[\focusCh] }).asInteger.clip(1, self[\dsp][\numChannels]);
+				var summary = ml.getUiSummary(cId);
+				self[\uiAddr].sendMsg('/ui/ml/state', cId, ~adJsonStringify.value(summary, 0));
+			};
+		};
+
+		// Push live ML classification telemetry (15 Hz when ML is enabled on focusCh)
+		~pushFocusMl = { |self|
+			var ml = self[\pipe][\ml];
+			if (ml.notNil) {
+				var ch = self[\focusCh];
+				var chInfo = self[\dsp].getChannel(ch);
+				if (chInfo.notNil and: { chInfo[\analyses][\ml] === true }) {
+					var st = ml.getState(ch);
+					if (st.notNil) {
+						self[\uiAddr].sendMsg('/ui/telem/ml',
+							ch.asInteger,
+							if (st[\trained] === true) { 1 } { 0 },
+							(st[\classIdx] ?? { -1 }).asInteger,
+							(st[\className] ?? { "" }).asString,
+							(st[\conf] ?? { 0.0 }).asFloat,
+							(st[\prob0] ?? { 0.0 }).asFloat,
+							(st[\prob1] ?? { 0.0 }).asFloat,
+							(st[\prob2] ?? { 0.0 }).asFloat,
+							(st[\prob3] ?? { 0.0 }).asFloat,
+							(st[\prob4] ?? { 0.0 }).asFloat,
+							(st[\prob5] ?? { 0.0 }).asFloat
+						);
+					};
+				};
+			};
+		};
+
 		~start = { |self|
 			var port = self[\recvPort];
 			var addCmd = { |path, handler|
@@ -363,6 +418,7 @@
 				self.pushCuelistFiles;
 				self.pushAudioSamples;
 				self.pushCondState(self[\focusCh]);
+				self.pushMlState(self[\focusCh]);
 			});
 
 			addCmd.value('/ui/cmd/test/files', { |msg|
@@ -385,6 +441,7 @@
 					self[\focusCh] = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
 					self.pushSnapshot;
 					self.pushCondState(self[\focusCh]);
+					self.pushMlState(self[\focusCh]);
 				};
 			});
 
@@ -449,6 +506,8 @@
 						if (self[\cuelist][\cues].notEmpty) { self[\cuelist].go(0) };
 						self.notify("ok", "Cuelist chargée : " ++ path.basename);
 						self.pushSnapshot;
+						self.pushCondState(self[\focusCh]);
+						self.pushMlState(self[\focusCh]);
 					} {
 						self.notify("error", "Fichier introuvable : " ++ path);
 					};
@@ -650,6 +709,103 @@
 						};
 						self.pushCondState(ch);
 					};
+				};
+			});
+
+			// --- Small-Data ML Timbre & Technique Classifier (/ui/cmd/ml/*) ---
+			addCmd.value('/ui/cmd/ml/get', { |msg|
+				var ch = if (msg.size >= 2) { msg[1].asInteger } { self[\focusCh] };
+				self.pushMlState(ch);
+			});
+
+			addCmd.value('/ui/cmd/ml/add_class', { |msg|
+				var ml = self[\pipe][\ml];
+				if (ml.notNil and: { msg.size >= 2 }) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					var nm = if ((msg.size >= 3) and: { msg[2].asString.notEmpty }) { msg[2].asString } { nil };
+					ml.addClass(ch, nm);
+					self.pushMlState(ch);
+				};
+			});
+
+			addCmd.value('/ui/cmd/ml/rename', { |msg|
+				var ml = self[\pipe][\ml];
+				if (ml.notNil and: { msg.size >= 4 }) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					ml.renameClass(ch, msg[2].asInteger, msg[3].asString);
+					self.pushMlState(ch);
+				};
+			});
+
+			addCmd.value('/ui/cmd/ml/remove_class', { |msg|
+				var ml = self[\pipe][\ml];
+				if (ml.notNil and: { msg.size >= 3 }) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					ml.removeClass(ch, msg[2].asInteger);
+					self.pushMlState(ch);
+				};
+			});
+
+			addCmd.value('/ui/cmd/ml/clear_class', { |msg|
+				var ml = self[\pipe][\ml];
+				if (ml.notNil and: { msg.size >= 3 }) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					ml.clearClassSamples(ch, msg[2].asInteger);
+					self.pushMlState(ch);
+				};
+			});
+
+			addCmd.value('/ui/cmd/ml/rec', { |msg|
+				var ml = self[\pipe][\ml];
+				if (ml.notNil and: { msg.size >= 3 }) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					var cIdx = msg[2].asInteger;
+					if (cIdx >= 0) {
+						// Ensure strip, ML, MFCC & Spectral blocks are active so frames flow immediately
+						self[\dsp].setChannelActive(ch, true);
+						self[\dsp].setAnalysisEnabled(ch, \ml, true);
+						ml.setRecording(ch, cIdx);
+						self.pushSnapshot;
+					} {
+						ml.setRecording(ch, nil);
+					};
+					self.pushMlState(ch);
+				};
+			});
+
+			addCmd.value('/ui/cmd/ml/train', { |msg|
+				var ml = self[\pipe][\ml];
+				if (ml.notNil and: { msg.size >= 2 }) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					var res = ml.train(ch);
+					if (res[\ok] === true) {
+						self[\dsp].setAnalysisEnabled(ch, \ml, true);
+						self.notify("ok", "ML trained (Ch " ++ ch ++ "): " ++ res[\numClasses] ++ " classes, " ++ res[\totalSamples] ++ " frames");
+						self.pushSnapshot;
+					} {
+						self.notify("warn", "ML: " ++ (res[\reason] ?? { "need >= 2 classes with >= 3 samples" }));
+					};
+					self.pushMlState(ch);
+				};
+			});
+
+			addCmd.value('/ui/cmd/ml/config', { |msg|
+				var ml = self[\pipe][\ml];
+				if (ml.notNil and: { msg.size >= 3 }) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					var patch = ~adJsonParse.value(msg[2].asString);
+					ml.setConfig(ch, patch);
+					self.pushMlState(ch);
+				};
+			});
+
+			addCmd.value('/ui/cmd/ml/reset', { |msg|
+				var ml = self[\pipe][\ml];
+				if (ml.notNil and: { msg.size >= 2 }) {
+					var ch = msg[1].asInteger.clip(1, self[\dsp][\numChannels]);
+					ml.resetChannel(ch);
+					self.notify("info", "ML classifier reset (Ch " ++ ch ++ ")");
+					self.pushMlState(ch);
 				};
 			});
 
@@ -891,7 +1047,13 @@
 				loop {
 					if (self[\server].serverRunning) {
 						self.pushFocus;
-						if (tick.even) { self.pushOverview } { self.pushFocusMfcc; self.pushFocusMeta };
+						if (tick.even) { self.pushOverview } { self.pushFocusMfcc; self.pushFocusMeta; self.pushFocusMl };
+						if ((tick % 10) == 0) {
+							var ml = self[\pipe][\ml];
+							if (ml.notNil and: { ml[\channels][self[\focusCh] - 1][\recordingClassIdx].notNil }) {
+								self.pushMlState(self[\focusCh]);
+							};
+						};
 						if ((tick % 15) == 0) { self.pushUdpThroughput };
 					};
 					tick = tick + 1;

@@ -187,7 +187,8 @@
 						\pitch -> true,
 						\spectral -> true,
 						\mfccMel -> false,
-						\meta -> true
+						\meta -> true,
+						\ml -> false
 					],
 					\blockActive -> IdentityDictionary[
 						\pitch -> true,
@@ -412,7 +413,7 @@
 			};
 		};
 
-		// Enable/disable any logical analysis module (\loudness, \onset, \pitch, \spectral, \mfccMel, \meta)
+		// Enable/disable any logical analysis module (\loudness, \onset, \pitch, \spectral, \mfccMel, \meta, \ml)
 		~setAnalysisEnabled = { |self, ch, keySym, bool|
 			var idx = self.prCheckCh(ch);
 			var chDict = self[\channels][idx];
@@ -421,6 +422,11 @@
 			chDict[\analyses][sym] = flag;
 			if ([\pitch, \spectral, \mfccMel].includes(sym)) {
 				self.setBlockActive(ch, sym, flag);
+			};
+			// Enabling ML timbre classifier automatically activates its required MFCC & Spectral blocks
+			if ((sym == \ml) and: { flag }) {
+				self.setBlockActive(ch, \mfccMel, true);
+				self.setBlockActive(ch, \spectral, true);
 			};
 		};
 

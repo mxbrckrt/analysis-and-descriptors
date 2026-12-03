@@ -776,6 +776,53 @@
                   </label>
                 </div>
               </div>
+
+              <!-- G. SMALL-DATA ML TIMBRE & PLAYING-TECHNIQUE CLASSIFIER (OPTIONAL, OFF BY DEFAULT) -->
+              <div class="analysis-box full-span" id="abox-ml">
+                <div class="abox-head">
+                  <label class="abox-toggle">
+                    <input type="checkbox" id="an-ml" />
+                    <strong data-i18n="anMlTitle">7. Classification Timbre / Modes de jeu (ML — optionnel)</strong>
+                  </label>
+                  <div class="abox-right">
+                    <span class="abox-val" id="ro-ml">OFF</span>
+                    <button type="button" class="btn btn-xs drawer-toggle" data-drawer="params-ml" data-i18n-title="tipMlGear">⚙</button>
+                  </div>
+                </div>
+                <div class="abox-doc" data-i18n="anMlDoc">Reconnaît en temps réel 2 à 6 modes de jeu ou timbres (ex. Arco / Pizz / Sul ponticello / Bruit) sur les 13 MFCC + Spectre FluCoMa. OFF par défaut · 0 dépendance externe · sauvé dans la Cuelist.</div>
+
+                <!-- LIVE RESULT BANNER (VISIBLE WHEN ML IS ON) -->
+                <div class="ml-live-banner hidden" id="ml-live-banner">
+                  <span class="ml-winner-pill" id="ml-winner-pill" data-i18n="mlUntrained">Non entraîné</span>
+                  <span class="muted-sm" id="ml-conf-readout">0%</span>
+                  <div class="ml-probs-inline" id="ml-probs-inline"></div>
+                </div>
+
+                <!-- ML WORKSPACE (OPEN WHEN ML IS ON OR VIA GEAR) -->
+                <div class="abox-params ml-workspace hidden" id="params-ml">
+                  <div class="abox-subdoc full-span" data-i18n-html="mlSubDoc"></div>
+                  <div class="ml-classes-list full-span" id="ml-classes-list"></div>
+                  <div class="ml-toolbar full-span">
+                    <button type="button" class="btn btn-xs" id="btn-ml-add" data-i18n="btnMlAdd" data-i18n-title="tipMlAdd">+ Classe</button>
+                    <button type="button" class="btn btn-accent btn-xs" id="btn-ml-train" data-i18n="btnMlTrain" data-i18n-title="tipMlTrain">⚡ Entraîner</button>
+                    <button type="button" class="btn btn-xs btn-danger-soft" id="btn-ml-reset" data-i18n="btnMlReset" data-i18n-title="tipMlReset">↺ Reset ML</button>
+                  </div>
+                  <div class="ml-cfg-grid full-span">
+                    <label data-i18n-title="tipMlSilence">
+                      <span><span data-i18n="lblMlSilence">Seuil Silence</span> (<em id="val-ml-minLoudDb">-55</em> dB)</span>
+                      <input type="range" id="ml-minLoudDb" min="-80" max="-15" step="1" value="-55" />
+                    </label>
+                    <label data-i18n-title="tipMlSmooth">
+                      <span><span data-i18n="lblMlSmooth">Lissage probas</span> (<em id="val-ml-smoothFrames">5</em> fr)</span>
+                      <input type="range" id="ml-smoothFrames" min="1" max="20" step="1" value="5" />
+                    </label>
+                    <label data-i18n-title="tipMlK">
+                      <span><span data-i18n="lblMlK">Voisins k (k-NN)</span> (<em id="val-ml-kNeighbors">5</em>)</span>
+                      <input type="range" id="ml-kNeighbors" min="1" max="15" step="2" value="5" />
+                    </label>
+                  </div>
+                </div>
+              </div>
             </div>
             </div>
           </div>
@@ -1120,6 +1167,17 @@
                   <option value="ensembleEnergy">Énergie collective d'ensemble (0..1)</option>
                   <option value="ensembleDensity">Activité rythmique collective (0..1)</option>
                 </optgroup>
+                <optgroup data-i18n-label="grp8Ml" label="8. Classification Timbre (ML)">
+                  <option value="mlClass">Classe reconnue (index 0, 1, 2…)</option>
+                  <option value="mlConf">Confiance classe gagnante (0..1)</option>
+                  <option value="mlProbs">Vecteur Probabilités [p0..pN]</option>
+                  <option value="mlProb0">Probabilité Classe 1 (0..1)</option>
+                  <option value="mlProb1">Probabilité Classe 2 (0..1)</option>
+                  <option value="mlProb2">Probabilité Classe 3 (0..1)</option>
+                  <option value="mlProb3">Probabilité Classe 4 (0..1)</option>
+                  <option value="mlProb4">Probabilité Classe 5 (0..1)</option>
+                  <option value="mlProb5">Probabilité Classe 6 (0..1)</option>
+                </optgroup>
               </select>
             </label>
             <label data-i18n-title="tipRtMode">
@@ -1277,6 +1335,10 @@
           <div class="help-step">
             <strong data-i18n="helpLearnTitle">Conditionnement &amp; Mode Learn (Calibrage p05/p95 — pas du ML)</strong>
             <p data-i18n-html="helpLearnBody"></p>
+          </div>
+          <div class="help-step">
+            <strong data-i18n="helpMlTitle">Classification de Timbres / Modes de jeu (Small-Data ML)</strong>
+            <p data-i18n-html="helpMlBody"></p>
           </div>
           <div class="help-step">
             <strong data-i18n="help2Title">Séparation réseau AoIP (Dante) vs Data (OSC)</strong>

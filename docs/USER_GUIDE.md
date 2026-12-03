@@ -84,6 +84,9 @@ En live, on sépare toujours le réseau audio Dante du réseau de données OSC :
   4. **Geste mélodique (`melodicContour`, `pitchRange`, `pitchStability`)** : phrase montante (`> 0.5` ↗) ou descendante (`< 0.5` ↘), ambitus récent (demi-tons), note droite (`1.0`) vs vibrato/glissando.
   5. **Couleur & Texture (`tonality`, `timbreFlux`)** : note pure/chantée (`1.0`) vs souffle/bruit (`0.0`), et vitesse de transformation du timbre.
   6. **Ensemble multi-tranches (`ensembleVoices`, `ensembleEnergy`, `ensembleDensity`)** : combien de tranches actives jouent simultanément (*Solo ↔ Tutti*) et énergie collective de l'ensemble.
+- **7. Classification Timbre / Modes de jeu (ML — optionnel, OFF par défaut)** : petit classifieur temps réel (*Small-Data ML* k-NN pondéré sur 13 MFCC + 4 descripteurs spectraux, **0 dépendance externe**) permettant de reconnaître **2 à 6 modes de jeu ou textures** (ex. *Arco / Pizz / Sul ponticello / Bruit*) en 30 s en balance :
+  1. Cochez la carte 7 (active automatiquement MFCC & Spectre), nommez vos classes et cliquez **`● Rec`** 3–5 s sur chaque son (les silences sont ignorés).
+  2. Cliquez **`⚡ Entraîner`** (< 10 ms) : la classe active, sa confiance et les **probabilités continues par classe** s'affichent en direct, se routent dans **`+ Route OSC → 8. Classification Timbre (ML)`** (`mlClass`, `mlConf`, `mlProbs`, `mlProb0..5`) ou en **Triggers Audio de Cue**, et sont **sauvegardés directement dans la Cuelist (`.json`)**.
 
 ### Comprendre les 3 modes d'envoi OSC (dans `+ Route OSC`)
 1. **Continu (`rt`)** : envoie la mesure en permanence (rate-limité + deadband) — idéal pour les faders, positions, opacités.

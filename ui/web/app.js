@@ -53,6 +53,15 @@
     centroid_slope: "centroid/slope",
     mfcc: "mfcc",
     mel: "mel",
+    mlClass: "ml/class",
+    mlConf: "ml/conf",
+    mlProbs: "ml/probs",
+    mlProb0: "ml/prob/1",
+    mlProb1: "ml/prob/2",
+    mlProb2: "ml/prob/3",
+    mlProb3: "ml/prob/4",
+    mlProb4: "ml/prob/5",
+    mlProb5: "ml/prob/6",
   };
 
   function analysisModuleForSource(src) {
@@ -60,6 +69,7 @@
     if (["grainerEnv", "onset"].includes(src)) return "onset";
     if (["pitchMidi", "pitchHz", "pitchConf"].includes(src)) return "pitch";
     if (["mfcc", "mel"].includes(src)) return "mfccMel";
+    if (["mlClass", "mlConf", "mlProbs", "mlProb0", "mlProb1", "mlProb2", "mlProb3", "mlProb4", "mlProb5"].includes(src)) return "ml";
     if (["centroid", "spread", "flatness", "rolloffLow", "rolloffMid", "rolloffHigh", "crest", "novelty"].includes(src)) return "spectral";
     return "meta";
   }
@@ -179,6 +189,8 @@
       pitchStability: 1, tonality: 0, timbreFlux: 0,
       ensembleVoices: 0, ensembleActive: 1, ensembleEnergy: 0, ensembleDensity: 0,
     },
+    mlState: null,
+    mlLive: { trained: false, classIdx: -1, className: "", conf: 0, probs: [0, 0, 0, 0, 0, 0] },
     mfccVec: new Float32Array(13),
     melVec: new Float32Array(16),
     scope: {
@@ -387,6 +399,7 @@
     }
     if (state.machineInfo) renderMachineSetup();
     if (state.condState) renderCondDrawer();
+    if (state.mlState) renderMlPanel();
     renderCuelistFiles();
     renderAudioSamplesList();
     updateOscMonButtonLabel();
@@ -555,6 +568,29 @@
       m.ensembleActive = Math.max(1, Number(args[13] ?? 1));
       m.ensembleEnergy = Number(args[14] ?? 0);
       m.ensembleDensity = Number(args[15] ?? 0);
+      return;
+    }
+
+    if (address === "/ui/ml/state" && typeof args[1] === "string") {
+      try {
+        const ch = Number(args[0] || 1);
+        if (ch === state.focusCh) {
+          state.mlState = JSON.parse(args[1]);
+          renderMlPanel();
+        }
+      } catch (e) { console.error("[ui] ML state parse error:", e); }
+      return;
+    }
+
+    if (address === "/ui/telem/ml" && args.length >= 11) {
+      const ch = Number(args[0] || 1);
+      if (ch !== state.focusCh) return;
+      const ml = state.mlLive;
+      ml.trained = Number(args[1] || 0) > 0;
+      ml.classIdx = Number(args[2] ?? -1);
+      ml.className = String(args[3] ?? "");
+      ml.conf = Number(args[4] ?? 0);
+      for (let i = 0; i < 6; i++) ml.probs[i] = Number(args[5 + i] ?? 0);
       return;
     }
 
@@ -948,8 +984,8 @@
       : `● Learn (${t("stripWord")} ${fCh.ch})`;
 
     // Analyses checkboxes & cards
-    const an = fCh.analyses || { loudness: true, onset: true, pitch: true, spectral: true, mfccMel: false, meta: true };
-    ["loudness", "onset", "pitch", "spectral", "mfccMel", "meta"].forEach((k) => {
+    const an = fCh.analyses || { loudness: true, onset: true, pitch: true, spectral: true, mfccMel: false, meta: true, ml: false };
+    ["loudness", "onset", "pitch", "spectral", "mfccMel", "meta", "ml"].forEach((k) => {
       const cb = $(`an-${k}`);
       const box = $(`abox-${k}`);
       const on = !!an[k];
@@ -967,6 +1003,9 @@
     $("ro-mfcc").textContent = an.mfccMel ? "13 MFCC / 16 Mel" : "OFF";
     if ($("mfcc-canvas")) $("mfcc-canvas").classList.toggle("hidden", !an.mfccMel);
     if ($("meta-live-strip")) $("meta-live-strip").classList.toggle("hidden", !an.meta);
+    if ($("ml-live-banner")) $("ml-live-banner").classList.toggle("hidden", !an.ml);
+    if ($("params-ml")) $("params-ml").classList.toggle("hidden", !an.ml);
+    if (!an.ml && $("ro-ml")) $("ro-ml").textContent = "OFF";
 
     syncParamSliders(fCh.params || {});
     updateOnsetModeVisibility();
@@ -1337,7 +1376,7 @@
     const modKey = analysisModuleForSource($("rt-source").value);
     const modTitleKey = {
       loudness: "grp1Loud", onset: "grp2Onset", pitch: "grp3Pitch",
-      spectral: "grp4Spectral", mfccMel: "grp5Mfcc", meta: "grp6Meta",
+      spectral: "grp4Spectral", mfccMel: "grp5Mfcc", meta: "grp6Meta", ml: "grp8Ml",
     }[modKey];
     if (chObj && !chObj.active) {
       warn.textContent = t("rtWarnStripOff", { ch });
@@ -1475,6 +1514,126 @@
         if (ve) ve.textContent = v.toFixed(dec);
       });
     }
+  }
+
+  function renderMlPanel() {
+    const ms = state.mlState;
+    if (!ms) return;
+    const classes = ms.classes || [];
+    const recIdx = Number(ms.recordingClassIdx ?? -1);
+
+    // Sync config sliders
+    [
+      ["minLoudDb", 0],
+      ["smoothFrames", 0],
+      ["kNeighbors", 0],
+    ].forEach(([k, dec]) => {
+      const el = $(`ml-${k}`);
+      if (!el || ms[k] === undefined || document.activeElement === el) return;
+      const v = Number(ms[k]);
+      el.value = String(v);
+      const ve = $(`val-ml-${k}`);
+      if (ve) ve.textContent = v.toFixed(dec);
+    });
+
+    // Rebuild live inline probability mini-bars in banner
+    const inlineWrap = $("ml-probs-inline");
+    if (inlineWrap) {
+      inlineWrap.innerHTML = "";
+      classes.forEach((cls, idx) => {
+        const chip = document.createElement("div");
+        chip.className = "ml-prob-mini";
+        chip.innerHTML = `<span>${cls.name}</span><div class="ml-prob-bar"><div class="ml-prob-bar-fill" id="ml-inline-fill-${idx}"></div></div><span id="ml-inline-pct-${idx}">0%</span>`;
+        inlineWrap.appendChild(chip);
+      });
+    }
+
+    // Rebuild class rows list (skip rebuilding while typing inside a name input if same class count)
+    const list = $("ml-classes-list");
+    if (!list) return;
+    const focusedNameIdx = document.activeElement?.dataset?.mlNameIdx;
+    if (focusedNameIdx !== undefined && list.children.length === classes.length) {
+      classes.forEach((cls, idx) => {
+        const cntEl = $(`ml-cnt-${idx}`);
+        if (cntEl) cntEl.textContent = `${cls.count} fr`;
+      });
+      return;
+    }
+
+    list.innerHTML = "";
+    classes.forEach((cls, idx) => {
+      const isRec = recIdx === idx;
+      const row = document.createElement("div");
+      row.className = `ml-class-row ${isRec ? "is-recording" : ""}`;
+      row.id = `ml-row-${idx}`;
+
+      const num = document.createElement("span");
+      num.className = "ml-class-idx";
+      num.textContent = `#${idx + 1}`;
+
+      const nameIn = document.createElement("input");
+      nameIn.type = "text";
+      nameIn.className = "ml-class-name";
+      nameIn.value = cls.name;
+      nameIn.dataset.mlNameIdx = String(idx);
+      nameIn.addEventListener("change", () => {
+        const val = nameIn.value.trim() || `Classe ${idx + 1}`;
+        sendCmd("/ui/cmd/ml/rename", [state.focusCh, idx, val]);
+      });
+
+      const cnt = document.createElement("span");
+      cnt.className = "ml-class-cnt";
+      cnt.id = `ml-cnt-${idx}`;
+      cnt.textContent = `${cls.count} fr`;
+
+      const probWrap = document.createElement("div");
+      probWrap.className = "ml-class-prob-wrap";
+      probWrap.innerHTML = `<div class="ml-prob-bar"><div class="ml-prob-bar-fill" id="ml-row-fill-${idx}"></div></div><span id="ml-row-pct-${idx}">0%</span>`;
+
+      const btns = document.createElement("div");
+      btns.className = "ml-class-btns";
+
+      const recBtn = document.createElement("button");
+      recBtn.type = "button";
+      recBtn.className = `btn btn-xs ${isRec ? "is-learning" : "btn-warn"}`;
+      recBtn.textContent = isRec ? t("mlBtnStopRec") : t("mlBtnRec");
+      recBtn.dataset.tooltip = t("tipMlRec");
+      recBtn.addEventListener("click", () => {
+        sendCmd("/ui/cmd/ml/rec", [state.focusCh, isRec ? -1 : idx]);
+      });
+
+      const clrBtn = document.createElement("button");
+      clrBtn.type = "button";
+      clrBtn.className = "btn btn-xs";
+      clrBtn.textContent = "↺";
+      clrBtn.dataset.tooltip = t("tipMlClearClass");
+      clrBtn.addEventListener("click", () => {
+        sendCmd("/ui/cmd/ml/clear_class", [state.focusCh, idx]);
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-xs";
+      delBtn.textContent = "✕";
+      delBtn.disabled = classes.length <= 2;
+      delBtn.dataset.tooltip = t("tipMlDelClass");
+      delBtn.addEventListener("click", () => {
+        if (classes.length > 2) sendCmd("/ui/cmd/ml/remove_class", [state.focusCh, idx]);
+      });
+
+      btns.appendChild(recBtn);
+      btns.appendChild(clrBtn);
+      btns.appendChild(delBtn);
+
+      row.appendChild(num);
+      row.appendChild(nameIn);
+      row.appendChild(cnt);
+      row.appendChild(probWrap);
+      row.appendChild(btns);
+      list.appendChild(row);
+    });
+
+    if ($("btn-ml-add")) $("btn-ml-add").disabled = classes.length >= 6;
   }
 
   const OSC_PAGE_SIZE = 12;
@@ -1626,6 +1785,7 @@
       "musicalEnergy", "phraseActive", "silenceDuration", "phraseDuration", "dutyCycle",
       "rhythmicRegularity", "melodicContour", "pitchRange", "tonality", "timbreFlux",
       "ensembleVoices", "ensembleEnergy", "ensembleDensity",
+      "mlClass", "mlConf", "mlProb0", "mlProb1", "mlProb2", "mlProb3",
       "speed", "onsetDensity", "loudnessDb", "centroid", "pitchMidi", "timeSinceOnset", "loudness_mean", "centroid_mean"
     ].forEach((m) => {
       const o = document.createElement("option");
@@ -1946,6 +2106,45 @@
     if ($("meta-tonal-val")) $("meta-tonal-val").textContent = `${Math.round(clamp01(ml.tonality) * 100)}%`;
     if ($("meta-flux-val")) $("meta-flux-val").textContent = `${Math.round(clamp01(ml.timbreFlux) * 100)}%`;
     if ($("meta-ens-val")) $("meta-ens-val").textContent = `${ml.ensembleVoices}/${ml.ensembleActive}`;
+
+    // Live Card 7: ML Timbre Classifier readout & probability bars
+    const fChNow = getFocusedStrip();
+    if (fChNow?.analyses?.ml) {
+      const mll = state.mlLive;
+      const winPill = $("ml-winner-pill");
+      const confEl = $("ml-conf-readout");
+      const roMl = $("ro-ml");
+      if (mll.trained && mll.classIdx >= 0) {
+        const cPct = Math.round(clamp01(mll.conf) * 100);
+        if (winPill) {
+          winPill.textContent = `#${mll.classIdx + 1} ${mll.className}`;
+          winPill.classList.add("is-trained");
+        }
+        if (confEl) confEl.textContent = `${cPct}%`;
+        if (roMl) roMl.textContent = `${mll.className} (${cPct}%)`;
+      } else {
+        if (winPill) {
+          winPill.textContent = state.mlState?.trained ? t("mlWaitingSound") : t("mlUntrained");
+          winPill.classList.remove("is-trained");
+        }
+        if (confEl) confEl.textContent = "—";
+        if (roMl) roMl.textContent = state.mlState?.trained ? t("mlReady") : t("mlUntrained");
+      }
+      const nCls = state.mlState?.classes?.length || 0;
+      for (let i = 0; i < nCls; i++) {
+        const pPct = Math.round(clamp01(mll.probs[i] || 0) * 100);
+        const f1 = $(`ml-inline-fill-${i}`);
+        const t1 = $(`ml-inline-pct-${i}`);
+        const f2 = $(`ml-row-fill-${i}`);
+        const t2 = $(`ml-row-pct-${i}`);
+        const rEl = $(`ml-row-${i}`);
+        if (f1) f1.style.width = `${pPct}%`;
+        if (t1) t1.textContent = `${pPct}%`;
+        if (f2) f2.style.width = `${pPct}%`;
+        if (t2) t2.textContent = `${pPct}%`;
+        if (rEl) rEl.classList.toggle("is-winner", mll.trained && mll.classIdx === i);
+      }
+    }
 
     if (state.graphsVisible) drawScope();
     if (state.workspaceMode === "show") {
@@ -2332,12 +2531,38 @@
       });
     });
 
-    // Step 3: Selectable Analyses checkboxes
-    ["loudness", "onset", "pitch", "spectral", "mfccMel", "meta"].forEach((k) => {
+    // Step 3: Selectable Analyses checkboxes (1..6 + optional 7. ML Classifier)
+    ["loudness", "onset", "pitch", "spectral", "mfccMel", "meta", "ml"].forEach((k) => {
       const cb = $(`an-${k}`);
       if (!cb) return;
       cb.addEventListener("change", () => {
         sendCmd("/ui/cmd/channel/analysis", [state.focusCh, k, cb.checked ? 1 : 0]);
+        if (k === "ml" && cb.checked) sendCmd("/ui/cmd/ml/get", [state.focusCh]);
+      });
+    });
+
+    // Step 3G: Small-Data ML Timbre Classifier controls
+    if ($("btn-ml-add")) {
+      $("btn-ml-add").addEventListener("click", () => sendCmd("/ui/cmd/ml/add_class", [state.focusCh, ""]));
+    }
+    if ($("btn-ml-train")) {
+      $("btn-ml-train").addEventListener("click", () => sendCmd("/ui/cmd/ml/train", [state.focusCh]));
+    }
+    if ($("btn-ml-reset")) {
+      $("btn-ml-reset").addEventListener("click", () => sendCmd("/ui/cmd/ml/reset", [state.focusCh]));
+    }
+    [
+      ["minLoudDb", 0],
+      ["smoothFrames", 0],
+      ["kNeighbors", 0],
+    ].forEach(([mk, dec]) => {
+      const el = $(`ml-${mk}`);
+      if (!el) return;
+      el.addEventListener("input", () => {
+        const v = Number(el.value);
+        const ve = $(`val-ml-${mk}`);
+        if (ve) ve.textContent = v.toFixed(dec);
+        sendCmd("/ui/cmd/ml/config", [state.focusCh, JSON.stringify({ [mk]: v })]);
       });
     });
 
@@ -2475,6 +2700,7 @@
       } else if ($("rt-mode").value === "onset") {
         $("rt-mode").value = "rt";
       }
+      if (src === "mlClass") $("rt-raw").checked = true;
       if (!routeAddrManual) autoGenerateRouteAddress();
       updateRouteModalHints();
     });

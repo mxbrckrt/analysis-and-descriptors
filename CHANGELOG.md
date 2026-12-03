@@ -2,6 +2,18 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.4.0] - 2026-12-03
+### Module Optionnel de Classification de Timbres / Modes de Jeu (Small-Data ML Temps Réel, 0 Dépendance Externe)
+- **Nouveau moteur ML SuperCollider pur `sclang`** (`sc/engine/ml_classifier.scd`, `dsp_manager.scd`, `meta_descriptors.scd`, `osc_router.scd`, `cuelist.scd`, `ui_server.scd`, `main.scd`) :
+  - Vecteur perceptif 17 dimensions (**13 MFCC + Centroid, Spread, Flatness, Crest** FluCoMa), normalisation Z-score et classifieur **k-NN pondéré RBF adaptatif** avec lissage temporel (`smoothFrames`) et masquage des silences (`minLoudDb`).
+  - **2 à 6 classes nommées** par tranche, entraînement quasi instantané (< 10 ms), sorties temps réel : **`mlClass`** (index gagnant), **`mlConf`** (confiance `0..1`), **`mlProbs`** (vecteur continu de probabilités) et **`mlProb0..5`** (faders scalaires par classe pour morphing vidéo/lumière ou Triggers Audio de Cue).
+  - **OFF par défaut** (cocher la carte active automatiquement `mfccMel` & `spectral` ; mémorisé ON/OFF par Cue).
+  - **Persistance complète dans la Cuelist (`.json`)** via `channels[ch]["mlModel"]` (aucun fichier externe, ré-entraîné automatiquement au chargement).
+  - **Compaction des snapshots UI `/ui/state/snapshot`** (`sc/engine/ui_server.scd`) : ne sérialise sur UDP que les métadonnées UI des Cues et les 36 paramètres DSP de la tranche focalisée (les états complets de toutes les Cues et tranches restent intacts dans le moteur et dans le `.json`), empêchant tout dépassement de la limite UDP macOS (9 216 octets) avec de longues Cuelists ou 16 tranches actives.
+- **Interface pédagogique Carte 7 (`7. Classification Timbre / Modes de jeu — ML`)** (`ui/web/index.html`, `styles.css`, `app.js`, `i18n.js`, `docs/USER_GUIDE*.md`) :
+  - Bandeau de prédiction live (classe gagnante, confiance %, barres de probabilités temps réel), liste des classes éditables avec compteur de trames et bouton **`● Rec / ■ Stop`**, **`+ Classe`**, **`⚡ Entraîner`**, **`↺ Reset ML`**, réglages `Seuil Silence`, `Lissage probas`, `Voisins k`, groupe OSC **`8. Classification Timbre (ML)`**, bulles d'aide instantanées FR & EN, fiche `? Aide` et guides FR/EN.
+- Vérification : `node --check`, audit HTML/DOM/i18n (`I18N_DOM_HTML_AUDIT_OK`) et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) (incluant entraînement live sur `cello_pizz.wav` vs `hihat_figure.wav`, classification temps réel, émission OSC `/ch1/ml/class` et persistance JSON) → **52/52 PASS**.
+
 ## [0.3.2] - 2026-12-03
 ### Rappel & Interpolation Complets par Cue (Étapes 1 à 5 + Learn Persistant), Cuelist Complète en Edit & Documentation Learn Enrichie
 - **Capture, rappel & interpolation complets des Cues (Étapes 1 à 5)** (`sc/engine/dsp_manager.scd`, `cuelist.scd`, `ui_server.scd`, `cues/example_show.json`) :
