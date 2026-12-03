@@ -24,11 +24,36 @@ Chaque tranche suit le chemin intuitif d'une console audio, de haut en bas :
 
 ---
 
-## 2. Démarrer & Quitter Proprement
+## 2. Installation (SuperCollider + FluCoMa) & Démarrage
 
-- **Lanceur unique** : double-cliquez sur **`launch.command`** à la racine du projet (ou exécutez `./launch.command` dans le Terminal). Le moteur démarre sur une **Cuelist vide** prête à l'emploi et ouvre l'interface web.
-- **Options CLI** : `./launch.command --no-browser` (moteur + bridge sans ouvrir le navigateur) ou `./launch.command --headless` (moteur SuperCollider uniquement, piloté par OSC/MIDI).
-- **Quitter proprement** : cliquez sur **`⏻ Quitter`** en haut à droite (ou `Ctrl+C` dans le Terminal) → arrête proprement `scsynth`, `sclang` et le bridge WebSocket.
+`analysis-and-descriptors` fonctionne à partir d'un simple lanceur léger (aucun installateur lourd, aucun paquet `npm` ou `pip` à installer). En coulisses, le lanceur exécute **SuperCollider** en arrière-plan (vous n'avez jamais besoin d'ouvrir l'éditeur SuperCollider ni d'écrire de code) et s'appuie sur l'extension DSP **FluCoMa** pour tous les descripteurs temps réel.
+
+### A. Installer SuperCollider & FluCoMa (une seule fois par ordinateur)
+
+1. **SuperCollider** (`sclang` + `scsynth`) — télécharger sur **[supercollider.github.io/downloads](https://supercollider.github.io/downloads)** :
+   - **macOS** : ouvrir le `.dmg` et glisser `SuperCollider.app` dans `/Applications/`.
+   - **Windows** : exécuter l'installeur `.exe` (`C:\Program Files\SuperCollider-*`).
+   - **Linux** : installer via le gestionnaire de paquets (ex. `sudo apt install supercollider`) avec **PipeWire-JACK** ou **JACK**.
+2. **FluCoMa pour SuperCollider** *(indispensable — fournit `FluidLoudness`, `FluidPitch`, `FluidAmpSlice`, `FluidOnsetSlice`, `FluidSpectralShape`, `FluidNoveltyFeature`, `FluidMFCC`, `FluidMelBands`)* :
+   - Télécharger **FluCoMa for SuperCollider** pour votre système sur **[flucoma.org/download](https://www.flucoma.org/download/)** (ou [GitHub Releases](https://github.com/flucoma/flucoma-sc/releases)).
+   - Décompresser l'archive et copier le dossier **`FluidCorpusManipulation`** dans le dossier **`Extensions/`** de SuperCollider *(créez `Extensions` s'il n'existe pas encore)* :
+     - **macOS** : `~/Library/Application Support/SuperCollider/Extensions/`
+     - **Windows** : `%LOCALAPPDATA%\SuperCollider\Extensions\` *(ex. `C:\Users\<Nom>\AppData\Local\SuperCollider\Extensions\`)*
+     - **Linux** : `~/.local/share/SuperCollider/Extensions/`
+   - *Astuce* : vous pouvez aussi ouvrir SuperCollider une fois puis cliquer sur **File → Open user support directory** pour accéder directement au bon dossier.
+   - *Note macOS Gatekeeper* : si macOS bloque les fichiers `.scx` de FluCoMa au premier lancement, exécutez une fois dans le Terminal :  
+     `xattr -dr com.apple.quarantine ~/Library/Application\ Support/SuperCollider/Extensions/FluidCorpusManipulation`
+3. **Python 3** *(bibliothèque standard uniquement, zéro `pip install`)* : déjà présent sur macOS/Linux ; sur Windows, installer depuis [python.org/downloads](https://www.python.org/downloads/) en cochant **« Add Python to PATH »**.
+4. *(Optionnel)* **SC3-plugins** dans le même dossier `Extensions/` uniquement si vous souhaitez l'algorithme de hauteur `Tartini` (`SC Pitch` et `FluidPitch` fonctionnent sans).
+
+### B. Démarrer & Quitter Proprement
+
+- **Lanceur par système d'exploitation** (chacun vérifie automatiquement la présence de SuperCollider et FluCoMa, démarre sur une **Cuelist vide** prête à l'emploi et ouvre l'interface web) :
+  - **macOS** : double-cliquez sur **`launch.command`** dans le Finder (ou `./launch.command` dans le Terminal).
+  - **Windows** : double-cliquez sur **`launch.bat`** dans l'Explorateur (ou `launch.bat` en ligne de commande).
+  - **Linux** : lancez **`./launch.sh`** (`chmod +x launch.sh` la première fois si nécessaire).
+- **Options CLI** (identiques sur les 3 systèmes) : `--no-browser` (moteur + bridge sans ouvrir le navigateur) ou `--headless` (moteur SuperCollider uniquement, piloté par OSC/MIDI).
+- **Quitter proprement** : cliquez sur **`⏻ Quitter`** en haut à droite (ou `Ctrl+C` dans la fenêtre du lanceur) → arrête proprement `scsynth`, `sclang` et le bridge WebSocket.
 - **Langue & Affichage** : basculez **`FR | EN`**, masquez/affichez **`Graphes`** ou **`Schéma`**, et repliez librement les étapes `1` à `5` (`▾ / ▸`).
 
 ---

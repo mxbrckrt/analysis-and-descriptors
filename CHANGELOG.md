@@ -2,6 +2,16 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.5.3] - 2026-12-03
+### Documentation d'installation SuperCollider + FluCoMa (macOS, Windows, Linux) & Robustesse Lanceurs Multi-OS
+- **Documentation complète d'installation** (`README.md`, `docs/USER_GUIDE.md`, `docs/USER_GUIDE_EN.md`) :
+  - Marche à suivre détaillée étape par étape pour installer **SuperCollider** et l'extension **FluCoMa** (`FluidCorpusManipulation` dans le dossier `Extensions/` exact sur **macOS**, **Windows** et **Linux**, astuce *Open user support directory*, note Gatekeeper macOS, Python 3 sans `pip`, et `SC3-plugins` optionnel).
+  - Clarification du démarrage par lanceur natif léger (`launch.command` macOS, `launch.bat` Windows, `launch.sh` Linux) et mise à jour de l'arborescence du dépôt (`examples/`, lanceurs multi-OS, URL GitHub).
+- **Lanceurs multi-OS renforcés** (`launch.command`, `launch.sh`, `launch.bat`) :
+  - Détection automatique de `SuperCollider.app` sur macOS dans tous les emplacements usuels (`/Applications/SuperCollider.app`, `/Applications/SuperCollider/SuperCollider.app`, `/Applications/supercollider/SuperCollider.app`, `PATH` et surcharge `$SCLANG`).
+  - Pré-vérification FluCoMa harmonisée (`FluidCorpusManipulation` / `FluCoMa` / `FluidPitch`) sur les 3 systèmes, plus fallback `py -3` sous Windows.
+- Vérification : `bash -n launch.command launch.sh` et contrôle de détection `sclang` + FluCoMa sur macOS.
+
 ## [0.5.0] - 2026-12-03
 ### Sécurité Scène (`Mute OSC`, Alerte Simulation, `●` Non Sauvé, `MIDI Learn`), Passe-Bande `LPF`, `minConf` ML, Fiche OSC, Exemples & Multi-OS
 - **Sécurité & confort de scène** (`sc/engine/osc_router.scd`, `cuelist.scd`, `ui_server.scd`, `ui/web/`) :

@@ -14,7 +14,19 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
-SCLANG="/Applications/supercollider/SuperCollider.app/Contents/MacOS/sclang"
+# Auto-detect SuperCollider (sclang) across standard macOS install locations
+if [ -z "${SCLANG:-}" ]; then
+  for candidate in \
+    "/Applications/SuperCollider.app/Contents/MacOS/sclang" \
+    "/Applications/SuperCollider/SuperCollider.app/Contents/MacOS/sclang" \
+    "/Applications/supercollider/SuperCollider.app/Contents/MacOS/sclang" \
+    "$(command -v sclang 2>/dev/null || true)"; do
+    if [ -n "$candidate" ] && [ -x "$candidate" ]; then
+      SCLANG="$candidate"
+      break
+    fi
+  done
+fi
 MACHINE_CFG="$SCRIPT_DIR/config/machine.json"
 
 HEADLESS=0
@@ -32,14 +44,17 @@ for arg in "$@"; do
   esac
 done
 
-if [ ! -x "$SCLANG" ]; then
-  echo "ERROR: SuperCollider (sclang) not found at $SCLANG"
-  echo "       Install SuperCollider from https://supercollider.github.io/"
+if [ -z "${SCLANG:-}" ] || [ ! -x "$SCLANG" ]; then
+  echo "ERROR: SuperCollider (sclang) not found."
+  echo "       Checked /Applications/SuperCollider.app, /Applications/SuperCollider/SuperCollider.app,"
+  echo "       /Applications/supercollider/SuperCollider.app, and PATH (or set SCLANG=/path/to/sclang)."
+  echo "       Install SuperCollider from https://supercollider.github.io/downloads"
   exit 1
 fi
 
 if ! command -v python3 >/dev/null 2>&1; then
   echo "ERROR: python3 not found in PATH."
+  echo "       Install Xcode Command Line Tools (xcode-select --install) or Python 3 from https://www.python.org/"
   exit 1
 fi
 
@@ -48,15 +63,16 @@ FLUCOMA_FOUND=0
 for ext_dir in \
   "$HOME/Library/Application Support/SuperCollider/Extensions" \
   "/Library/Application Support/SuperCollider/Extensions"; do
-  if [ -d "$ext_dir" ] && find "$ext_dir" -maxdepth 3 -iname "*FluCoMa*" -o -iname "FluidPitch*" 2>/dev/null | grep -q .; then
+  if [ -d "$ext_dir" ] && find "$ext_dir" -maxdepth 3 \( -iname "*FluCoMa*" -o -iname "*FluidCorpusManipulation*" -o -iname "FluidPitch*" \) 2>/dev/null | grep -q .; then
     FLUCOMA_FOUND=1
     break
   fi
 done
 if [ "$FLUCOMA_FOUND" -eq 0 ]; then
   echo "WARNING: FluCoMa extension was not detected in SuperCollider/Extensions."
-  echo "         Download FluCoMa for SuperCollider from https://www.flucoma.org/"
-  echo "         and place it in ~/Library/Application Support/SuperCollider/Extensions/"
+  echo "         Download FluCoMa for SuperCollider from https://www.flucoma.org/download/"
+  echo "         and copy the FluidCorpusManipulation folder into:"
+  echo "         ~/Library/Application Support/SuperCollider/Extensions/"
 fi
 
 # Read web/bridge ports from config/machine.json (never stored in Cues)

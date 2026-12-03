@@ -80,28 +80,56 @@ Physical Inputs (1..128: Audio Interface / Dante / MADI)
 
 ---
 
-## Requirements
+## Requirements & Installation (macOS / Windows / Linux)
 
-- **macOS, Linux, or Windows** (`launch.command` on macOS, `launch.sh` on Linux, `launch.bat` on Windows)
-- **[SuperCollider](https://supercollider.github.io/)** (`sclang` + `scsynth`)
-- **[FluCoMa for SuperCollider](https://www.flucoma.org/)** installed in your SuperCollider `Extensions/` folder
-- **Python 3** (standard library only — **zero `pip install` needed**)
-- *(Optional)* **SC3-plugins** if you want the `Tartini` pitch algorithm (`SC Pitch` and `FluidPitch` work out of the box without it)
+`analysis-and-descriptors` runs directly via lightweight native launchers (**no heavy desktop installer, zero `npm` or `pip` packages**). Under the hood, the launcher runs **SuperCollider** headlessly (you never need to open SuperCollider IDE or write any code) and uses the **FluCoMa** DSP extension for real-time audio descriptors.
+
+If **SuperCollider** and **FluCoMa** are not yet installed on your machine, follow these 3 quick steps once:
+
+### 1. Install SuperCollider (`sclang` + `scsynth`)
+Download and install the latest release from **[supercollider.github.io/downloads](https://supercollider.github.io/downloads)**:
+- **macOS**: open the `.dmg` and drag **`SuperCollider.app`** into `/Applications/` (the launcher auto-detects `/Applications/SuperCollider.app`, `/Applications/SuperCollider/SuperCollider.app`, `/Applications/supercollider/SuperCollider.app`, or `sclang` in `PATH`).
+- **Windows**: run the `.exe` installer (installs into `C:\Program Files\SuperCollider-*`, auto-detected by `launch.bat`).
+- **Linux**: install via your package manager (e.g. `sudo apt install supercollider` on Debian/Ubuntu, or `pacman -S supercollider` on Arch) alongside **PipeWire-JACK** or **JACK**.
+
+### 2. Install FluCoMa for SuperCollider (Required DSP Extension)
+FluCoMa provides the core real-time audio analyzers (`FluidLoudness`, `FluidPitch`, `FluidAmpSlice`, `FluidOnsetSlice`, `FluidSpectralShape`, `FluidNoveltyFeature`, `FluidMFCC`, `FluidMelBands`).
+
+1. Download **FluCoMa for SuperCollider** for your OS from **[flucoma.org/download](https://www.flucoma.org/download/)** (or directly from [GitHub Releases](https://github.com/flucoma/flucoma-sc/releases)).
+2. Unzip the archive and copy the extracted **`FluidCorpusManipulation`** folder into SuperCollider's **`Extensions/`** directory *(create the `Extensions` folder if it does not exist yet)*:
+
+| OS | SuperCollider `Extensions/` Folder |
+|---|---|
+| **macOS** | `~/Library/Application Support/SuperCollider/Extensions/` |
+| **Windows** | `%LOCALAPPDATA%\SuperCollider\Extensions\` *(e.g. `C:\Users\<Name>\AppData\Local\SuperCollider\Extensions\`)* |
+| **Linux** | `~/.local/share/SuperCollider/Extensions/` |
+
+> **Tip**: You can also open SuperCollider IDE once and click **File → Open user support directory** to jump straight to that folder, then drop `FluidCorpusManipulation` inside `Extensions/`.  
+> **macOS Gatekeeper note**: If macOS warns about unsigned `.scx` plugins on first launch, run once in Terminal:  
+> `xattr -dr com.apple.quarantine ~/Library/Application\ Support/SuperCollider/Extensions/FluidCorpusManipulation`
+
+### 3. Python 3 (Zero External Packages)
+Used only to run the local WebSocket ↔ OSC micro-bridge (`ui/bridge/ws_osc_bridge.py`, Python standard library only — **no `pip install` needed**):
+- **macOS / Linux**: `python3` is usually already installed (on macOS, `xcode-select --install` installs it if missing).
+- **Windows**: install Python 3 from **[python.org/downloads](https://www.python.org/downloads/)** and check **"Add Python to PATH"**.
+
+*(Optional)* **SC3-plugins** ([GitHub Releases](https://github.com/supercollider/sc3-plugins/releases)) can be placed in the same `Extensions/` folder if you want the `Tartini` pitch algorithm (`SC Pitch` and `FluidPitch` work out of the box without it).
 
 ---
 
 ## Quick Start
 
-1. **Clone the repository**:
+1. **Clone or download the repository**:
    ```bash
-   git clone <your-repo-url>
+   git clone https://github.com/mxbrckrt/analysis-and-descriptors.git
    cd analysis-and-descriptors
    ```
-2. **Launch engine + WebSocket bridge + browser UI**:
-   ```bash
-   ./launch.command
-   ```
-   *(Or double-click `launch.command` in Finder.)*
+2. **Start the engine + bridge + Web UI using your OS launcher**:
+   - **macOS**: double-click **`launch.command`** in Finder, or run `./launch.command` in Terminal *(first time: right-click → Open if macOS prompts, or `chmod +x launch.command`)*.
+   - **Windows**: double-click **`launch.bat`** in File Explorer, or run `launch.bat` in Command Prompt / PowerShell.
+   - **Linux**: run `./launch.sh` *(make executable once with `chmod +x launch.sh`)*.
+
+   All three launchers perform an automatic preflight check for SuperCollider & FluCoMa and support:
    - `--no-browser` — start engine + bridge without opening a browser tab
    - `--headless` — start only the SuperCollider engine (controlled via external OSC on port `57120` / MIDI)
 3. **Configure your audio interface & network (once per computer)**:
@@ -109,7 +137,7 @@ Physical Inputs (1..128: Audio Interface / Dante / MADI)
 4. **Try immediately without a microphone**:
    - Drop any `.wav` or `.aiff` files into [`audio_samples/`](audio_samples/README.txt), click `↻` in Step 1, and pick a file (you can play different files on multiple strips simultaneously!), or click **`📂 Load…`** to explore [`cues/example_show.json`](cues/example_show.json).
 5. **Quit cleanly**:
-   - Click **`⏻ Quit`** in the top-right corner of the Web UI, or press `Ctrl+C` in Terminal.
+   - Click **`⏻ Quit`** in the top-right corner of the Web UI, or press `Ctrl+C` in the launcher window.
 
 ---
 
@@ -117,7 +145,9 @@ Physical Inputs (1..128: Audio Interface / Dante / MADI)
 
 ```text
 analysis-and-descriptors/
-├── launch.command                  # Single launcher (SC engine + WS/OSC bridge + browser)
+├── launch.command                  # macOS launcher (SC engine + WS/OSC bridge + browser)
+├── launch.sh                       # Linux launcher (SC engine + WS/OSC bridge + browser)
+├── launch.bat                      # Windows launcher (SC engine + WS/OSC bridge + browser)
 ├── sc/
 │   ├── main.scd                    # Headless SuperCollider entry point
 │   ├── synthdefs/
@@ -129,19 +159,24 @@ analysis-and-descriptors/
 │   │   ├── ml_classifier.scd       # Small-data 17-D k-NN timbre/technique classifier
 │   │   ├── osc_router.scd          # Multi-target OSC router, gates, rate-limit, deadband
 │   │   ├── cuelist.scd             # Sequential Cuelist, fades, audio/MIDI/OSC triggers
-│   │   ├── machine_config.scd      # Machine-local audio/network config (outside Cues)
+│   │   ├── machine_config.scd      # Machine-local audio/network/MIDI config (outside Cues)
 │   │   ├── ui_server.scd           # Internal OSC UI server & compact UDP snapshots
 │   │   └── json_io.scd             # Strict typed RFC 8259 JSON parser & serializer
 │   └── tests/                      # Standalone SuperCollider DSP/Cuelist/FluCoMa tests
 ├── ui/
 │   ├── bridge/
 │   │   ├── ws_osc_bridge.py        # Zero-dependency Python 3 HTTP + WebSocket <-> OSC bridge
-│   │   └── test_bridge_e2e.py      # Full isolated live E2E test suite (53 checks)
+│   │   └── test_bridge_e2e.py      # Full isolated live E2E test suite (57 checks)
 │   └── web/
 │       ├── index.html              # Console-strip Web UI layout & modals
 │       ├── styles.css              # Multi-theme responsive styling
 │       ├── app.js                  # Reactive UI client, 60 fps Canvas scope & MFCC/Mel view
 │       └── i18n.js                 # Complete FR / EN translations & instant help tooltips
+├── examples/
+│   ├── README.md                   # Receiver setup guide (Max, Pure Data, SC, TD, Resolume…)
+│   ├── maxmsp_receiver.maxpat      # Vanilla Max/MSP OSC receiver patch (zero externals)
+│   ├── puredata_receiver.pd        # Pure Data Vanilla OSC receiver patch (zero externals)
+│   └── sc_osc_receiver.scd         # SuperCollider OSC receiver & remote cue trigger example
 ├── config/
 │   └── machine.example.json        # Machine-local config template (config/machine.json is gitignored)
 ├── cues/

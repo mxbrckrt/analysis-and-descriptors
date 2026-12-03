@@ -24,11 +24,36 @@ Each strip follows a classic mixing console signal flow from top to bottom (also
 
 ---
 
-## 2. Launching & Quitting Cleanly
+## 2. Installation (SuperCollider + FluCoMa) & Launching
 
-- **Single Launcher**: double-click **`launch.command`** in the project root (or run `./launch.command` in Terminal). The engine starts with an **empty Cuelist** ready to use and opens the Web UI.
-- **CLI options**: `./launch.command --no-browser` (engine + bridge without opening a browser tab) or `./launch.command --headless` (SuperCollider engine only, controlled over OSC/MIDI).
-- **Clean shutdown**: click **`⏻ Quit`** in the top-right corner (or press `Ctrl+C` in Terminal) → cleanly terminates `scsynth`, `sclang`, and the WebSocket bridge.
+`analysis-and-descriptors` runs from a lightweight native launcher (**no heavy desktop installer, zero `npm` or `pip` packages**). Under the hood, the launcher runs **SuperCollider** headlessly (you never need to open SuperCollider IDE or write any code) and relies on the **FluCoMa** DSP extension for real-time audio descriptors.
+
+### A. Install SuperCollider & FluCoMa (Once per Computer)
+
+1. **SuperCollider** (`sclang` + `scsynth`) — download from **[supercollider.github.io/downloads](https://supercollider.github.io/downloads)**:
+   - **macOS**: open the `.dmg` and drag `SuperCollider.app` into `/Applications/`.
+   - **Windows**: run the `.exe` installer (`C:\Program Files\SuperCollider-*`).
+   - **Linux**: install via your package manager (e.g. `sudo apt install supercollider`) alongside **PipeWire-JACK** or **JACK**.
+2. **FluCoMa for SuperCollider** *(required — provides `FluidLoudness`, `FluidPitch`, `FluidAmpSlice`, `FluidOnsetSlice`, `FluidSpectralShape`, `FluidNoveltyFeature`, `FluidMFCC`, `FluidMelBands`)*:
+   - Download **FluCoMa for SuperCollider** for your OS from **[flucoma.org/download](https://www.flucoma.org/download/)** (or [GitHub Releases](https://github.com/flucoma/flucoma-sc/releases)).
+   - Unzip the archive and copy the **`FluidCorpusManipulation`** folder into SuperCollider's **`Extensions/`** folder *(create `Extensions` if it does not exist yet)*:
+     - **macOS**: `~/Library/Application Support/SuperCollider/Extensions/`
+     - **Windows**: `%LOCALAPPDATA%\SuperCollider\Extensions\` *(e.g. `C:\Users\<Name>\AppData\Local\SuperCollider\Extensions\`)*
+     - **Linux**: `~/.local/share/SuperCollider/Extensions/`
+   - *Tip*: You can also open SuperCollider once and click **File → Open user support directory** to jump directly to that folder.
+   - *macOS Gatekeeper note*: If macOS blocks FluCoMa `.scx` binaries on first run, execute once in Terminal:  
+     `xattr -dr com.apple.quarantine ~/Library/Application\ Support/SuperCollider/Extensions/FluidCorpusManipulation`
+3. **Python 3** *(standard library only, zero `pip install`)*: pre-installed on most macOS/Linux systems; on Windows, install from [python.org/downloads](https://www.python.org/downloads/) with **"Add Python to PATH"** checked.
+4. *(Optional)* **SC3-plugins** in the same `Extensions/` folder only if you want the `Tartini` pitch tracker (`SC Pitch` and `FluidPitch` work out of the box without it).
+
+### B. Launching & Quitting Cleanly
+
+- **OS Launchers** (each automatically checks for SuperCollider & FluCoMa, starts with an **empty Cuelist** ready to use, and opens the Web UI):
+  - **macOS**: double-click **`launch.command`** in Finder (or run `./launch.command` in Terminal).
+  - **Windows**: double-click **`launch.bat`** in File Explorer (or run `launch.bat` in Command Prompt / PowerShell).
+  - **Linux**: run **`./launch.sh`** (`chmod +x launch.sh` on first use if needed).
+- **CLI options** (all 3 platforms): `--no-browser` (engine + bridge without opening a browser tab) or `--headless` (SuperCollider engine only, controlled over OSC/MIDI).
+- **Clean shutdown**: click **`⏻ Quit`** in the top-right corner (or press `Ctrl+C` in the launcher window) → cleanly terminates `scsynth`, `sclang`, and the WebSocket bridge.
 - **Language & Layout**: toggle **`FR | EN`**, hide/show **`Graphs`** or **`Diagram`**, and collapse Steps `1`–`5` (`▾ / ▸`) at any time.
 
 ---

@@ -46,15 +46,16 @@ for ext_dir in \
   "$HOME/.local/share/SuperCollider/Extensions" \
   "/usr/share/SuperCollider/Extensions" \
   "/usr/local/share/SuperCollider/Extensions"; do
-  if [ -d "$ext_dir" ] && find "$ext_dir" -maxdepth 3 \( -iname "*FluCoMa*" -o -iname "FluidPitch*" \) 2>/dev/null | grep -q .; then
+  if [ -d "$ext_dir" ] && find "$ext_dir" -maxdepth 3 \( -iname "*FluCoMa*" -o -iname "*FluidCorpusManipulation*" -o -iname "FluidPitch*" \) 2>/dev/null | grep -q .; then
     FLUCOMA_FOUND=1
     break
   fi
 done
 if [ "$FLUCOMA_FOUND" -eq 0 ]; then
   echo "WARNING: FluCoMa extension was not detected in SuperCollider/Extensions."
-  echo "         Download FluCoMa for SuperCollider from https://www.flucoma.org/"
-  echo "         and place it in ~/.local/share/SuperCollider/Extensions/"
+  echo "         Download FluCoMa for SuperCollider from https://www.flucoma.org/download/"
+  echo "         and copy the FluidCorpusManipulation folder into:"
+  echo "         ~/.local/share/SuperCollider/Extensions/"
 fi
 
 read -r WEB_HOST WEB_PORT SC_UI_PORT BRIDGE_OSC_PORT < <(
