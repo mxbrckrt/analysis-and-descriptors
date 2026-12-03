@@ -148,6 +148,7 @@ async def run_e2e():
             "test_files": [],
             "udp_telem": [],
             "overview_count": 0,
+            "overview_frames": [],
             "focus_samples": [],
             "onsets": 0,
             "osc_logs": [],
@@ -194,6 +195,7 @@ async def run_e2e():
                         elif addr == "/ui/telem/overview":
                             received["overview_count"] += 1
                             received["last_overview_len"] = len(args)
+                            received["overview_frames"].append(args)
                         elif addr == "/ui/telem/focus":
                             received["focus_samples"].append(args)
                         elif addr == "/ui/telem/onset":
@@ -647,6 +649,29 @@ async def run_e2e():
                 tmp_ml_json.unlink()
         send_cmd("/ui/cmd/test/file", [1, 0, ""])
         await writer.drain()
+
+        # 10a-multisim: Verify 2 strips can simulate DIFFERENT audio files simultaneously with independent per-strip state!
+        if use_real_wavs:
+            received["overview_frames"].clear()
+            send_cmd("/ui/cmd/test/file", [1, 1, "cello_pizz.wav"])
+            send_cmd("/ui/cmd/test/file", [2, 1, "hihat_figure.wav"])
+            await writer.drain()
+            await pump(0.8)
+            snap_sim = received["snapshots"][-1]
+            c1s = snap_sim["channels"][0]
+            c2s = snap_sim["channels"][1]
+            ch1_ov = max((float(f[1]) for f in received["overview_frames"] if len(f) > 4), default=-144.0)
+            ch2_ov = max((float(f[4]) for f in received["overview_frames"] if len(f) > 4), default=-144.0)
+            check(
+                c1s.get("testSource") is True and c1s.get("testSourceSel") == "file:cello_pizz.wav"
+                and c2s.get("testSource") is True and c2s.get("testSourceSel") == "file:hihat_figure.wav"
+                and ch1_ov > -55.0 and ch2_ov > -55.0,
+                f"Multi-strip parallel simulation active independently (Ch1={c1s.get('testSourceSel')} {ch1_ov:.1f} dB, Ch2={c2s.get('testSourceSel')} {ch2_ov:.1f} dB)"
+            )
+            send_cmd("/ui/cmd/test/file", [1, 0, ""])
+            send_cmd("/ui/cmd/test/file", [2, 0, ""])
+            await writer.drain()
+            await pump(0.2)
 
         # 10b. Clear Cuelist -> 0 cues
         send_cmd("/ui/cmd/cuelist/clear", [])

@@ -180,7 +180,7 @@
 
           <div id="all-strips-drawer" class="all-strips-drawer">
             <div class="panel-hint" style="margin-bottom:6px;">
-              Activez uniquement les tranches nécessaires (économie CPU). Chaque tranche peut écouter n'importe quelle entrée physique 1..64 (Dante / carte son).
+              16 voies d'analyse simultanées max (économie CPU) — mais chaque tranche peut patcher n'importe quelle entrée physique 1..128 de votre carte son / Dante (ex. Tranche 1 ← In 38) ou lire son propre fichier audio de simulation en parallèle.
             </div>
             <div id="all-strips-grid" class="all-strips-grid"></div>
           </div>
@@ -1004,8 +1004,12 @@
                 <span data-i18n="lblNumInputs">Nombre d'entrées physiques accessibles</span>
                 <select id="cfg-numInputs">
                   <option value="16" data-i18n="optIn16">16 entrées (standard)</option>
+                  <option value="18" data-i18n="optIn18">18 entrées (ex. RME Fireface UCX)</option>
+                  <option value="24" data-i18n="optIn24">24 entrées (interface / ADAT)</option>
                   <option value="32" data-i18n="optIn32">32 entrées (console / Dante 32)</option>
+                  <option value="48" data-i18n="optIn48">48 entrées (console / MADI)</option>
                   <option value="64" data-i18n="optIn64">64 entrées (Dante Virtual Soundcard 64)</option>
+                  <option value="128" data-i18n="optIn128">128 entrées (MADI / Dante 128)</option>
                 </select>
               </label>
               <label>
@@ -1313,8 +1317,12 @@
         </div>
         <div class="modal-body help-body">
           <div class="help-step">
-            <strong data-i18n="help1Title">Chemin d'une tranche (comme une console audio)</strong>
+            <strong data-i18n="help1Title">16 tranches d'analyse ← jusqu'à 128 entrées physiques (Patch &amp; Flux)</strong>
             <p data-i18n-html="help1Body"></p>
+          </div>
+          <div class="help-step">
+            <strong data-i18n="helpSimTitle">Simulation multi-tranches hors scène (16 lecteurs indépendants)</strong>
+            <p data-i18n-html="helpSimBody"></p>
           </div>
           <div class="help-step">
             <strong data-i18n="helpSeqTitle">Séquentiel Cuelist (façon D::Light)</strong>

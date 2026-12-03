@@ -908,6 +908,16 @@
     });
   }
 
+  function formatTestBadge(c) {
+    if (!c || !c.testSource) return "";
+    const sel = String(c.testSourceSel || "0");
+    if (sel.startsWith("file:")) {
+      const base = sel.slice(5).replace(/\.[^.]+$/, "");
+      return `🎵 ${base.length > 14 ? base.slice(0, 13) + "…" : base}`;
+    }
+    return "🧪 Test";
+  }
+
   function renderStripTabs(channels) {
     const tabsWrap = $("strip-tabs");
     tabsWrap.innerHTML = "";
@@ -916,7 +926,10 @@
       .forEach((c) => {
         const el = document.createElement("div");
         el.className = `strip-tab ${c.ch === state.focusCh ? "focused" : ""}`;
-        el.innerHTML = `<span>${formatStripDisplayName(c)}</span><span class="tab-in">In ${c.hwBus || c.ch}</span>`;
+        const simBadge = formatTestBadge(c);
+        el.innerHTML = simBadge
+          ? `<span>${formatStripDisplayName(c)}</span><span class="tab-sim">${simBadge}</span>`
+          : `<span>${formatStripDisplayName(c)}</span><span class="tab-in">In ${c.hwBus || c.ch}</span>`;
         el.addEventListener("click", () => {
           state.focusCh = c.ch;
           clearScope();
@@ -933,7 +946,8 @@
       const btn = document.createElement("div");
       btn.className = `mini-strip-btn ${c.active ? "active" : ""}`;
       const shortPrefix = state.lang === "en" ? "S" : "T";
-      btn.innerHTML = `<span>${shortPrefix}${c.ch} (In ${c.hwBus || c.ch})</span><strong style="color:${c.active ? "var(--green)" : "var(--muted)"}">${c.active ? "ON" : "OFF"}</strong>`;
+      const simIcon = c.testSource ? (String(c.testSourceSel || "").startsWith("file:") ? " 🎵" : " 🧪") : "";
+      btn.innerHTML = `<span>${shortPrefix}${c.ch} (In ${c.hwBus || c.ch})${simIcon}</span><strong style="color:${c.active ? "var(--green)" : "var(--muted)"}">${c.active ? "ON" : "OFF"}</strong>`;
       btn.addEventListener("click", () => {
         sendCmd("/ui/cmd/dsp/channel", [c.ch, c.active ? 0 : 1]);
         if (!c.active) {
@@ -951,7 +965,7 @@
 
     $("focus-ch-num").textContent = String(fCh.ch);
 
-    // Physical Input dropdown (1..maxPhysicalInputs, e.g. 1..64 for Dante!)
+    // Physical Input dropdown (1..maxPhysicalInputs, e.g. 1..18 UCX, 1..64 Dante, up to 128!)
     const maxIn = state.snapshot?.maxPhysicalInputs || 16;
     const hwSel = $("focus-hwbus");
     if (hwSel.options.length !== maxIn || hwSel.dataset.lang !== state.lang) {
@@ -976,6 +990,16 @@
     const btnTest = $("btn-test-source");
     btnTest.classList.toggle("is-on", !!fCh.testSource);
     btnTest.textContent = fCh.testSource ? t("testOn") : t("testOff");
+
+    // Sync independent per-strip simulation selector (each strip 1..16 has its own player!)
+    const testSel = $("test-mode-select");
+    if (testSel) {
+      const stripTestVal = String(fCh.testSourceSel ?? "0");
+      if (Array.from(testSel.options).some((o) => o.value === stripTestVal)) {
+        testSel.value = stripTestVal;
+      }
+      testSel.classList.toggle("is-sim-active", !!fCh.testSource);
+    }
 
     const btnLearn = $("btn-learn");
     btnLearn.classList.toggle("is-learning", !!fCh.learning);
@@ -1032,7 +1056,11 @@
         grp.appendChild(opt);
       });
     }
-    if (prev && Array.from($("test-mode-select").options).some((o) => o.value === prev)) {
+    const fCh = getFocusedStrip();
+    const wanted = String(fCh?.testSourceSel ?? prev ?? "0");
+    if (wanted && Array.from($("test-mode-select").options).some((o) => o.value === wanted)) {
+      $("test-mode-select").value = wanted;
+    } else if (prev && Array.from($("test-mode-select").options).some((o) => o.value === prev)) {
       $("test-mode-select").value = prev;
     }
   }

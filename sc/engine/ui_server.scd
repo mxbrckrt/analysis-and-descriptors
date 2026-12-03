@@ -37,6 +37,7 @@
 		~currentFilePath = currentFilePath;
 		~focusCh = 1;
 		~testSourceActive = Array.fill(dsp[\numChannels], false);
+		~testSourceSel = Array.fill(dsp[\numChannels], { "0" });
 		~learnActive = Array.fill(dsp[\numChannels], false);
 
 		~oscFuncs = List.new;
@@ -73,6 +74,7 @@
 						],
 						"learning" -> self[\learnActive][i],
 						"testSource" -> self[\testSourceActive][i],
+						"testSourceSel" -> self[\testSourceSel][i],
 						"params" -> pDict
 					]
 				} {
@@ -85,6 +87,7 @@
 						"blocks" -> Dictionary["pitch" -> false, "spectral" -> false, "mfccMel" -> false],
 						"learning" -> false,
 						"testSource" -> false,
+						"testSourceSel" -> self[\testSourceSel][i],
 						"params" -> pDict
 					]
 				}
@@ -237,6 +240,7 @@
 
 		~reattachPipe = { |self, newPipe|
 			var prevOnsetCb;
+			self[\testSourceActive] = Array.fill(self[\dsp][\numChannels], false);
 			self[\pipe] = newPipe;
 			prevOnsetCb = newPipe[\listeners][\onset];
 			newPipe.on(\onset, { |ch, evt, speedSt|
@@ -918,6 +922,7 @@
 						self[\dsp].setChannelActive(ch, true);
 						self[\dsp].startTestSource(ch, mode, freq, rate, 0.5);
 						self[\testSourceActive][ch - 1] = true;
+						self[\testSourceSel][ch - 1] = mode.asString;
 						self.notify("info", "Test signal ON (Ch " ++ ch ++ ", mode " ++ mode ++ ")");
 					} {
 						self[\dsp].stopTestSource(ch);
@@ -939,7 +944,8 @@
 						self[\dsp].setChannelActive(ch, true);
 						if (self[\dsp].startFileSource(ch, fullPath, 0.85, 1.0)) {
 							self[\testSourceActive][ch - 1] = true;
-							self.notify("ok", "Audio file ON (Ch " ++ ch ++ "): " ++ rawName);
+							self[\testSourceSel][ch - 1] = "file:" ++ PathName(rawName).fileName;
+							self.notify("ok", "Audio file ON (Ch " ++ ch ++ "): " ++ PathName(rawName).fileName);
 						} {
 							self.notify("error", "File not found: " ++ rawName);
 						};

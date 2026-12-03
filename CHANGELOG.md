@@ -2,6 +2,17 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.4.1] - 2026-12-03
+### Simulation Multi-Tranches Parallèle (16 Lecteurs Indépendants), Patch 1..128 Entrées & Logs Terminal en Anglais
+- **Simulation multi-tranches indépendante (jusqu'à 16 fichiers simultanés)** (`sc/engine/ui_server.scd`, `ui/web/app.js`, `styles.css`) :
+  - Ajout de `testSourceSel` par tranche côté moteur (`ui_server.scd`) et synchronisation automatique du menu `#test-mode-select` au changement de tranche focalisée : jouer `cello_pizz.wav` sur la Tranche 1 et `hihat_figure.wav` sur la Tranche 2 en parallèle conserve désormais la sélection propre à chaque tranche.
+  - Badge visuel ambre (`🎵 fichier` / `🧪 Test`) sur les onglets de tranches et icône dans la grille des 16 tranches, plus contour ambre sur le sélecteur quand la tranche focalisée est en simulation.
+- **Clarification 16 tranches de traitement ← 1..128 entrées physiques** (`sc/engine/machine_config.scd`, `ui/web/index.html`, `i18n.js`, `docs/USER_GUIDE.md`, `docs/USER_GUIDE_EN.md`) :
+  - Plafond `numInputBusChannels` étendu à **128** avec options **`18` (Fireface UCX)**, `24`, `48`, `64` (Dante) et `128` (MADI / Dante 128) dans `⚙ Audio & Réseau`.
+  - Explication explicite dans **Concepts & Usages**, **`? Aide`** (nouvelle fiche dédiée *Simulation multi-tranches*), les tooltips FR/EN et les guides FR/EN : toujours 16 tranches d'analyse simultanées max, mais n'importe quelle entrée physique `1..128` librement patchable sur n'importe quelle tranche (ex. `Tranche 1 ← In 38`).
+- **Logs Terminal 100 % en anglais** (`launch.command`, `sc/main.scd`) : uniformisation de tous les messages CLI/terminal en anglais pour la distribution open-source internationale (l'interface web reste bilingue FR/EN).
+- Vérification : `bash -n launch.command`, `node --check`, audit HTML/DOM/i18n (`I18N_DOM_HTML_AUDIT_OK`, 531 clés FR/EN) et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) (incluant simulation parallèle simultanée de 2 fichiers WAV distincts sur les tranches 1 et 2) → **53/53 PASS**.
+
 ## [0.4.0] - 2026-12-03
 ### Module Optionnel de Classification de Timbres / Modes de Jeu (Small-Data ML Temps Réel, 0 Dépendance Externe)
 - **Nouveau moteur ML SuperCollider pur `sclang`** (`sc/engine/ml_classifier.scd`, `dsp_manager.scd`, `meta_descriptors.scd`, `osc_router.scd`, `cuelist.scd`, `ui_server.scd`, `main.scd`) :

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# analysis-and-descriptors — Lanceur unique macOS (double-clic Finder ou terminal)
+# analysis-and-descriptors — macOS single launcher (Finder double-click or Terminal)
 #
-# Lance :
-#   1. Le moteur SuperCollider headless (`sc/main.scd` + `scsynth` 16 canaux)
-#   2. Le micro-bridge WebSocket <-> OSC (`ui/bridge/ws_osc_bridge.py`)
-#   3. L'interface web dans le navigateur par défaut (sauf `--no-browser` ou `--headless`)
+# Launches:
+#   1. Headless SuperCollider engine (`sc/main.scd` + 16-strip `scsynth` engine)
+#   2. WebSocket <-> OSC micro-bridge (`ui/bridge/ws_osc_bridge.py`)
+#   3. Web UI in default browser (unless `--no-browser` or `--headless`)
 #
-# Lit automatiquement `config/machine.json` (carte son, sample rate, ports réseau).
-# Arrêt propre de tous les processus sur Ctrl+C ou fermeture de la fenêtre Terminal.
+# Automatically reads `config/machine.json` (audio device, sample rate, network ports).
+# Cleanly stops all child processes on Ctrl+C or Terminal window close.
 
 set -euo pipefail
 
@@ -25,15 +25,15 @@ for arg in "$@"; do
     --no-browser) OPEN_BROWSER=0 ;;
     -h|--help)
       echo "Usage: ./launch.command [--no-browser] [--headless]"
-      echo "  --no-browser  Lance moteur + bridge sans ouvrir le navigateur"
-      echo "  --headless    Lance uniquement le moteur SuperCollider (sans bridge ni UI)"
+      echo "  --no-browser  Start engine + bridge without opening the browser"
+      echo "  --headless    Start only the SuperCollider engine (no bridge, no UI)"
       exit 0
       ;;
   esac
 done
 
 if [ ! -x "$SCLANG" ]; then
-  echo "ERREUR : sclang introuvable à $SCLANG"
+  echo "ERROR: sclang not found at $SCLANG"
   exit 1
 fi
 
@@ -62,7 +62,7 @@ SC_PID=""
 cleanup() {
   trap - INT TERM EXIT
   echo ""
-  echo "[launch] Arrêt propre du moteur et du bridge..."
+  echo "[launch] Stopping engine and bridge cleanly..."
   if [ -n "$BRIDGE_PID" ] && kill -0 "$BRIDGE_PID" 2>/dev/null; then
     kill -TERM "$BRIDGE_PID" 2>/dev/null || true
   fi
@@ -70,15 +70,15 @@ cleanup() {
     kill -TERM "$SC_PID" 2>/dev/null || true
   fi
   pkill -f "scsynth.*57110" 2>/dev/null || true
-  echo "[launch] Terminé."
+  echo "[launch] Stopped."
   exit 0
 }
 trap cleanup INT TERM EXIT
 
 echo "=================================================================="
-echo "  analysis-and-descriptors — Moteur 16ch + Bridge WS<->OSC"
-echo "  Dossier : $SCRIPT_DIR"
-echo "  Config  : config/machine.json (hors Cues)"
+echo "  analysis-and-descriptors — 16-Strip Engine + WS<->OSC Bridge"
+echo "  Dir    : $SCRIPT_DIR"
+echo "  Config : config/machine.json (machine-local, outside Cues)"
 echo "=================================================================="
 
 if [ "$HEADLESS" -eq 0 ]; then
@@ -99,7 +99,7 @@ if [ "$OPEN_BROWSER" -eq 1 ]; then
     for _ in $(seq 1 30); do
       if curl -sf "$URL/" >/dev/null 2>&1; then
         sleep 1.2
-        echo "[launch] Ouverture de l'interface : $URL"
+        echo "[launch] Opening UI: $URL"
         open "$URL"
         exit 0
       fi
@@ -108,5 +108,5 @@ if [ "$OPEN_BROWSER" -eq 1 ]; then
   ) &
 fi
 
-echo "[launch] En cours d'exécution. Appuie sur Ctrl+C pour tout arrêter proprement."
+echo "[launch] Running. Press Ctrl+C to stop everything cleanly."
 wait "$SC_PID"

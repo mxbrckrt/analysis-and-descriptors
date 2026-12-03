@@ -133,7 +133,7 @@ startEngineAfterBoot = {
 		// Nil-safe live audio reboot routine with automatic fallback if device/SR fails
 		rebootAudioFunc = { |prevAudio = nil|
 			if (isRebooting) {
-				if (uiSrv.notNil) { uiSrv.notify("warn", "Redémarrage audio déjà en cours...") };
+				if (uiSrv.notNil) { uiSrv.notify("warn", "Audio reboot already in progress...") };
 			} {
 				var savedCueId = cuelist[\currentCueId];
 				var savedActive = (1..numStrips).select { |ch|
@@ -191,15 +191,15 @@ startEngineAfterBoot = {
 
 					if (booted) {
 						finishRebuild.value("ok",
-							"Audio actif : "
-							++ (server.options.inDevice ?? { "Défaut système" })
+							"Audio active: "
+							++ (server.options.inDevice ?? { "System Default" })
 							++ " @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz ("
 							++ server.options.numInputBusChannels ++ " in)");
 					} {
-						var failMsg = "Échec audio ("
-							++ (if (reqDev.asString.notEmpty) { reqDev } { "Défaut" })
+						var failMsg = "Audio boot failed ("
+							++ (if (reqDev.asString.notEmpty) { reqDev } { "Default" })
 							++ " @ " ++ (if (reqSr.asInteger > 0) { reqSr.asString ++ " Hz" } { "Auto" })
-							++ " non supporté) — restauration sécurisée...";
+							++ " unsupported) — restoring safe fallback...";
 						("WARNING [main]: " ++ failMsg).postln;
 						if (uiSrv.notNil) { uiSrv.notify("error", failMsg) };
 
@@ -215,8 +215,8 @@ startEngineAfterBoot = {
 
 						if (booted) {
 							finishRebuild.value("warn",
-								"Audio restauré : "
-								++ (server.options.inDevice ?? { "Défaut système" })
+								"Audio restored: "
+								++ (server.options.inDevice ?? { "System Default" })
 								++ " @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz");
 						} {
 							machineConfig.updateAudio(Dictionary[
@@ -226,11 +226,11 @@ startEngineAfterBoot = {
 							booted = bootAndWait.value(server, 6.0);
 							if (booted) {
 								finishRebuild.value("warn",
-									"Audio basculé sur défaut système @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz");
+									"Audio fell back to System Default @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz");
 							} {
 								isRebooting = false;
 								if (uiSrv.notNil) {
-									uiSrv.notify("error", "Impossible de redémarrer scsynth — vérifiez les périphériques macOS.");
+									uiSrv.notify("error", "Unable to restart scsynth — check macOS audio devices.");
 									uiSrv.pushMachineInfo;
 								};
 							};

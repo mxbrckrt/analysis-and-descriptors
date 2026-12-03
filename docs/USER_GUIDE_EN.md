@@ -6,16 +6,16 @@
 
 ## 1. Philosophy: An "Analysis Console Strip"
 
-`analysis-and-descriptors` is a **pure audio analysis** engine (it **never** routes audio to hardware outputs — **zero feedback risk**). It can listen to up to **64 physical inputs** (USB/Thunderbolt audio interface or **Dante Virtual Soundcard**) across independent **analysis strips**, and streams conditioned parameters over **OSC** to video, lighting, or audio software (**Resolume**, **TouchDesigner**, **Max/MSP**, **Millumin**, **QLab**, lighting consoles, etc.).
+`analysis-and-descriptors` is a **pure audio analysis** engine (it **never** routes audio to hardware outputs — **zero feedback risk**). It provides **16 simultaneous analysis processing strips**, each freely **patchable to any physical input channel from 1 to 128** on your USB/Thunderbolt audio interface, ADAT, MADI, or **Dante Virtual Soundcard** (e.g. `18` inputs on an RME Fireface UCX, `64` inputs on DVS → `Strip 1 ← In 38`), and streams conditioned parameters over **OSC** to video, lighting, or audio software (**Resolume**, **TouchDesigner**, **Max/MSP**, **Millumin**, **QLab**, lighting consoles, etc.).
 
 Each strip follows a classic mixing console signal flow from top to bottom (also shown in the collapsible interactive **Signal Flow Diagram** at the top of the workspace):
 
 ```text
-1. INPUT (Physical bus 1..64 — audio interface or Dante)
-       │
+1. INPUT (16 processing strips ← free patch across physical inputs 1..128)
+       │  (or per-strip independent silent simulation player)
 2. PRE-PROCESSING (Analysis Gain, High-Pass Filter, Noise Gate)
        │
-3. SELECTABLE ANALYSES (each documented; plotted in the graph only when enabled)
+3. SELECTABLE ANALYSES (1..7, each documented; plotted in the graph only when enabled)
        │
 4. CONDITIONING ("Learn" p05/p95 auto-calibration + Curve & Smoothing drawer → 0.0..1.0)
        │
@@ -38,9 +38,10 @@ Each strip follows a classic mixing console signal flow from top to bottom (also
 
 Click **`⚙ Audio & Network`** in the top bar. Settings are saved locally in **`config/machine.json`** and are **never stored inside Cuelist files (`cues/*.json`)**.
 
-### A. Audio Input (Dante 16 / 32 / 64 ch & Multi-App Clock Safety)
+### A. Audio Input (16 Analysis Strips ← up to 128 Physical Inputs)
 1. **Input Audio Interface**: select your audio device (e.g. *KT-USB*, *Fireface UCX*, *Dante Virtual Soundcard*, *BlackHole 64ch*).
-2. **Accessible Physical Inputs**: `16`, `32`, or **`64` inputs** (for full Dante Virtual Soundcard access). Each analysis strip freely patches any physical input `In 1..64`.
+2. **Accessible Physical Inputs**: `16`, **`18` (RME Fireface UCX)**, `24`, `32`, `48`, **`64` (Dante Virtual Soundcard 64)**, or **`128` (MADI / Dante 128)**.
+   - **Key distinction**: the engine processes up to **16 simultaneous analysis strips** (Strips 1–16), while **each strip can freely patch any physical input** from your audio interface (e.g. `Strip 1 ← In 38`, `Strip 2 ← In 51`) — and that input patch can even change Cue-by-Cue!
 3. **Sample Rate**: keep **`Auto — follow audio interface (recommended)`**. The engine adopts macOS's active clock rate (48 kHz or **96 kHz** on `KT-USB` / `Fireface`) without conflicting with Max/MSP or Ableton Live.
 4. **Zero Audio Output**: CoreAudio output clock is matched silently in the background; no audio is ever sent to speakers.
 
@@ -96,7 +97,7 @@ In live shows, Dante audio traffic and OSC control data should stay strictly sep
    - **Synth Trigger / Gate (`1 → 0`)**: sends `1` then automatically returns `0` after `pulseMs` ms *(ideal for Resolume flash, TouchDesigner CHOPs, DMX-OSC)*.
    - **Toggle (`0 ↔ 1`)**: flips ON/OFF on every hit.
 
-> **`OSC Gate open` & Audio File Testing**: OSC packets are only emitted while the strip and selected analysis module are ON (if unchecked, an amber `⏸ Analysis OFF` badge shows the route is paused). To test without a mic, use the 4 synthetic signals or drop `.wav`/`.aiff` files into **`audio_samples/`** and click `↻` in Step 1.
+> **`OSC Gate open` & Multi-Strip Offline Simulation (16 Independent Players)**: OSC packets are only emitted while the strip and selected analysis module are ON (if unchecked, an amber `⏸ Analysis OFF` badge shows the route is paused). To rehearse without an audio interface or microphone, **every one of the 16 strips has its own independent silent simulation player**: drop `.wav`/`.aiff` files into **`audio_samples/`**, click `↻` in Step 1, and run different files in parallel across strips (e.g. `cello_pizz.wav` on Strip 1 + `hihat_figure.wav` on Strip 2 simultaneously). Each simulated strip tab displays an amber badge (`🎵 filename`) and remembers its own selection when switching strips.
 
 ---
 

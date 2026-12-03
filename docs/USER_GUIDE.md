@@ -6,16 +6,16 @@
 
 ## 1. Philosophie : une « Tranche de Console d'Analyse »
 
-`analysis-and-descriptors` est un outil d'**analyse audio pure** (il ne renvoie **jamais** d'audio vers les sorties matérielles : **zéro risque de larsen**). Il peut écouter jusqu'à **64 entrées physiques** (carte son USB/Thunderbolt ou **Dante Virtual Soundcard**) réparties sur des **tranches d'analyse** indépendantes, et envoyer les paramètres extraits en **OSC** vers vos logiciels vidéo, lumière ou audio (**Resolume**, **TouchDesigner**, **Max/MSP**, **Millumin**, **QLab**, consoles lumière…).
+`analysis-and-descriptors` est un outil d'**analyse audio pure** (il ne renvoie **jamais** d'audio vers les sorties matérielles : **zéro risque de larsen**). Il met à disposition **16 tranches d'analyse simultanées** (voies de traitement DSP), dont chacune peut **patcher librement n'importe quelle entrée physique de 1 à 128** de votre carte son USB/Thunderbolt, ADAT, MADI ou **Dante Virtual Soundcard** (ex. `18` entrées sur RME Fireface UCX, `64` entrées sur DVS → `Tranche 1 ← In 38`), et envoie les paramètres extraits en **OSC** vers vos logiciels vidéo, lumière ou audio (**Resolume**, **TouchDesigner**, **Max/MSP**, **Millumin**, **QLab**, consoles lumière…).
 
 Chaque tranche suit le chemin intuitif d'une console audio, de haut en bas :
 
 ```text
-1. ENTRÉE (Bus physique 1..64 — carte son ou Dante)
-       │
+1. ENTRÉE (16 tranches de traitement ← patch libre sur les entrées physiques 1..128)
+       │   (ou lecteur de simulation silencieux indépendant par tranche)
 2. PRÉTRAITEMENT (Gain d'analyse, Coupe-bas HPF, Noise Gate)
        │
-3. ANALYSES AUDIO ACTIVABLES (chacune documentée, affichée dans le graphe uniquement si ON)
+3. ANALYSES AUDIO ACTIVABLES (1..7, chacune documentée, affichée dans le graphe uniquement si ON)
        │
 4. CONDITIONNEMENT (Auto-calibration « Learn » p05/p95 → 0.0..1.0)
        │
@@ -38,9 +38,10 @@ Chaque tranche suit le chemin intuitif d'une console audio, de haut en bas :
 
 Cliquez sur **`⚙ Audio & Réseau`** en haut. Ces réglages sont enregistrés dans **`config/machine.json`** et **ne sont jamais sauvegardés dans les Cuelists (`cues/*.json`)**.
 
-### A. Entrée Audio (Dante 16 / 32 / 64 ch & multi-applis)
+### A. Entrée Audio (16 tranches d'analyse ← jusqu'à 128 entrées physiques)
 1. **Carte son / Interface d'entrée** : sélectionnez votre carte (ex. *KT-USB*, *Fireface UCX*, *Dante Virtual Soundcard*, *BlackHole 64ch*).
-2. **Nombre d'entrées physiques** : `16`, `32` ou **`64` entrées** (pour accéder à tous les canaux Dante). Chaque tranche d'analyse choisit ensuite librement son numéro d'entrée physique (`In 1..64`).
+2. **Nombre d'entrées physiques accessibles** : `16`, **`18` (RME Fireface UCX)**, `24`, `32`, `48`, **`64` (Dante Virtual Soundcard 64)** ou **`128` (MADI / Dante 128)**.
+   - **Distinction importante** : le moteur traite jusqu'à **16 tranches d'analyse en parallèle** (Tranches 1 à 16), mais **chaque tranche peut patcher librement n'importe quelle entrée physique** de votre carte son (ex. `Tranche 1 ← In 38`, `Tranche 2 ← In 51`), et ce patch peut même changer d'une Cue à l'autre !
 3. **Fréquence d'échantillonnage** : laissez **`Auto — suivre la carte son (recommandé)`**. Le moteur adopte la fréquence déjà active dans macOS (48 kHz ou **96 kHz** sur `KT-USB` / `Fireface`) sans jamais créer de conflit d'horloge avec Max/MSP ou Ableton Live.
 4. **Aucune sortie audio** : la sortie est gérée silencieusement en interne uniquement pour l'horloge CoreAudio ; aucun signal n'est renvoyé vers les enceintes.
 
@@ -96,7 +97,7 @@ En live, on sépare toujours le réseau audio Dante du réseau de données OSC :
    - **Trigger / Gate synthé (`1 → 0`)** : envoie `1` puis revient automatiquement à `0` après `pulseMs` ms *(idéal Resolume flash, TouchDesigner CHOP, DMX-OSC)*.
    - **Toggle (`0 ↔ 1`)** : bascule ON/OFF à chaque attaque.
 
-> **Rappel `OSC Gate ouvert` & Fichiers audio test** : les messages OSC ne partent que lorsque la tranche et l'analyse choisie sont actives (`ON`) ; si l'analyse est décochée, un badge `⏸ Analyse OFF` signale la mise en pause. Pour tester sans micro, utilisez les 4 signaux synthétiques ou déposez vos `.wav`/`.aiff` dans **`audio_samples/`** puis cliquez `↻` à l'étape 1.
+> **Rappel `OSC Gate ouvert` & Simulation multi-tranches hors scène (16 lecteurs indépendants)** : les messages OSC ne partent que lorsque la tranche et l'analyse choisie sont actives (`ON`) ; si l'analyse est décochée, un badge `⏸ Analyse OFF` signale la mise en pause. Pour préparer un spectacle sans carte son ni micro, **chacune des 16 tranches possède son propre lecteur de simulation silencieux indépendant** : déposez vos `.wav`/`.aiff` dans **`audio_samples/`**, cliquez `↻` à l'étape 1 et lancez des fichiers différents en parallèle (ex. `cello_pizz.wav` sur la Tranche 1 + `hihat_figure.wav` sur la Tranche 2 en même temps). Chaque onglet de tranche affiche un badge ambre (`🎵 fichier`) et mémorise sa propre source lorsque vous passez d'une tranche à l'autre.
 
 ---
 

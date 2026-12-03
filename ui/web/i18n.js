@@ -75,13 +75,13 @@ window.AD_I18N = {
     tipManageStrips: "Afficher ou replier la grille des 16 tranches disponibles",
     stripsClickHint: "Cliquez sur une tranche pour afficher et éditer ses paramètres ci-dessous",
     tipCollapseStage: "Replier ou déplier cette section (état unifié sur toutes les tranches)",
-    tipPureAnalysis: "Sélectionne le canal physique de la carte son ou Dante Virtual Soundcard (1..64). Aucun son n'est renvoyé vers les sorties audio.",
-    tipTestSelect: "Signal synthétique interne ou fichier audio (audio_samples/) silencieux pour tester sans micro",
+    tipPureAnalysis: "Sélectionne le canal physique de la carte son ou Dante/MADI (1..128) patché dans cette tranche. Aucun son n'est renvoyé vers les sorties audio.",
+    tipTestSelect: "Lecteur de simulation indépendant pour CETTE tranche (signal synthétique ou fichier audio_samples/). Jusqu'à 16 tranches peuvent lire des fichiers différents simultanément !",
     tipRefreshSamples: "Rafraîchir la liste des fichiers audio dans audio_samples/",
     grpTestSynth: "Signaux synthétiques",
     grpTestFiles: "Fichiers audio (audio_samples/)",
     noAudioSamplesOpt: "(Déposez des .wav/.aiff dans audio_samples/)",
-    tipHwBus: "Choisit quel canal d'entrée physique (carte son ou Dante 1..64) alimente cette tranche d'analyse.",
+    tipHwBus: "Patch physique : choisit quelle entrée de la carte son ou Dante/MADI (1..18 UCX, 1..64 DVS, jusqu'à 128) alimente cette tranche d'analyse (ex. Tranche 1 ← In 38). Mémorisé par Cue.",
     tipChName: "Nom libre pour reconnaître votre source dans la console et les routes OSC (ex. Violoncelle, Percu).",
     tipSpecBand: "Restreint l'analyse spectrale (Centroid, Spread, Flatness, Rolloffs) à cette bande de fréquences en Hz.",
     tipOnsetLed: "Indicateur lumineux qui clignote à chaque attaque / transitoire détectée.",
@@ -206,7 +206,7 @@ window.AD_I18N = {
     // Strip column
     stripsTitle: "Tranches d'analyse",
     btnManageStrips: "+ Gérer les 16 tranches",
-    allStripsHint: "Activez uniquement les tranches nécessaires (économie CPU). Chaque tranche peut écouter n'importe quelle entrée physique 1..64 (Dante / carte son).",
+    allStripsHint: "16 voies d'analyse simultanées max (économie CPU) — mais chaque tranche peut patcher n'importe quelle entrée physique 1..128 de votre carte son / Dante (ex. Tranche 1 ← In 38) ou lire son propre fichier audio de simulation en parallèle.",
     stripWord: "Tranche",
     physInputPrefix: "Entrée physique",
 
@@ -477,10 +477,14 @@ window.AD_I18N = {
     lblInDevice: "Carte son / Interface d'entrée (ex. Dante, Fireface, KT-USB)",
     optDefaultSys: "(Défaut système macOS)",
     optDisconnected: "(débranché)",
-    lblNumInputs: "Nombre d'entrées physiques accessibles",
+    lblNumInputs: "Nombre d'entrées physiques accessibles (patchables dans les 16 tranches)",
     optIn16: "16 entrées (standard)",
+    optIn18: "18 entrées (ex. RME Fireface UCX)",
+    optIn24: "24 entrées (interface / ADAT)",
     optIn32: "32 entrées (console / Dante 32)",
+    optIn48: "48 entrées (console / MADI)",
     optIn64: "64 entrées (Dante Virtual Soundcard 64)",
+    optIn128: "128 entrées (MADI / Dante 128)",
     lblSampleRate: "Fréquence d'échantillonnage",
     optSrAuto: "Auto — suivre la carte son (recommandé, évite tout conflit)",
     optSrForce44: "44 100 Hz (forcer)",
@@ -545,8 +549,10 @@ window.AD_I18N = {
     // Modal 5: Help
     helpTitle: "Guide Rapide & Glossaire Pédagogique",
     helpSub: "Documentation complète dans <code>docs/USER_GUIDE.md</code>",
-    help1Title: "Chemin d'une tranche (comme une console audio)",
-    help1Body: "<strong>1. Entrée</strong> (bus 1..64 carte son / Dante, zéro sortie audio = zéro larsen) → <strong>2. Prétraitement</strong> (gain, coupe-bas HPF, noise gate) → <strong>3. Analyses</strong> (1 à 6, cochables & mémorisées par Cue) → <strong>4. Conditionnement Learn</strong> → <strong>5. Envoi OSC</strong> (anti-saturation UDP).",
+    help1Title: "16 tranches d'analyse ← jusqu'à 128 entrées physiques (Patch & Flux)",
+    help1Body: "• <strong>Capacité d'analyse vs Entrées matérielles</strong> : le moteur dispose de <strong>16 tranches de traitement simultanées</strong> (Tranches 1 à 16), mais dans <strong>⚙ Audio &amp; Réseau</strong> vous pouvez ouvrir jusqu'à <strong>128 entrées physiques</strong> (ex. 18 sur une RME Fireface UCX, 64 sur Dante Virtual Soundcard).<br/>• <strong>Patch libre</strong> : dans l'étape <strong>1. Entrée Audio</strong>, n'importe quelle tranche peut écouter n'importe quelle entrée physique (ex. <code>Tranche 1 ← In 38</code>, <code>Tranche 2 ← In 51</code>) — et ce patch peut même changer de Cue en Cue !<br/>• <strong>Chaîne sérielle</strong> : <strong>1. Entrée</strong> (0 sortie audio = 0 larsen) → <strong>2. Prétraitement</strong> (gain, HPF, gate) → <strong>3. Analyses 1..7</strong> → <strong>4. Conditionnement Learn</strong> → <strong>5. Envoi OSC</strong>.",
+    helpSimTitle: "Simulation multi-tranches hors scène (16 lecteurs indépendants)",
+    helpSimBody: "• <strong>1 lecteur silencieux par tranche</strong> : chaque tranche (1 à 16) possède son <em>propre</em> lecteur audio interne totalement indépendant.<br/>• <strong>Simulation d'ensemble en parallèle</strong> : vous pouvez par exemple lancer <code>cello_pizz.wav</code> sur la <strong>Tranche 1</strong>, <code>hihat_figure.wav</code> sur la <strong>Tranche 2</strong> et <code>violin-bc.wav</code> sur la <strong>Tranche 3</strong> <em>en même temps</em> (déposez vos <code>.wav</code> / <code>.aiff</code> dans <code>audio_samples/</code> et cliquez <code>↻</code>).<br/>• <strong>Repérage visuel</strong> : l'onglet de chaque tranche en simulation affiche un badge ambre (<code>🎵 fichier</code> ou <code>🧪 Test</code>) et le menu déroulant mémorise la source propre à chaque tranche quand vous passez de l'une à l'autre. Idéal pour régler vos Cues, les méta-descripteurs d'<em>Ensemble</em> et le routage OSC avant la résidence.",
     helpSeqTitle: "Séquentiel Cuelist (façon D::Light)",
     helpSeqBody: "La Cue <strong style='color:var(--accent)'>ACTIVE (Bleu / Bleu clair)</strong> est celle actuellement sur scène ; la Cue <strong style='color:var(--amber)'>NEXT (Jaune)</strong> est prête à partir.<br/>• <strong>▶ GO</strong> (<code>Espace</code>) : passe à la Cue jaune avec son temps de fade.<br/>• <strong>◀ GO-BACK</strong> (<code>Shift+Espace</code>) : revient à la Cue précédente en <em>fade inversé</em> (durée de la Cue active).<br/>• <strong>⏮ Step - / Step + ⏭</strong> (<code>←</code> / <code>→</code>) : saut instantané sans fade (<code>0 s</code>) pour recaler rapidement.<br/>• Mode <strong>🎬 Show</strong> : affiche uniquement le séquentiel et le graphe au-dessus de la Cuelist, en verrouillant toute édition accidentelle.",
     helpOnsetTitle: "Attaques (3 algorithmes) + Bang vs Gate (1→0) vs Toggle",
@@ -571,10 +577,11 @@ window.AD_I18N = {
     conceptsMissionHtml: `
       <p>Cette suite de scripts est une <strong>station d'analyse audio temps réel et de conduite OSC</strong> conçue pour transformer des signaux sonores vivants en données propres, musicales et directement exploitables par d'autres logiciels de création ou de régie.</p>
       <ul>
-        <li><strong>1. Analyse audio dédiée (0 son en sortie)</strong> : écouter jusqu'à <strong>16 sources audio simultanées</strong> (micros, instruments, bus console Dante/AoIP ou sorties de DAW) et en extraire des descripteurs fiables normalisés <code>0.0 – 1.0</code> : volume, enveloppe, attaques/transitoires, hauteur MIDI, couleur spectrale, empreinte timbrale (MFCC/Mel) et vitesse/tempo de jeu.</li>
-        <li><strong>2. Interopérabilité entre applications (Passerelle OSC universelle)</strong> : connecter le son en direct à n'importe quelle application sur la même machine ou sur le réseau local — <strong>vidéo / scénographie</strong> (TouchDesigner, Resolume, MadMapper, Millumin), <strong>audio / synthèse</strong> (Max/MSP, Pure Data, Ableton Live, Reaper, SuperCollider), <strong>lumière &amp; conduite</strong> (D::Light, QLab, Chataigne) ou <strong>3D temps réel</strong> (Unreal, Unity) — avec protection anti-saturation UDP.</li>
-        <li><strong>3. Conduite de spectacle (Séquentiel Cuelist)</strong> : organiser les comportements d'analyse et de routage tableau par tableau (<code>GO</code>, <code>GO-BACK</code> à fades inversés, <code>Step +/-</code>, <em>Auto-Follow</em>, messages <em>One-Shot</em> et <em>Triggers audio conditionnels</em>) afin que l'interaction son ↔ image/lumière évolue proprement tout au long de la pièce.</li>
-        <li><strong>4. Outil de scène fiable &amp; autonome</strong> : le moteur SuperCollider tourne indépendamment du navigateur ; on peut ouvrir, fermer ou piloter l'interface à distance (autre ordinateur, tablette) sans jamais interrompre l'analyse, et basculer en mode <strong>🎬 Show</strong> pour verrouiller toute modification accidentelle en représentation.</li>
+        <li><strong>1. Analyse audio dédiée (0 son en sortie)</strong> : jusqu'à <strong>16 tranches de traitement simultanées</strong>, chacune librement patchable sur n'importe quelle entrée physique de votre carte son ou réseau Dante/MADI (<strong>1 à 128 entrées</strong> — ex. 18 sur Fireface UCX, 64 sur DVS : <code>Tranche 1 ← In 38</code>), pour en extraire des descripteurs normalisés <code>0.0 – 1.0</code>, des méta-descripteurs musicaux et de la classification de timbres ML.</li>
+        <li><strong>2. Simulation multi-sources hors scène</strong> : chacune des 16 tranches dispose de son propre lecteur de fichiers audio silencieux (<code>audio_samples/</code>) ou générateur interne, jouables <strong>en parallèle</strong> pour préparer un spectacle, tester un ensemble multi-instruments et régler les Cues sans carte son.</li>
+        <li><strong>3. Interopérabilité entre applications (Passerelle OSC universelle)</strong> : connecter le son en direct à n'importe quelle application sur la même machine ou sur le réseau local — <strong>vidéo / scénographie</strong> (TouchDesigner, Resolume, MadMapper, Millumin), <strong>audio / synthèse</strong> (Max/MSP, Pure Data, Ableton Live, Reaper, SuperCollider), <strong>lumière &amp; conduite</strong> (D::Light, QLab, Chataigne) ou <strong>3D temps réel</strong> (Unreal, Unity) — avec protection anti-saturation UDP.</li>
+        <li><strong>4. Conduite de spectacle (Séquentiel Cuelist)</strong> : organiser les comportements d'analyse et de routage tableau par tableau (<code>GO</code>, <code>GO-BACK</code> à fades inversés, <code>Step +/-</code>, <em>Auto-Follow</em>, messages <em>One-Shot</em> et <em>Triggers audio conditionnels</em>) afin que l'interaction son ↔ image/lumière évolue proprement tout au long de la pièce.</li>
+        <li><strong>5. Outil de scène fiable &amp; autonome</strong> : le moteur SuperCollider tourne indépendamment du navigateur ; on peut ouvrir, fermer ou piloter l'interface à distance (autre ordinateur, tablette) sans jamais interrompre l'analyse, et basculer en mode <strong>🎬 Show</strong> pour verrouiller toute modification accidentelle en représentation.</li>
       </ul>`,
     conceptsCoreH3: "Concepts Fondamentaux (Architecture & DSP)",
     conceptsCoreHtml: `
@@ -704,13 +711,13 @@ window.AD_I18N = {
     tipManageStrips: "Show or collapse the 16-strip rack grid",
     stripsClickHint: "Click any strip to inspect & edit its parameters below",
     tipCollapseStage: "Collapse or expand this section (unified across all strips)",
-    tipPureAnalysis: "Selects the physical audio interface or Dante Virtual Soundcard input (1..64). Zero audio is routed to hardware outputs.",
-    tipTestSelect: "Silent internal synthetic signal or audio file (audio_samples/) for testing without a microphone",
+    tipPureAnalysis: "Selects the physical audio interface or Dante/MADI input (1..128) patched into this strip. Zero audio is routed to hardware outputs.",
+    tipTestSelect: "Independent simulation player for THIS strip (synthetic signal or audio_samples/ file). Up to 16 strips can play different audio files simultaneously!",
     tipRefreshSamples: "Refresh list of audio files in audio_samples/",
     grpTestSynth: "Synthetic test signals",
     grpTestFiles: "Audio files (audio_samples/)",
     noAudioSamplesOpt: "(Drop .wav/.aiff files in audio_samples/)",
-    tipHwBus: "Selects which physical input channel (audio interface or Dante 1..64) feeds this analysis strip.",
+    tipHwBus: "Physical input patch: selects which audio interface or Dante/MADI channel (1..18 UCX, 1..64 DVS, up to 128) feeds this strip (e.g. Strip 1 ← In 38). Recalled per Cue.",
     tipChName: "Custom label to identify this source in the console and OSC routes (e.g. Cello, Percs).",
     tipSpecBand: "Restricts spectral analysis (Centroid, Spread, Flatness, Rolloffs) to this frequency range (Hz).",
     tipOnsetLed: "Flashes immediately whenever an attack / transient is detected.",
@@ -835,7 +842,7 @@ window.AD_I18N = {
     // Strip column
     stripsTitle: "Analysis Strips",
     btnManageStrips: "+ Manage 16 Strips",
-    allStripsHint: "Enable only the strips you need (saves CPU). Each strip can patch any physical input 1..64 (Dante / audio interface).",
+    allStripsHint: "Up to 16 simultaneous analysis strips (saves CPU) — each strip can patch ANY physical input 1..128 from your audio interface / Dante (e.g. Strip 1 ← In 38) or play its own independent simulation audio file in parallel.",
     stripWord: "Strip",
     physInputPrefix: "Physical Input",
 
@@ -1106,10 +1113,14 @@ window.AD_I18N = {
     lblInDevice: "Input Audio Interface (e.g. Dante, Fireface, KT-USB)",
     optDefaultSys: "(macOS System Default)",
     optDisconnected: "(disconnected)",
-    lblNumInputs: "Accessible Physical Input Channels",
+    lblNumInputs: "Accessible Physical Input Channels (patchable into the 16 strips)",
     optIn16: "16 inputs (standard)",
+    optIn18: "18 inputs (e.g. RME Fireface UCX)",
+    optIn24: "24 inputs (interface / ADAT)",
     optIn32: "32 inputs (console / Dante 32)",
+    optIn48: "48 inputs (console / MADI)",
     optIn64: "64 inputs (Dante Virtual Soundcard 64)",
+    optIn128: "128 inputs (MADI / Dante 128)",
     lblSampleRate: "Sample Rate",
     optSrAuto: "Auto — follow audio interface (recommended, zero clock conflict)",
     optSrForce44: "44,100 Hz (force)",
@@ -1174,8 +1185,10 @@ window.AD_I18N = {
     // Modal 5: Help
     helpTitle: "Quick Guide & Plain-Language Glossary",
     helpSub: "Full documentation in <code>docs/USER_GUIDE_EN.md</code>",
-    help1Title: "Console-Strip Signal Flow",
-    help1Body: "<strong>1. Input</strong> (physical bus 1..64 / Dante, 0 audio output = 0 feedback) → <strong>2. Pre-processing</strong> (gain, HPF, noise gate) → <strong>3. Analyses</strong> (1 to 6, selectable & recalled per Cue) → <strong>4. Learn Conditioning</strong> → <strong>5. OSC Router</strong> (UDP anti-saturation).",
+    help1Title: "16 Analysis Strips ← up to 128 Physical Inputs (Patch & Signal Flow)",
+    help1Body: "• <strong>Processing Strips vs. Hardware Inputs</strong>: the engine provides <strong>16 simultaneous analysis processing strips</strong> (Strips 1–16), while in <strong>⚙ Audio &amp; Network</strong> you can open up to <strong>128 physical inputs</strong> (e.g. 18 on an RME Fireface UCX, 64 on Dante Virtual Soundcard).<br/>• <strong>Free Input Patching</strong>: in <strong>1. Audio Input</strong>, any strip can listen to any physical input channel (e.g. <code>Strip 1 ← In 38</code>, <code>Strip 2 ← In 51</code>) — and this patch can even change Cue-by-Cue!<br/>• <strong>Serial Chain</strong>: <strong>1. Input</strong> (0 audio out = 0 feedback) → <strong>2. Pre-processing</strong> (gain, HPF, gate) → <strong>3. Analyses 1..7</strong> → <strong>4. Learn Conditioning</strong> → <strong>5. OSC Router</strong>.",
+    helpSimTitle: "Multi-Strip Offline Simulation (16 Independent Players)",
+    helpSimBody: "• <strong>1 silent player per strip</strong>: each strip (1 to 16) has its <em>own</em> completely independent internal audio player.<br/>• <strong>Parallel ensemble simulation</strong>: you can play e.g. <code>cello_pizz.wav</code> on <strong>Strip 1</strong>, <code>hihat_figure.wav</code> on <strong>Strip 2</strong>, and <code>violin-bc.wav</code> on <strong>Strip 3</strong> <em>at the same time</em> (drop your <code>.wav</code> / <code>.aiff</code> files in <code>audio_samples/</code> and click <code>↻</code>).<br/>• <strong>Visual clarity</strong>: each simulated strip tab displays an amber badge (<code>🎵 filename</code> or <code>🧪 Test</code>) and the dropdown remembers each strip's own file when switching between strips. Ideal for rehearsing Cues, <em>Ensemble</em> meta-descriptors, and OSC routing before soundcheck.",
     helpSeqTitle: "D::Light-Style Sequential Cuelist",
     helpSeqBody: "The <strong style='color:var(--accent)'>ACTIVE Cue (Blue / Light Blue)</strong> is live on stage; the <strong style='color:var(--amber)'>NEXT Cue (Yellow)</strong> is queued.<br/>• <strong>▶ GO</strong> (<code>Space</code>): fades into the yellow Cue using its fadeTime.<br/>• <strong>◀ GO-BACK</strong> (<code>Shift+Space</code>): reverse-fades back to the previous Cue using the active Cue's fadeTime.<br/>• <strong>⏮ Step - / Step + ⏭</strong> (<code>←</code> / <code>→</code>): instant snap with <code>0 s</code> fade.<br/>• <strong>🎬 Show Mode</strong>: focuses strictly on the sequential Cuelist with the live graph right above it, locking out accidental edits.",
     helpOnsetTitle: "Onsets (3 Algorithms) + Bang vs Gate (1→0) vs Toggle",
@@ -1200,10 +1213,11 @@ window.AD_I18N = {
     conceptsMissionHtml: `
       <p>This script suite is a <strong>real-time audio analysis &amp; OSC show-control station</strong> designed to turn live sound into clean, musical control data ready to drive any creative or stage application.</p>
       <ul>
-        <li><strong>1. Dedicated Real-Time Audio Analysis (Zero Audio Output)</strong>: listen to up to <strong>16 simultaneous audio sources</strong> (microphones, acoustic instruments, Dante/AoIP console buses, or DAW outputs) and extract calibrated <code>0.0 – 1.0</code> descriptors: loudness, envelope, attacks/transients, MIDI pitch, spectral color, timbre fingerprint (MFCC/Mel), and playing speed/tempo.</li>
-        <li><strong>2. Inter-App Interoperability (Universal OSC Bridge)</strong>: link live sound seamlessly to any application on the same computer or across a local network — <strong>video / visuals</strong> (TouchDesigner, Resolume, MadMapper, Millumin), <strong>audio / synthesis</strong> (Max/MSP, Pure Data, Ableton Live, Reaper, SuperCollider), <strong>lighting &amp; show control</strong> (D::Light, QLab, Chataigne), or <strong>real-time 3D</strong> (Unreal, Unity) — with built-in UDP anti-saturation protection.</li>
-        <li><strong>3. Live Show Control (Sequential Cuelist)</strong>: organize analysis states and OSC routing scene by scene (<code>GO</code>, reverse-fade <code>GO-BACK</code>, instant <code>Step +/-</code>, <em>Auto-Follow</em>, <em>One-Shot</em> commands, and <em>Audio-Conditional Triggers</em>) so sound ↔ visual/lighting interactions evolve cleanly throughout a performance.</li>
-        <li><strong>4. Stage-Ready Reliability (Decoupled Headless Engine)</strong>: the SuperCollider engine runs independently from the web browser — you can open, reload, close, or remote-control the UI from another computer/tablet without ever interrupting audio analysis, and switch to <strong>🎬 Show Mode</strong> to lock out accidental edits on stage.</li>
+        <li><strong>1. Dedicated Real-Time Audio Analysis (Zero Audio Output)</strong>: up to <strong>16 simultaneous processing strips</strong>, each freely patchable to any physical channel on your audio interface or Dante/MADI network (<strong>1 to 128 inputs</strong> — e.g. 18 on Fireface UCX, 64 on DVS: <code>Strip 1 ← In 38</code>), extracting calibrated <code>0.0 – 1.0</code> descriptors, musical meta-descriptors, and real-time ML timbre classification.</li>
+        <li><strong>2. Multi-Strip Offline Simulation</strong>: each of the 16 strips has its own independent silent audio file player (<code>audio_samples/</code>) or synthetic generator, runnable <strong>in parallel</strong> to rehearse multi-instrument ensembles, Ensemble meta-descriptors, and Cues without an audio interface.</li>
+        <li><strong>3. Inter-App Interoperability (Universal OSC Bridge)</strong>: link live sound seamlessly to any application on the same computer or across a local network — <strong>video / visuals</strong> (TouchDesigner, Resolume, MadMapper, Millumin), <strong>audio / synthesis</strong> (Max/MSP, Pure Data, Ableton Live, Reaper, SuperCollider), <strong>lighting &amp; show control</strong> (D::Light, QLab, Chataigne), or <strong>real-time 3D</strong> (Unreal, Unity) — with built-in UDP anti-saturation protection.</li>
+        <li><strong>4. Live Show Control (Sequential Cuelist)</strong>: organize analysis states and OSC routing scene by scene (<code>GO</code>, reverse-fade <code>GO-BACK</code>, instant <code>Step +/-</code>, <em>Auto-Follow</em>, <em>One-Shot</em> commands, and <em>Audio-Conditional Triggers</em>) so sound ↔ visual/lighting interactions evolve cleanly throughout a performance.</li>
+        <li><strong>5. Stage-Ready Reliability (Decoupled Headless Engine)</strong>: the SuperCollider engine runs independently from the web browser — you can open, reload, close, or remote-control the UI from another computer/tablet without ever interrupting audio analysis, and switch to <strong>🎬 Show Mode</strong> to lock out accidental edits on stage.</li>
       </ul>`,
     conceptsCoreH3: "Core Concepts (Architecture & DSP)",
     conceptsCoreHtml: `

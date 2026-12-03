@@ -464,6 +464,19 @@ body.mode-show .cuelist-items {
   color: #fff;
 }
 .strip-tab .tab-in { font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
+.strip-tab .tab-sim {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+#test-mode-select.is-sim-active {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--amber) 35%, transparent);
+}
 
 .all-strips-grid {
   display: grid;

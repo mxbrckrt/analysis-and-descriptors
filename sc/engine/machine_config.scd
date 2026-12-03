@@ -129,7 +129,7 @@
 			var outDev = (a["outDevice"] ?? { "" }).asString;
 			var sr = (a["sampleRate"] ?? { 0 }).asInteger;
 			var buf = (a["hardwareBufferSize"] ?? { 0 }).asInteger;
-			var numIn = (a["numInputBusChannels"] ?? { 16 }).asInteger.clip(1, 64);
+			var numIn = (a["numInputBusChannels"] ?? { 16 }).asInteger.clip(1, 128);
 			var outs = try { ServerOptions.outDevices.asArray } { [] };
 			var resolvedOut = if (outDev.notEmpty) {
 				outDev
