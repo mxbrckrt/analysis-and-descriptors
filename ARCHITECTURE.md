@@ -1,7 +1,6 @@
 # `analysis-and-descriptors` — Architecture & Cahier des Charges
 
 > **Auteur :** Max Bruckert  
-> **Emplacement :** `/Users/max/Documents/__Taaaf/1-MaxMspPatches/Residences/analysis-and-descriptors`  
 > **Objectif :** Logiciel d'analyse audio temps réel multi-descripteurs, séquenceur de comportements par Cuelist et routeur OSC multi-destinations (vidéo, audio, lumière, contrôle de processus).
 
 ---
@@ -37,22 +36,22 @@ Ce logiciel comble le vide entre les moteurs d'analyse audio bruts (FluCoMa, IRC
 
 ---
 
-## 3. Inspirations & Références Locales
+## 3. Inspirations & Références
 
-- **Data Knot (FluCoMa / Max 9)** : `/Users/max/Documents/Max 9/Packages/Data Knot`
+- **Data Knot (FluCoMa / Rodrigo Constanzo)** :
   - Double mode d'analyse : **Continu (`RT`)** vs **Snapshot sur attaque (`Onset-Triggered`)**.
-  - Unités perceptives par défaut (`loudness` & `flatness` en dB, `centroid`/`spread`/`rolloff`/`pitch` en MIDI — cf. `misc/Misc/dk_descriptor_ranges.json`).
-  - Méta-descripteurs musicaux (`dk.speed` : speed, tempo, slope, variance, direction ; `dk.controllers` : normalized, mean, slope, variance, direction).
-  - Gate par niveau d'entrée (`@threshold`) et filtrage conditionnel (`dk.filter`).
-- **Détecteur de transitoires custom (`grainer.gendsp`)** : `/Users/max/Documents/__Taaaf/1-MaxMspPatches/Residences/SEVERAL-devs-master/GEN-patches/gendsp/grainer.gendsp`
+  - Unités perceptives par défaut (`loudness` & `flatness` en dB, `centroid`/`spread`/`rolloff`/`pitch` en MIDI).
+  - Méta-descripteurs musicaux (`speed`, tempo, slope, variance, direction ; `controllers` : normalized, mean, slope, variance, direction).
+  - Gate par niveau d'entrée et filtrage conditionnel.
+- **Détecteur de transitoires zéro-latence (portage `grainer.gendsp`)** :
   - Suiveur d'enveloppe asymétrique (`slide_attack` / `slide_decay`) avec gain d'analyse dédié (indépendant du volume audio).
   - Schmitt trigger sur seuil absolu + verrouillage **`antibis`** (lockout en ms) + porte stochastique **`proba`** (Bernoulli 0–100 %).
 
 ---
 
-## 4. Pipeline Fonctionnel (4 Couches — 16 Canaux d'Entrée)
+## 4. Pipeline Fonctionnel (4 Couches — 16 Tranches ← jusqu'à 128 Entrées Physiques)
 
-Le système gère **16 canaux audio d'entrée indépendants** (`ch 1..16`, `s.options.numInputBusChannels = 16`), avec possibilité de nommer chaque source (ex. *Violon*, *Percu*, *Bus Synth 1*, etc.) et de grouper/activer uniquement les canaux utiles par Cue pour maîtriser la charge CPU.
+Le système gère **16 tranches d'analyse indépendantes** (`ch 1..16`), chacune pouvant patcher librement **n'importe quelle entrée physique de 1 à 128** (ex. 18 entrées Fireface UCX, 64 entrées Dante Virtual Soundcard, 128 MADI) ou utiliser son propre **lecteur de simulation audio silencieux** (`audio_samples/`), avec activation sélective par Cue pour maîtriser la charge CPU.
 
 ```text
 [ Entrées Audio (16 canaux indépendants : ch1..ch16) ]
@@ -159,5 +158,5 @@ analysis-and-descriptors/
 - [x] **Étape 2 — Noyau DSP (`scsynth`)** : Pré-traitement, 3 détecteurs d'attaque (Grainer Env + `FluidAmpSlice` + `FluidOnsetSlice` avec `antibis`/`proba`), descripteurs FluCoMa en unités perceptives, mode RT + Onset snapshot.
 - [x] **Étape 3 — Conditionnement & Méta-descripteurs (`sclang`)** : Auto-calibration (*Learn*), normalisation/courbes, médian + S&H pitch, méta-descripteurs (`speed`, `mean`, `slope`, `variance`, `direction`).
 - [x] **Étape 4 — Moteur Cuelist, Séquenceur & Routeur OSC (`sclang`)** : Schéma JSON des Cues, Gates OSC, deadband, rate-limiting, fades, messages *one-shot*, triggers manuels/OSC/MIDI/timer/audio.
-- [x] **Étape 5 — Interface HTML + Bridge WebSocket↔OSC** : Protocole OSC interne documenté (`docs/osc-protocol.md`), bridge local léger, UI web réactive (Cuelist, monitoring temps réel, inspecteur de Cue).
-- [ ] **Étape 6 — Validation Live** : Tests avec sources réelles (micro/audio) vers récepteurs OSC (Max/MSP, TouchDesigner, Resolume, moniteur OSC) et ajustements ergonomiques.
+- [x] **Étape 5 — Interface HTML + Bridge WebSocket↔OSC** : Protocole OSC interne documenté (`docs/osc-protocol.md`), bridge local léger, UI web réactive (Cuelist séquentiel D::Light, monitoring temps réel, inspecteur de Cue, méta-descripteurs musicaux v2, classifieur ML de timbres optionnel, simulation 16 tranches en parallèle).
+- [x] **Étape 6 — Préparation Release & Validation Live** : Suite E2E isolée complète (53 vérifications live incluant audio réel, ML, rappel/interpolation Étapes 1–5 et simulation multi-tranches), documentation FR/EN complète, configuration machine isolée (`config/machine.example.json`) et workflow Git `main` / `dev`.

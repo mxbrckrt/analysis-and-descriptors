@@ -2,6 +2,17 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.4.3] - 2026-12-03
+### Préparation Release GitHub (`main` + `dev`), Nettoyage Dépôt & Documentation Complète
+- **Nettoyage des fichiers obsolètes & isolation de la config machine** :
+  - Suppression de l'ancien bundle cassé `dist/Analysis & Descriptors.app` et du générateur [`scripts/build_macos_app.sh`](scripts/build_macos_app.sh), ainsi que des fichiers `.DS_Store`.
+  - Ajout de [`config/machine.example.json`](config/machine.example.json) (valeurs génériques `Auto` SR/buffer) et exclusion de `config/machine.json` dans [`.gitignore`](.gitignore) afin de ne jamais pousser les réglages locaux de carte son / IP sur GitHub (et robustesse de [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) sur clone neuf sans `config/machine.json`).
+- **Documentation GitHub professionnelle** :
+  - Création de [`README.md`](README.md) (présentation, architecture, prérequis, démarrage rapide, structure du projet, tests et workflow `main`/`dev`) et [`LICENSE`](LICENSE) (MIT).
+  - Mise à jour de [`ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md), [`docs/USER_GUIDE_EN.md`](docs/USER_GUIDE_EN.md), [`docs/osc-protocol.md`](docs/osc-protocol.md) et [`docs/cuelist-schema.md`](docs/cuelist-schema.md) (suppression des chemins privés et des références à l'ancienne mini-app ; ajout des specs `hwBus 1..128`, méta-descripteurs v2 et classifieur ML).
+- **Branches Git** : renommage de `master` en `main` et création de `dev` alignée sur le même commit de référence (bascule sur `dev` pour la suite du développement).
+- Vérification : `bash -n launch.command`, `python3 -m json.tool` (tous JSON), `node --check`, audit HTML/DOM/i18n FR/EN (`I18N_DOM_HTML_AUDIT_OK`, 538 clés) et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **53/53 PASS**.
+
 ## [0.4.2] - 2026-12-03
 ### Clarification de l'Étape 5 (Destinations OSC + Messages/Routage) & Correctif Moniteur OSC
 - **Correctif clic Moniteur OSC** (`ui/web/app.js`, `index.html`) : suppression du compteur temps réel `(N)` qui mutait le texte du bouton `Moniteur OSC ▾` à chaque paquet entrant (empêchant de refermer le moniteur sans mettre en pause). Le bouton bascule désormais instantanément (`▾` / `▴`) et un bouton direct **`✕ Masquer`** a été ajouté dans le bandeau du moniteur.

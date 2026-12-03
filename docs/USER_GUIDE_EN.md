@@ -26,11 +26,10 @@ Each strip follows a classic mixing console signal flow from top to bottom (also
 
 ## 2. Launching & Quitting Cleanly
 
-- **macOS App (recommended for operators)**: run `./scripts/build_macos_app.sh` once to create `dist/Analysis & Descriptors.app`, then double-click the app — no Terminal window opens, and logs are saved to `~/Library/Logs/analysis-and-descriptors.log`.
-- **Launcher script**: double-click **`launch.command`** in the project root (or run `./launch.command` in Terminal). The engine starts with an **empty Cuelist** ready to use.
-- **Headless mode (no browser)**: `./launch.command --headless` runs only the SuperCollider engine.
-- **Clean shutdown**: click **`⏻ Quit`** in the top-right corner → cleanly terminates `scsynth`, `sclang`, and the WebSocket bridge.
-- **Language switcher**: toggle **`FR | EN`** in the top bar at any time.
+- **Single Launcher**: double-click **`launch.command`** in the project root (or run `./launch.command` in Terminal). The engine starts with an **empty Cuelist** ready to use and opens the Web UI.
+- **CLI options**: `./launch.command --no-browser` (engine + bridge without opening a browser tab) or `./launch.command --headless` (SuperCollider engine only, controlled over OSC/MIDI).
+- **Clean shutdown**: click **`⏻ Quit`** in the top-right corner (or press `Ctrl+C` in Terminal) → cleanly terminates `scsynth`, `sclang`, and the WebSocket bridge.
+- **Language & Layout**: toggle **`FR | EN`**, hide/show **`Graphs`** or **`Diagram`**, and collapse Steps `1`–`5` (`▾ / ▸`) at any time.
 
 ---
 

@@ -19,8 +19,8 @@
 				"audio" -> Dictionary[
 					"inDevice" -> "",
 					"outDevice" -> "",
-					"sampleRate" -> 48000,
-					"hardwareBufferSize" -> 512,
+					"sampleRate" -> 0,
+					"hardwareBufferSize" -> 0,
 					"numInputBusChannels" -> 16
 				],
 				"network" -> Dictionary[

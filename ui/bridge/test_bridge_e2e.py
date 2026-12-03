@@ -359,7 +359,8 @@ async def run_e2e():
 
         # 9. Test machine hardware/network scan + live OSC target override (strictly separate from Cues!)
         cfg_file = ROOT / "config" / "machine.json"
-        orig_cfg_bytes = cfg_file.read_bytes()
+        had_cfg_file = cfg_file.exists()
+        orig_cfg_bytes = cfg_file.read_bytes() if had_cfg_file else None
         tmp_cue_file = Path("/tmp/ad_e2e_cue_check.json")
         try:
             send_cmd("/ui/cmd/machine/scan", [])
@@ -401,7 +402,10 @@ async def run_e2e():
             check("loudnessDb" in saved_cal and "inMin" in saved_cal["loudnessDb"],
                   "Saved Cuelist JSON persisted Step 4 Learn calibration (channels.1.calibration)")
         finally:
-            cfg_file.write_bytes(orig_cfg_bytes)
+            if had_cfg_file and orig_cfg_bytes is not None:
+                cfg_file.write_bytes(orig_cfg_bytes)
+            elif not had_cfg_file and cfg_file.exists():
+                cfg_file.unlink()
             if tmp_cue_file.exists():
                 tmp_cue_file.unlink()
 

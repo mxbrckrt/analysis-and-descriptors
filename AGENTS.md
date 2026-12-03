@@ -51,9 +51,9 @@ Avant toute modification :
 - **SuperCollider** : `/Applications/supercollider/SuperCollider.app`
   - Binaires CLI : `/Applications/supercollider/SuperCollider.app/Contents/MacOS/sclang` et `/Applications/supercollider/SuperCollider.app/Contents/Resources/scsynth`.
 - **Extensions SuperCollider** : `~/Library/Application Support/SuperCollider/Extensions/` (destination pour **FluCoMa** et **SC3-plugins**).
-- **Références locales (lecture seule — NE PAS modifier depuis ce repo)** :
-  - Package Max *Data Knot* : `/Users/max/Documents/Max 9/Packages/Data Knot`
-  - Détecteur `grainer.gendsp` : `/Users/max/Documents/__Taaaf/1-MaxMspPatches/Residences/SEVERAL-devs-master/GEN-patches/gendsp/grainer.gendsp`
+- **Références d'inspiration (lecture seule)** :
+  - Package Max *Data Knot* (FluCoMa / Rodrigo Constanzo — conventions perceptives dB/MIDI, modes RT/Snapshot, méta-descripteurs).
+  - Détecteur de transitoires `grainer.gendsp` (suiveur d'enveloppe asymétrique + `antibis` + `proba`).
 
 ---
 

@@ -26,11 +26,10 @@ Chaque tranche suit le chemin intuitif d'une console audio, de haut en bas :
 
 ## 2. Démarrer & Quitter Proprement
 
-- **App macOS (recommandée pour les usagers)** : exécutez une fois `./scripts/build_macos_app.sh` pour générer `dist/Analysis & Descriptors.app`, puis double-cliquez sur l'application (aucune fenêtre Terminal, logs dans `~/Library/Logs/analysis-and-descriptors.log`).
-- **Lanceur script** : double-cliquez sur **`launch.command`** à la racine du projet (ou `./launch.command` dans le Terminal). Le moteur démarre sur une **Cuelist vide** prête à l'emploi.
-- **Mode sans écran** : `./launch.command --headless` lance uniquement le moteur SuperCollider.
-- **Quitter proprement** : cliquez sur **`⏻ Quitter`** en haut à droite → arrête proprement `scsynth`, `sclang` et le serveur web.
-- **Langue & Schéma** : basculez **`FR | EN`** et masquez/affichez le **`Schéma`** ou les **`Graphes`** depuis la barre supérieure.
+- **Lanceur unique** : double-cliquez sur **`launch.command`** à la racine du projet (ou exécutez `./launch.command` dans le Terminal). Le moteur démarre sur une **Cuelist vide** prête à l'emploi et ouvre l'interface web.
+- **Options CLI** : `./launch.command --no-browser` (moteur + bridge sans ouvrir le navigateur) ou `./launch.command --headless` (moteur SuperCollider uniquement, piloté par OSC/MIDI).
+- **Quitter proprement** : cliquez sur **`⏻ Quitter`** en haut à droite (ou `Ctrl+C` dans le Terminal) → arrête proprement `scsynth`, `sclang` et le bridge WebSocket.
+- **Langue & Affichage** : basculez **`FR | EN`**, masquez/affichez **`Graphes`** ou **`Schéma`**, et repliez librement les étapes `1` à `5` (`▾ / ▸`).
 
 ---
 

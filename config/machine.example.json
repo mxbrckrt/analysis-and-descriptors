@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "audio": {
+    "inDevice": "",
+    "outDevice": "",
+    "sampleRate": 0,
+    "hardwareBufferSize": 0,
+    "numInputBusChannels": 16
+  },
+  "network": {
+    "aoipInterface": "",
+    "oscInterface": "lo0",
+    "oscControlPort": 57120,
+    "uiRecvPort": 57121,
+    "uiPushPort": 57122,
+    "webHost": "127.0.0.1",
+    "webPort": 8080,
+    "broadcastEnabled": false,
+    "targetOverrides": {}
+  }
+}

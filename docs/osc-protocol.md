@@ -39,8 +39,8 @@
 | `/ui/cmd/cuelist/list` | *(aucun)* | Liste les fichiers `.json` de `cues/` et renvoie `/ui/cuelist/files`. |
 | `/ui/cmd/cuelist/clear` | *(aucun)* | Vide la Cuelist courante (`Nouveau Projet`, 0 Cue). |
 | `/ui/cmd/cue/capture_full` | `[idOrIdx]` | Mémorise l'état complet (tranches actives, analyses cochées, paramètres DSP et OSC Gates) dans la Cue. |
-| `/ui/cmd/channel/hwbus` | `[ch: int 1..16, hwIn: int 1..64]` | Assigne l'entrée physique (carte son / Dante `1..64`) de la tranche `ch`. |
-| `/ui/cmd/channel/analysis` | `[ch: int, key: str, enabled: 0\|1]` | Active/désactive une analyse (`loudness`, `onset`, `pitch`, `spectral`, `mfccMel`, `meta`) sur la tranche `ch` (bypass DSP automatique des blocs lourds). |
+| `/ui/cmd/channel/hwbus` | `[ch: int 1..16, hwIn: int 1..128]` | Assigne l'entrée physique (carte son / Dante / MADI `1..128`) de la tranche `ch`. |
+| `/ui/cmd/channel/analysis` | `[ch: int, key: str, enabled: 0\|1]` | Active/désactive une analyse (`loudness`, `onset`, `pitch`, `spectral`, `mfccMel`, `meta`, `ml`) sur la tranche `ch` (bypass DSP automatique des blocs lourds ; `ml` active `mfccMel` + `spectral`). |
 | `/ui/cmd/gate` | `[routeId: str, open: int 0\|1]` | Ouvre/ferme instantanément un **OSC Gate** (0 ms, DSP chaud). |
 | `/ui/cmd/route/range` | `[routeId: str, outMin: float, outMax: float]` | Met à jour la plage de sortie d'une route OSC. |
 | `/ui/cmd/target/enable` | `[targetId: str, enabled: int 0\|1]` | Active/désactive une destination OSC externe. |
@@ -72,6 +72,15 @@
 | `/ui/cmd/machine/scan` | *(aucun)* | Scanne les périphériques CoreAudio (`inDevices`/`outDevices`) et interfaces réseau macOS, renvoie `/ui/machine/info`. |
 | `/ui/cmd/machine/apply_audio` | `[jsonStr: str]` | Sauve la section `audio` dans `config/machine.json` (hors Cues) et redémarre proprement `scsynth` en restaurant la Cue active. |
 | `/ui/cmd/machine/apply_network` | `[jsonStr: str]` | Sauve la section `network` dans `config/machine.json` (hors Cues) et applique à chaud les overrides IP/ports OSC sans coupure audio. |
+| `/ui/cmd/ml/get` | `[ch: int 1..16]` | Demande l'état du classifieur ML de la tranche (`/ui/ml/state`). |
+| `/ui/cmd/ml/add_class` | `[ch: int, name?: str]` | Ajoute une classe de timbre/mode de jeu (2 à 6 classes max). |
+| `/ui/cmd/ml/rename` | `[ch: int, classIdx: int, name: str]` | Renomme une classe ML. |
+| `/ui/cmd/ml/remove_class` | `[ch: int, classIdx: int]` | Supprime une classe ML (minimum 2 conservées). |
+| `/ui/cmd/ml/clear_class` | `[ch: int, classIdx: int]` | Efface les trames enregistrées pour une classe ML. |
+| `/ui/cmd/ml/rec` | `[ch: int, classIdxOrNeg1: int]` | Démarre (`>= 0`) ou arrête (`-1`) la collecte d'exemples sur une classe. |
+| `/ui/cmd/ml/train` | `[ch: int]` | Entraîne le modèle k-NN pondéré RBF (17-D : 13 MFCC + 4 Spectral). |
+| `/ui/cmd/ml/config` | `[ch: int, jsonPatch: str]` | Règle `minLoudDb`, `smoothFrames` et `kNeighbors`. |
+| `/ui/cmd/ml/reset` | `[ch: int]` | Réinitialise le classifieur ML de la tranche. |
 
 ---
 
@@ -91,5 +100,8 @@
 | `/ui/cuelist/files` | Sur `/sync` + `/cuelist/list` | `[jsonArray: str]` | Liste triée des fichiers `.json` disponibles dans `cues/`. |
 | `/ui/telem/udp` | 2 Hz | `[totalMsgPerSec: int, perTargetJson: str]` | Débit UDP OSC sortant temps réel total et par destination. |
 | `/ui/telem/fade` | 30 Hz pendant fade | `[cueIdx: int, progress01: float]` | Progression `0.0..1.0` du fade en cours sur la Cue active. |
-| `/ui/cond/state` | Sur `/sync`, `/focus`, `/cond/*`, Learn | `[ch: int, jsonStr: str]` | Calibration `[inMin, inMax]`, courbes, lissage, médian et seuil S&H Pitch du canal `ch`. |
+| `/ui/cond/state` | Sur `/sync`, `/focus`, `/cond/*`, Learn | `[ch: int, jsonStr: str]` | Calibration `[inMin, inMax]`, courbes, lissage, médian, seuil S&H Pitch et réglages `metaCfg` du canal `ch`. |
+| `/ui/telem/meta` | 15 Hz (si `meta` ON) | `[ch, musicalEnergy, phraseActive, phraseDuration, silenceDuration, dutyCycle, rhythmicRegularity, melodicContour, pitchRange, pitchStability, tonality, timbreFlux, ensembleVoices, ensembleEnergy, ensembleDensity, activeCount]` | Méta-descripteurs musicaux & d'ensemble en temps réel. |
+| `/ui/ml/state` | Sur `/sync`, `/focus`, `/ml/*` | `[ch: int, jsonStr: str]` | Classes nommées, compteurs de trames, statut `trained`, `recordingClassIdx` et hyperparamètres ML du canal `ch`. |
+| `/ui/telem/ml` | 15 Hz (si `ml` ON) | `[ch, trained, classIdx, className, conf, p0..p5]` | Classe gagnante, confiance et probabilités continues temps réel. |
 | `/ui/system/goodbye` | Sur `/system/shutdown` | `[message: str]` | Confirme à l'UI l'arrêt propre du moteur et du bridge. |

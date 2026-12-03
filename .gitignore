@@ -16,6 +16,9 @@ tmp/
 .cache/
 dist/
 
+# Machine-local audio/network hardware config (see config/machine.example.json)
+config/machine.json
+
 # Node / Python (for HTML UI bridge if used)
 node_modules/
 __pycache__/

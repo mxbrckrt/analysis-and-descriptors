@@ -52,8 +52,10 @@ Tout fichier `.json` dans `cues/` doit inclure `"schemaVersion": 1` à la racine
 - `source` :
   - Descripteurs conditionnés : `loudnessDb`, `truePeakDb`, `loudnessDeriv`, `grainerEnv`, `rmsDb`, `peakDb`, `gateOpen`, `pitchMidi`, `pitchHz`, `pitchConf`, `centroid`, `spread`, `skewness`, `kurtosis`, `rolloffLow`, `rolloffMid`, `rolloffHigh`, `flatness`, `crest`, `novelty`, `centroidDeriv`, `flatnessDeriv`.
   - Vecteurs : `mfcc` (13), `mel` (16).
-  - Méta-descripteurs `speed` : `onsetDensity`, `speed`, `tempoBpm`, `tempoNorm`, `speedSlope`, `speedVariance`, `speedDirection`, `timeSinceOnset`.
+  - Méta-descripteurs `speed` & musicaux v2 : `onsetDensity`, `speed`, `tempoBpm`, `tempoNorm`, `speedSlope`, `speedVariance`, `speedDirection`, `timeSinceOnset`, `musicalEnergy`, `phraseActive`, `phraseDuration`, `silenceDuration`, `dutyCycle`, `rhythmicRegularity`, `melodicContour`, `pitchRange`, `pitchStability`, `tonality`, `timbreFlux`.
+  - Méta-descripteurs d'ensemble : `ensembleVoices`, `ensembleEnergy`, `ensembleDensity`.
   - Méta-descripteurs `controllers` : `<ctrl>_normalized`, `<ctrl>_mean`, `<ctrl>_slope`, `<ctrl>_variance`, `<ctrl>_direction` (défaut `loudness_*` et `centroid_*`).
+  - Classification de timbres ML : `mlClass` (index `0..N-1`), `mlConf` (`0..1`), `mlProbs` (vecteur), `mlProb0`..`mlProb5`.
   - Événements : `onset` (`[1]`) ou `onset_detail` (`[1, loudnessDb, grainerEnv]`).
 - `gate` : **OSC Gate** booléen (instantané, zéro latence de réveil, le DSP reste chaud).
 - `raw` : `false` (défaut : valeur conditionnée `0..1` rescalée sur `[outMin, outMax]`) ou `true` (unité perceptive brute dB/MIDI).
@@ -110,7 +112,8 @@ Tout fichier `.json` dans `cues/` doit inclure `"schemaVersion": 1` à la racine
 }
 ```
 
-- **Interpolation (`fadeTime`)** : les paramètres numériques de `routeOverrides` (`outMin`/`outMax`), `dspParams` (seuils, gains, `antibisMs`…) et `conditioningOverrides` (`smoothAttackMs`/`smoothReleaseMs`, plages…) sont interpolés linéairement à 30 Hz. Les paramètres discrets (`onsetMode`, `curve`, `gates`, `dsp`, `oneShots`) s'appliquent instantanément au rappel.
+- **Persistance par canal (`channels["1".."16"]`)** : chaque canal peut sauvegarder `name`, `active`, `hwBus`, `pitchConfThresh`, `calibration` (bornes `inMin/inMax`, courbes, médian et lissage issus de *Learn*), `metaCfg` (fenêtres, slew, seuil/maintien de phrasé) et `mlModel` (classes nommées + exemplaires compacts 17-D ré-entraînés automatiquement au chargement).
+- **Rappel & Interpolation par Cue (`fadeTime`)** : chaque Cue capture les Étapes 1 à 5 (`dsp.activeChannels`, `dsp.hwBuses`, `dsp.analyses`, `dsp.blocks`, `dspParams`, `conditioningOverrides`, `metaOverrides`, `gates`, `routeOverrides`, `oneShots`, `audioTriggers`). Les paramètres numériques sont interpolés linéairement à 30 Hz sur `fadeTime` ; les paramètres discrets (`onsetMode`, `curve`, `gates`, `dsp`, `oneShots`) s'appliquent instantanément au rappel.
 
 ## 5. Commandes OSC Externes du Séquenceur
 
