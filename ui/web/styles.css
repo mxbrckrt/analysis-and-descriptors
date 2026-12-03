@@ -1695,3 +1695,25 @@ body.mode-show .cue-row-btns .btn-xs { padding: 5px 12px; font-size: 12px; }
   border-bottom: 1px solid rgba(128, 145, 175, 0.12);
 }
 .osc-cnt { color: var(--muted); text-align: right; font-size: 9.5px; }
+
+/* INSTANT FLOATING BILINGUAL HELP TOOLTIPS (FR / EN) */
+label[data-i18n-title] > span:first-child {
+  text-decoration: underline dotted rgba(139, 155, 180, 0.55);
+  text-underline-offset: 2px;
+  cursor: help;
+}
+.ad-tooltip {
+  position: fixed;
+  z-index: 9999;
+  max-width: 340px;
+  padding: 8px 11px;
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58);
+  font-size: 11.5px;
+  line-height: 1.48;
+  pointer-events: none;
+  white-space: normal;
+}

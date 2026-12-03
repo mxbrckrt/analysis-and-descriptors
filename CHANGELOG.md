@@ -2,6 +2,12 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.2.9] - 2026-12-03
+### Bulles d'Aide Pédagogiques Instantanées (FR & EN) sur Tous les Paramètres de Contrôle
+- **Bulles d'aide flottantes instantanées (`#ad-tooltip`)** (`ui/web/index.html`, `styles.css`, `app.js`) : remplacement du tooltip natif lent par une bulle thématisée réactive (~140 ms, repositionnée automatiquement dans l'écran) + soulignement pointillé subtil sur chaque libellé de paramètre documenté.
+- **Couverture complète FR & EN en langage clair** (`ui/web/i18n.js`, `index.html`) : ajout et enrichissement de plus de 65 bulles d'aide détaillées sur tous les paramètres de contrôle (Étapes 1 à 5 + modales Route/Destination) — notamment *Hystérésis Gate* et *Hystérésis de réarmement*, *Fast/Slow Ramp*, *Plancher Floor*, *Métriques spectrales*, *Filter Size*, *Min Slice*, *Frame Delta*, *Antibis*, *Probabilité*, *Délai Snapshot*, *Seuil S&H Pitch*, *MFCC c1..c13 vs c0..c12*, *Courbes*, *Filtre médian*, *Lissage Attaque/Relâchement*, *Bang/Gate/Toggle*, *Plafond Hz* et *Deadband*.
+- Vérification : `node --check` + audit i18n FR/EN & DOM (`I18N_AND_DOM_AUDIT_OK`).
+
 ## [0.2.8] - 2026-12-03
 ### Correctif Lecture `audio_samples/` + Modèle Natif `SC Pitch` (Autocorrélation + Médian 7) & `FluidPitch` 2048
 - **Correctif dossier `audio_samples/`** (`sc/engine/ui_server.scd`) : `~samplesDir` ne dépend plus de `thisProcess.nowExecutingPath` (qui valait `nil` dans la `Routine` de démarrage de `sc/main.scd`), mais est dérivé de `~cuesDir.dirname +/+ "audio_samples"`. Les fichiers `.wav`/`.aiff` déposés dans `audio_samples/` sont désormais détectés immédiatement au démarrage et sur `↻`.

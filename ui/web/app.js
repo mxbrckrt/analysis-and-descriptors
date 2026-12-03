@@ -218,7 +218,9 @@
       el.innerHTML = t(el.dataset.i18nHtml);
     });
     document.querySelectorAll("[data-i18n-title]").forEach((el) => {
-      el.title = t(el.dataset.i18nTitle);
+      const txt = t(el.dataset.i18nTitle);
+      el.dataset.tooltip = txt;
+      el.removeAttribute("title");
     });
     document.querySelectorAll("[data-i18n-label]").forEach((el) => {
       el.label = t(el.dataset.i18nLabel);
@@ -1914,6 +1916,50 @@
         $("btn-toggle-graphs").innerHTML = state.graphsVisible ? t("graphsOn") : t("graphsOff");
       }
     };
+
+    // Instant floating bilingual help tooltip for every control with [data-tooltip]
+    const tipEl = $("ad-tooltip");
+    let tipTimer = null;
+    let tipTarget = null;
+    const hideTip = () => {
+      if (tipTimer) { clearTimeout(tipTimer); tipTimer = null; }
+      tipTarget = null;
+      if (tipEl) tipEl.classList.add("hidden");
+    };
+    const placeTip = (x, y) => {
+      if (!tipEl || tipEl.classList.contains("hidden")) return;
+      const pad = 12;
+      const rect = tipEl.getBoundingClientRect();
+      let left = x + 14;
+      let top = y + 16;
+      if (left + rect.width + pad > window.innerWidth) left = Math.max(pad, x - rect.width - 14);
+      if (top + rect.height + pad > window.innerHeight) top = Math.max(pad, y - rect.height - 14);
+      tipEl.style.left = `${left}px`;
+      tipEl.style.top = `${top}px`;
+    };
+    document.addEventListener("mouseover", (e) => {
+      const host = e.target.closest("[data-tooltip]");
+      if (!host) { hideTip(); return; }
+      if (host === tipTarget) return;
+      hideTip();
+      tipTarget = host;
+      const txt = host.dataset.tooltip;
+      if (!txt || !tipEl) return;
+      const mx = e.clientX, my = e.clientY;
+      tipTimer = setTimeout(() => {
+        tipEl.textContent = txt;
+        tipEl.classList.remove("hidden");
+        placeTip(mx, my);
+      }, 140);
+    });
+    document.addEventListener("mousemove", (e) => {
+      if (tipTarget && tipEl && !tipEl.classList.contains("hidden")) placeTip(e.clientX, e.clientY);
+    });
+    document.addEventListener("mouseout", (e) => {
+      if (tipTarget && (!e.relatedTarget || !tipTarget.contains(e.relatedTarget))) hideTip();
+    });
+    document.addEventListener("pointerdown", hideTip);
+    window.addEventListener("scroll", hideTip, true);
 
     // Workspace Mode switcher (Edit vs Show, persisted in localStorage)
     const applyWorkspaceMode = (mode) => {

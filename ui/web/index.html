@@ -294,11 +294,11 @@
             </div>
 
             <div class="input-row">
-              <label class="field-compact">
+              <label class="field-compact" data-i18n-title="tipHwBus">
                 <span>Entrée physique (carte / Dante)</span>
                 <select id="focus-hwbus"></select>
               </label>
-              <label class="field-compact">
+              <label class="field-compact" data-i18n-title="tipChName">
                 <span>Nom de la source</span>
                 <input type="text" id="focus-ch-name" placeholder="Ex. Violon, Percu, Bus Synth…" />
               </label>
@@ -340,7 +340,7 @@
               </label>
             </div>
             <div id="adv-preproc" class="adv-subgrid hidden">
-              <label class="checkbox-label">
+              <label class="checkbox-label" data-i18n-title="tipHpfBypass">
                 <input type="checkbox" id="param-hpfBypass" />
                 <span data-i18n="lblHpfBypass">Bypass Coupe-bas (HPF OFF)</span>
               </label>
@@ -397,15 +397,15 @@
                 </div>
                 <div class="abox-doc">Mesure la puissance sonore perçue (FluCoMa <code>FluidLoudness</code> en dB) et sa dynamique. Utile pour piloter une opacité, une intensité lumineuse ou une taille.</div>
                 <div class="abox-params hidden" id="params-loudness">
-                  <label>
+                  <label data-i18n-title="tipSmoothAtt">
                     <span><span data-i18n="lblSmoothAtt">Lissage Attaque</span> (<em id="val-cond-loud-att">10</em> ms)</span>
                     <input type="range" id="qcond-loudnessDb-smoothAttackMs" min="0" max="500" step="2" value="10" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipSmoothRel">
                     <span><span data-i18n="lblSmoothRel">Lissage Relâchement</span> (<em id="val-cond-loud-rel">80</em> ms)</span>
                     <input type="range" id="qcond-loudnessDb-smoothReleaseMs" min="0" max="2000" step="5" value="80" />
                   </label>
-                  <label class="full-span">
+                  <label class="full-span" data-i18n-title="tipReplyRate">
                     <span><span data-i18n="lblReplyRate">Cadence d'analyse DSP</span> (<em id="val-replyRate">50</em> Hz)</span>
                     <input type="range" id="param-replyRate" min="10" max="100" step="5" value="50" />
                   </label>
@@ -423,7 +423,7 @@
                 </div>
                 <div class="abox-doc">Détecte les transitoires / frappes / changements de note et envoie une impulsion OSC immédiate (hors rate-limiter).</div>
                 <div class="abox-params" id="params-onset">
-                  <label class="full-span">
+                  <label class="full-span" data-i18n-title="tipOnsetAlgo">
                     <span data-i18n="lblOnsetAlgo">Type de détecteur</span>
                     <select id="param-onsetMode">
                       <option value="0">Enveloppe &amp; Transitoires (Zéro-latence) — suiveur rapide + seuil, idéal percussions/attaques nettes</option>
@@ -441,11 +441,11 @@
                     <span><span data-i18n="lblSlideDec">Decay env.</span> (<em id="val-slideDecayMs">50</em> ms)</span>
                     <input type="range" id="param-slideDecayMs" min="1" max="2000" step="2" value="50" />
                   </label>
-                  <label class="onset-m0">
+                  <label class="onset-m0" data-i18n-title="tipEnvSens">
                     <span><span data-i18n="lblEnvSens">Sensibilité env.</span> (<em id="val-grainerGain">4.0</em>×)</span>
                     <input type="range" id="param-grainerGain" min="1" max="10" step="0.2" value="4" />
                   </label>
-                  <label class="onset-m0">
+                  <label class="onset-m0" data-i18n-title="tipEnvThresh">
                     <span><span data-i18n="lblEnvThresh">Seuil transitoire</span> (<em id="val-grainerThresh">40</em> %)</span>
                     <input type="range" id="param-grainerThresh" min="1" max="100" step="1" value="40" />
                   </label>
@@ -489,7 +489,7 @@
                   </label>
 
                   <!-- Mode 2: FluidOnsetSlice (Spectral) -->
-                  <label class="onset-m2 hidden full-span">
+                  <label class="onset-m2 hidden full-span" data-i18n-title="tipOnsetMetric">
                     <span data-i18n="lblOnsetMetric">Métrique spectrale FluCoMa</span>
                     <select id="param-onsetMetric">
                       <option value="0">0 — Energy</option>
@@ -504,7 +504,7 @@
                       <option value="9">9 — Rectified Complex Domain</option>
                     </select>
                   </label>
-                  <label class="onset-m2 hidden">
+                  <label class="onset-m2 hidden" data-i18n-title="tipSpecThresh">
                     <span><span data-i18n="lblSpecThresh">Seuil spectral</span> (<em id="val-specThresh">0.50</em>)</span>
                     <input type="range" id="param-specThresh" min="0.05" max="3.0" step="0.05" value="0.5" />
                   </label>
@@ -522,15 +522,15 @@
                   </label>
 
                   <!-- Shared onset controls -->
-                  <label>
+                  <label data-i18n-title="tipAntibis">
                     <span><span data-i18n="lblAntibis">Antibis / Verrouillage</span> (<em id="val-antibisMs">150</em> ms)</span>
                     <input type="range" id="param-antibisMs" min="0" max="2000" step="10" value="150" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipProba">
                     <span><span data-i18n="lblProba">Probabilité d'envoi</span> (<em id="val-proba">100</em> %)</span>
                     <input type="range" id="param-proba" min="0" max="100" step="1" value="100" />
                   </label>
-                  <label class="checkbox-label full-span">
+                  <label class="checkbox-label full-span" data-i18n-title="tipOnsetUseGate">
                     <input type="checkbox" id="param-onsetUseGate" />
                     <span data-i18n="lblOnsetUseGate">Masquer les attaques quand le Noise Gate est fermé</span>
                   </label>
@@ -551,7 +551,7 @@
                 </div>
                 <div class="abox-doc">Suit la hauteur musicale (<code>FluidPitch</code>) avec filtre médian anti-saut d'octave et maintien sur silence (Sample &amp; Hold). Désactiver libère du CPU.</div>
                 <div class="abox-params hidden" id="params-pitch">
-                  <label class="full-span">
+                  <label class="full-span" data-i18n-title="tipPitchAlgo">
                     <span data-i18n="lblPitchAlgo">Modèle de suivi de hauteur</span>
                     <select id="param-pitchAlgo">
                       <option value="3" data-i18n="optPitchSc">SC Pitch (Autocorrélation + Médian 7 — très stable)</option>
@@ -560,27 +560,27 @@
                       <option value="0">FluidPitch : Cepstrum</option>
                     </select>
                   </label>
-                  <label>
+                  <label data-i18n-title="tipPitchMin">
                     <span><span data-i18n="lblFreqMin">Fréq. Min</span> (<em id="val-pitchMinFreq">20</em> Hz)</span>
                     <input type="range" id="param-pitchMinFreq" min="20" max="1000" step="5" value="20" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipPitchMax">
                     <span><span data-i18n="lblFreqMax">Fréq. Max</span> (<em id="val-pitchMaxFreq">10000</em> Hz)</span>
                     <input type="range" id="param-pitchMaxFreq" min="200" max="12000" step="50" value="10000" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipSnapDelay">
                     <span><span data-i18n="lblSnapDelay">Délai Snapshot</span> (<em id="val-snapshotDelayMs">15</em> ms)</span>
                     <input type="range" id="param-snapshotDelayMs" min="0" max="150" step="1" value="15" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipPitchConf">
                     <span><span data-i18n="condPitchConfLbl">Seuil S&amp;H Pitch</span> (<em id="val-qcond-pitchConf">0.65</em>)</span>
                     <input type="range" id="qcond-pitchConf" min="0" max="1" step="0.05" value="0.65" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipSmoothAtt">
                     <span><span data-i18n="lblSmoothAtt">Lissage Attaque</span> (<em id="val-cond-pitch-att">8</em> ms)</span>
                     <input type="range" id="qcond-pitchMidi-smoothAttackMs" min="0" max="300" step="2" value="8" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipSmoothRel">
                     <span><span data-i18n="lblSmoothRel">Lissage Relâchement</span> (<em id="val-cond-pitch-rel">25</em> ms)</span>
                     <input type="range" id="qcond-pitchMidi-smoothReleaseMs" min="0" max="1000" step="5" value="25" />
                   </label>
@@ -610,7 +610,7 @@
                     • <code>Crest</code> : saillance du pic dominant par rapport à la moyenne du spectre.<br/>
                     • <code>Novelty</code> : détecte un changement brusque de couleur/timbre selon l'algorithme choisi ci-dessous.
                   </div>
-                  <label class="full-span">
+                  <label class="full-span" data-i18n-title="tipNovAlgo">
                     <span data-i18n="lblNovAlgo">Algorithme FluidNoveltyFeature</span>
                     <select id="param-noveltyAlgo">
                       <option value="0" data-i18n="optNovSpec">0 — Spectrum (défaut — changements d'énergie spectrale)</option>
@@ -628,11 +628,11 @@
                     <span><span data-i18n="lblBandMax">Bande Max</span> (<em id="val-specMaxFreq">20000</em> Hz)</span>
                     <input type="range" id="param-specMaxFreq" min="500" max="20000" step="100" value="20000" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipSmoothAtt">
                     <span><span data-i18n="lblSmoothAtt">Lissage Attaque</span> (<em id="val-cond-cent-att">10</em> ms)</span>
                     <input type="range" id="qcond-centroid-smoothAttackMs" min="0" max="500" step="2" value="10" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipSmoothRel">
                     <span><span data-i18n="lblSmoothRel">Lissage Relâchement</span> (<em id="val-cond-cent-rel">80</em> ms)</span>
                     <input type="range" id="qcond-centroid-smoothReleaseMs" min="0" max="2000" step="5" value="80" />
                   </label>
@@ -658,22 +658,22 @@
                     • <code>16 Bandes Mel</code> : comme un égaliseur 16 bandes (du grave à l'aigu) adapté à l'oreille humaine — idéal pour animer 16 barres, lumières ou zones vidéo.<br/>
                     • <code>13 MFCC</code> : l'<strong>empreinte de timbre</strong> (ex. différence entre un « A » et un « I », ou entre un son doux et métallique), indépendamment du volume et de la note. <code>c1..c13</code> ignore le volume (recommandé) ; <code>c0..c12</code> inclut l'énergie globale.
                   </div>
-                  <label>
+                  <label data-i18n-title="tipMfccBand">
                     <span><span data-i18n="lblBandMin">Bande Min</span> (<em id="val-mfccMinFreq">20</em> Hz)</span>
                     <input type="range" id="param-mfccMinFreq" min="20" max="2000" step="10" value="20" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipMfccBand">
                     <span><span data-i18n="lblBandMax">Bande Max</span> (<em id="val-mfccMaxFreq">20000</em> Hz)</span>
                     <input type="range" id="param-mfccMaxFreq" min="1000" max="20000" step="100" value="20000" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipMfccStart">
                     <span data-i18n="lblMfccStart">1er coefficient MFCC</span>
                     <select id="param-mfccStartCoeff">
                       <option value="1" data-i18n="optMfccC1">c1..c13 (timbre pur, sans énergie c0)</option>
                       <option value="0" data-i18n="optMfccC0">c0..c12 (inclut l'énergie globale c0)</option>
                     </select>
                   </label>
-                  <label>
+                  <label data-i18n-title="tipMelScale">
                     <span data-i18n="lblMelScale">Échelle Bandes Mel</span>
                     <select id="param-melScale">
                       <option value="0" data-i18n="optMelLin">Linéaire (0..1)</option>
@@ -765,7 +765,7 @@
                   <span class="cond-range-pill" id="cond-range-ro">[-80.0 .. 0.0]</span>
                 </div>
                 <div class="cond-grid">
-                  <label>
+                  <label data-i18n-title="tipCondCurve">
                     <span data-i18n="condCurveLbl">Courbe</span>
                     <select id="cond-curve">
                       <option value="lin" data-i18n="optCurveLin">Linéaire (lin)</option>
@@ -774,7 +774,7 @@
                       <option value="inv" data-i18n="optCurveInv">Inversée (inv)</option>
                     </select>
                   </label>
-                  <label>
+                  <label data-i18n-title="tipCondMedian">
                     <span data-i18n="condMedianLbl">Filtre médian</span>
                     <select id="cond-median">
                       <option value="1">1 (OFF)</option>
@@ -783,19 +783,19 @@
                       <option value="7">7 frames</option>
                     </select>
                   </label>
-                  <label>
+                  <label data-i18n-title="tipSmoothAtt">
                     <span><span data-i18n="condAttackLbl">Lissage attaque</span> (<em id="val-cond-attack">10</em> ms)</span>
                     <input type="range" id="cond-attack" min="0" max="500" step="2" value="10" />
                   </label>
-                  <label>
+                  <label data-i18n-title="tipSmoothRel">
                     <span><span data-i18n="condReleaseLbl">Lissage relâchement</span> (<em id="val-cond-release">80</em> ms)</span>
                     <input type="range" id="cond-release" min="0" max="2000" step="5" value="80" />
                   </label>
-                  <label class="checkbox-label">
+                  <label class="checkbox-label" data-i18n-title="tipCondInvert">
                     <input type="checkbox" id="cond-invert" />
                     <span data-i18n="condInvertLbl">Inverser sortie (1 - x)</span>
                   </label>
-                  <label>
+                  <label data-i18n-title="tipPitchConf">
                     <span><span data-i18n="condPitchConfLbl">Seuil S&amp;H Pitch</span> (<em id="val-cond-pitchConf">0.65</em>)</span>
                     <input type="range" id="cond-pitchConf" min="0" max="1" step="0.05" value="0.65" />
                   </label>
@@ -1040,7 +1040,7 @@
                 </optgroup>
               </select>
             </label>
-            <label>
+            <label data-i18n-title="tipRtMode">
               <span data-i18n="lblRtMode">Mode d'envoi</span>
               <select id="rt-mode">
                 <option value="rt" data-i18n="optModeRt">Continu (rate-limité + deadband)</option>
@@ -1051,7 +1051,7 @@
           </div>
 
           <div id="rt-onset-opts" class="setup-grid hidden">
-            <label>
+            <label data-i18n-title="tipOnsetBeh">
               <span data-i18n="lblOnsetBeh">Comportement de l'attaque (Onset)</span>
               <select id="rt-onsetBehavior">
                 <option value="bang" data-i18n="optBehBang">Bang unique (envoie 1 — idéal Max, QLab, séquenceurs)</option>
@@ -1059,7 +1059,7 @@
                 <option value="toggle" data-i18n="optBehToggle">Toggle (alterne 1 / 0 à chaque attaque)</option>
               </select>
             </label>
-            <label id="rt-pulseMs-wrap" class="hidden">
+            <label id="rt-pulseMs-wrap" class="hidden" data-i18n-title="tipPulseMs">
               <span data-i18n="lblPulseMs">Durée Gate 1 → 0 (ms)</span>
               <input type="number" id="rt-pulseMs" min="10" max="2000" step="10" value="50" />
             </label>
@@ -1071,22 +1071,22 @@
           </label>
 
           <div class="setup-grid">
-            <label>
+            <label data-i18n-title="tipRtMin">
               <span data-i18n="lblRtMin">Sortie Min</span>
               <input type="number" id="rt-outMin" step="0.05" value="0" />
             </label>
-            <label>
+            <label data-i18n-title="tipRtMax">
               <span data-i18n="lblRtMax">Sortie Max</span>
               <input type="number" id="rt-outMax" step="0.05" value="1" />
             </label>
           </div>
 
           <div class="setup-grid">
-            <label class="checkbox-label">
+            <label class="checkbox-label" data-i18n-title="tipRtRaw">
               <input type="checkbox" id="rt-raw" />
               <span data-i18n="lblRtRaw">Unité brute (dB / MIDI / Hz)</span>
             </label>
-            <label class="checkbox-label">
+            <label class="checkbox-label" data-i18n-title="tipRtGate">
               <input type="checkbox" id="rt-gate" checked />
               <span data-i18n="lblRtGate">OSC Gate ouvert</span>
             </label>
@@ -1142,11 +1142,11 @@
               <span data-i18n="lblTgPort">Port UDP</span>
               <input type="number" id="tg-port" min="1" max="65535" value="7000" />
             </label>
-            <label>
+            <label data-i18n-title="tipTgRate">
               <span data-i18n="lblTgRate">Plafond anti-saturation (Hz max / route)</span>
               <input type="number" id="tg-rate" min="1" max="200" value="60" />
             </label>
-            <label>
+            <label data-i18n-title="tipTgDeadband">
               <span data-i18n="lblTgDeadband">Deadband (ignore variations &lt; seuil)</span>
               <input type="number" id="tg-deadband" min="0" max="1" step="0.001" value="0.002" />
             </label>
@@ -1334,6 +1334,7 @@
     </div>
 
     <div id="toast-container" class="toast-container"></div>
+    <div id="ad-tooltip" class="ad-tooltip hidden" role="tooltip"></div>
   </div>
 
   <script src="/i18n.js"></script>
