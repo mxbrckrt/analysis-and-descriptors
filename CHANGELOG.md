@@ -10,6 +10,7 @@ Toutes les évolutions notables de ce projet sont documentées ici.
   - **Destinations OSC (Machines & Applis)** : sous-titre explicatif (*Activez ON/OFF, ajoutez ou éditez ✎*), bouton `+ Destination OSC`, puces normalisées `[ON/OFF] Nom [Preset] IP:Port [✎]`.
   - **Messages & Routage OSC** : sous-titre explicatif (*Ouvrez/fermez ON/OFF = OSC Gate instantané, ajoutez ou éditez ✎*), bouton `+ Message / Route OSC`, liste des routes alignée sur la même grammaire `[ON/OFF] Adresse [✎]`.
   - Statistiques UDP déplacées discrètement en bas du tiroir Moniteur OSC (et toujours visibles dans la pilule `UDP XX msg/s` du bandeau).
+- **Étape 1 (`1. Entrée Audio`) repliable (`▾ / ▸`)** (`ui/web/index.html`, `app.js`) : les 5 étapes (`1` à `5`) sont désormais toutes repliables transversalement (avec persistance `localStorage`) — replier `1` et `2` compacte la rangée du haut pour remonter directement les analyses et **5. Envois OSC** à l'écran.
 - Vérification : `node --check` + audit HTML/DOM/i18n FR/EN (`I18N_DOM_HTML_AUDIT_OK`, 538 clés FR/EN).
 
 ## [0.4.1] - 2026-12-03

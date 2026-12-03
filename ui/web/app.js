@@ -2332,7 +2332,7 @@
       $("btn-toggle-diagram").innerHTML = state.diagramVisible ? t("diagramOn") : t("diagramOff");
     });
 
-    // Global collapsible stages (2, 3, 4, 5) — unified across all 16 strips & persisted in localStorage
+    // Global collapsible stages (1, 2, 3, 4, 5) — unified across all 16 strips & persisted in localStorage
     const setStageCollapsed = (stageId, collapsed) => {
       const card = $(stageId);
       if (!card) return;
