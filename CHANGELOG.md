@@ -13,6 +13,9 @@ Toutes les évolutions notables de ce projet sont documentées ici.
   - **Filtre coupe-haut `LPF` (`lpfFreq`, `lpfBypass` = OFF par défaut)** à l'Étape 2, formant un passe-bande (`HPF + LPF`) contre la repisse scénique, mémorisé et interpolé par Cue.
   - **Hystérésis de confiance `minConf` (défaut 55 %)** sur la Carte 7 ML : empêche les bascules de `mlClass` sur les trames ambiguës.
 - **Interopérabilité, Exemples & Multi-OS** :
+  - **MIDI Learn Transport Cuelist + Page dédiée `📡 OSC IN/OUT`** (`sc/engine/cuelist.scd`, `ui_server.scd`, `ui/web/`) :
+    - Apprentissage MIDI en 1 clic sur les 6 commandes principales du transport Cuelist (**`▶ GO`**, **`◀ GO-BACK`**, **`Step +`**, **`Step -`**, **`■ Stop`**, **`🔇 Mute OSC`** — `Note On`, `CC >= 64` ou `Program Change`) directement dans le panneau **`🎹 Contrôle Externe`** de la Cuelist, sauvegardé dans la Cuelist `.json` (`midiTransport`).
+    - Nouvelle page modale **`📡 Messages OSC — IN & OUT`** (accessible depuis la Cuelist et l'Étape 5) regroupant en clair toutes les **destinations & routes sortantes (OUT)** et toutes les **commandes entrantes (IN)** sur le port `57120` (incluant `/osc/mute`) avec boutons de copie en 1 clic.
   - **Bouton `📋 Copier fiche OSC`** dans l'Étape 5 : copie un tableau Markdown complet des destinations et adresses OSC actives pour l'équipe vidéo/lumière.
   - **Nouveau dossier [`examples/`](examples/README.md)** : patch récepteur **Max/MSP natif** ([`examples/maxmsp_receiver.maxpat`](examples/maxmsp_receiver.maxpat), 0 dépendance externe) + récepteur **SuperCollider** ([`examples/sc_osc_receiver.scd`](examples/sc_osc_receiver.scd)).
   - **Pré-vérification SuperCollider + FluCoMa** dans [`launch.command`](launch.command), nouveaux lanceurs **[`launch.sh`](launch.sh)** (Linux) et **[`launch.bat`](launch.bat)** (Windows), et détection d'interfaces réseau multi-OS dans [`sc/engine/machine_config.scd`](sc/engine/machine_config.scd).

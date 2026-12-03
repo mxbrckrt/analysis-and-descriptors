@@ -168,12 +168,14 @@
             </div>
             <div class="stage-actions">
               <button type="button" class="btn btn-xs" id="btn-midi-scan-cl" data-i18n="btnMidiScan" data-i18n-title="tipMidiScan">↻ MIDI</button>
+              <button type="button" class="btn btn-xs btn-accent" id="btn-open-osc-io-cl" data-i18n="btnOscIoPage" data-i18n-title="tipOscIoPage">📡 OSC IN/OUT</button>
               <button type="button" class="btn btn-xs btn-warn edit-only" id="btn-midi-learn-active" data-i18n="btnMidiLearnActive" data-i18n-title="tipMidiLearnActive">🎹 Learn Cue</button>
             </div>
           </div>
           <div class="ext-ctrl-body">
             <div class="ext-ctrl-devices" id="midi-devices-list" data-i18n="midiDevicesHint">Cliquez ↻ MIDI pour détecter vos claviers / pédaliers MIDI.</div>
-            <div class="ext-ctrl-osc-line" data-i18n-html="extCtrlOscLine"></div>
+            <div class="midi-transport-label" data-i18n="midiTransportLbl">Transport Cuelist via MIDI (cliquez 🎹 puis appuyez sur une touche / pédale) :</div>
+            <div class="midi-transport-grid" id="midi-transport-grid"></div>
           </div>
         </div>
 
@@ -963,6 +965,7 @@
                 <h3>Envois OSC</h3>
               </div>
               <div class="stage-actions">
+                <button class="btn btn-xs btn-accent" id="btn-open-osc-io" data-i18n="btnOscIoPage" data-i18n-title="tipOscIoPage">📡 OSC IN/OUT</button>
                 <button class="btn btn-xs" id="btn-copy-osc-sheet" data-i18n="btnCopyOscSheet" data-i18n-title="tipCopyOscSheet">📋 Copier fiche OSC</button>
                 <button class="btn btn-xs" id="btn-toggle-osc-mon" data-i18n="btnToggleOscMon">Moniteur OSC ▾</button>
               </div>
@@ -1584,6 +1587,42 @@
 
           <div class="setup-actions">
             <button class="btn btn-primary" id="btn-ce-save" data-i18n="btnSaveCue">Enregistrer la Cue</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- MODAL 8 : PAGE COMPLÈTE DES MESSAGES OSC (IN & OUT)              -->
+    <!-- ================================================================ -->
+    <div id="osc-io-modal" class="modal-backdrop hidden">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <div>
+            <h2 data-i18n="oscIoTitle">📡 Messages OSC — Entrées (IN) &amp; Sorties (OUT)</h2>
+            <div class="modal-sub" data-i18n="oscIoSub">Vue complète en direct de tous les messages envoyés vers vos applis et de toutes les commandes reçues par le moteur</div>
+          </div>
+          <div class="modal-head-actions">
+            <button type="button" class="btn btn-sm btn-accent" id="btn-osc-io-copy" data-i18n="btnCopyOscSheet">📋 Copier fiche OSC</button>
+            <button type="button" class="btn btn-sm" id="btn-osc-io-close" data-i18n="btnClose">✕ Fermer</button>
+          </div>
+        </div>
+        <div class="modal-body">
+          <!-- OSC OUT -->
+          <div class="setup-section">
+            <div class="ce-sec-head">
+              <h3 data-i18n="oscIoOutH3">1. OSC OUT — Messages envoyés par analysis-and-descriptors</h3>
+              <button type="button" class="btn btn-xs btn-accent" id="btn-osc-io-ping" data-i18n="btnOscPing">⚡ Ping Test</button>
+            </div>
+            <div id="osc-io-targets" class="osc-io-table-wrap"></div>
+            <div id="osc-io-routes" class="osc-io-table-wrap"></div>
+          </div>
+
+          <!-- OSC IN -->
+          <div class="setup-section">
+            <h3 id="osc-io-in-h3" data-i18n="oscIoInH3">2. OSC IN — Commandes reçues pour piloter la Cuelist &amp; le Moteur (port 57120)</h3>
+            <div class="panel-hint" data-i18n="oscIoInHint">Envoyez ces messages UDP OSC depuis D::Light, QLab, Max/MSP, Ableton, TouchDesigner ou Chataigne vers l'IP de cette machine sur le port de contrôle entrant.</div>
+            <div id="osc-io-in-table" class="osc-io-table-wrap"></div>
           </div>
         </div>
       </div>

@@ -38,7 +38,9 @@
 		~oscControlFuncs = List.new;
 		~midiDefs = List.new;
 		~midiLearnCueIdx = nil;
+		~midiLearnTransportAction = nil; // "go" | "goback" | "stepNext" | "stepPrev" | "stop" | "muteOsc"
 		~midiLearnCallback = nil;
+		~midiTransport = Dictionary.new; // actionStr -> Dictionary["type" -> ..., "note"|"cc"|"program" -> int, "chan" -> intOrNil]
 		~externalCtrlCallback = nil; // |kindStr, detailStr|
 		~lastCcState = Dictionary.new;
 		~cmdPeriodFunc = nil;
@@ -148,6 +150,14 @@
 				};
 			};
 
+			// 4b. Load optional global MIDI transport mappings (go/goback/stepNext/stepPrev/stop/muteOsc)
+			self[\midiTransport].clear;
+			if (dict["midiTransport"].isKindOf(Dictionary)) {
+				dict["midiTransport"].keysValuesDo { |act, td|
+					if (td.isKindOf(Dictionary)) { self[\midiTransport][act.asString] = td.copy };
+				};
+			};
+
 			self[\currentCueIndex] = nil;
 			self[\currentCueId] = nil;
 			("[cuelist] Loaded '" ++ self[\projectName] ++ "' (schema v" ++ self[\schemaVersion]
@@ -231,14 +241,20 @@
 				};
 			};
 
-			Dictionary[
-				"schemaVersion" -> self[\schemaVersion],
-				"name" -> self[\projectName],
-				"targets" -> targetsArr.asArray,
-				"channels" -> channelsDict,
-				"routes" -> routesArr.asArray,
-				"cues" -> self[\cues].asArray
-			]
+			{
+				var outDict = Dictionary[
+					"schemaVersion" -> self[\schemaVersion],
+					"name" -> self[\projectName],
+					"targets" -> targetsArr.asArray,
+					"channels" -> channelsDict,
+					"routes" -> routesArr.asArray,
+					"cues" -> self[\cues].asArray
+				];
+				if (self[\midiTransport].notEmpty) {
+					outDict["midiTransport"] = self[\midiTransport].copy;
+				};
+				outDict
+			}.value
 		};
 
 		~saveFile = { |self, path|
@@ -400,6 +416,7 @@
 		~clearCuelist = { |self, newName = "Nouveau Projet"|
 			self.stopSequencer;
 			self[\cues].clear;
+			self[\midiTransport].clear;
 			self[\currentCueIndex] = nil;
 			self[\currentCueId] = nil;
 			self[\projectName] = newName.asString;
@@ -905,6 +922,12 @@
 				};
 			}, '/dsp/block', recvPort: recvPort));
 
+			self[\oscControlFuncs].add(OSCFunc({ |msg|
+				var mute = if (msg.size >= 2) { msg[1].asFloat > 0.5 } { (self[\osc][\globalMute] === true).not };
+				self[\osc].setGlobalMute(mute);
+				if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("osc", "/osc/mute " ++ if (mute) { 1 } { 0 }) };
+			}, '/osc/mute', recvPort: recvPort));
+
 			("[cuelist] External OSC control active on port " ++ (recvPort ?? { NetAddr.langPort })).postln;
 		};
 
@@ -925,11 +948,37 @@
 			}
 		};
 
+		~setMidiTransport = { |self, actionStr, trigDictOrNil|
+			var act = actionStr.asString;
+			if (trigDictOrNil.isNil) {
+				self[\midiTransport].removeAt(act);
+			} {
+				if (trigDictOrNil.isKindOf(Dictionary)) {
+					self[\midiTransport][act] = trigDictOrNil.copy;
+				};
+			};
+			self[\midiTransport]
+		};
+
 		~startMidiLearn = { |self, cueIdx, callback = nil|
 			var idx = cueIdx.asInteger;
 			if ((idx >= 0) and: { idx < self[\cues].size }) {
 				if (self[\midiDefs].isEmpty) { self.enableMidiControl(true) };
+				self[\midiLearnTransportAction] = nil;
 				self[\midiLearnCueIdx] = idx;
+				self[\midiLearnCallback] = callback;
+				true
+			} {
+				false
+			}
+		};
+
+		~startMidiTransportLearn = { |self, actionStr, callback = nil|
+			var act = actionStr.asString;
+			if (["go", "goback", "stepNext", "stepPrev", "stop", "muteOsc"].includesEqual(act)) {
+				if (self[\midiDefs].isEmpty) { self.enableMidiControl(true) };
+				self[\midiLearnCueIdx] = nil;
+				self[\midiLearnTransportAction] = act;
 				self[\midiLearnCallback] = callback;
 				true
 			} {
@@ -939,21 +988,73 @@
 
 		~stopMidiLearn = { |self|
 			self[\midiLearnCueIdx] = nil;
+			self[\midiLearnTransportAction] = nil;
 			self[\midiLearnCallback] = nil;
 		};
 
 		~prCompleteMidiLearn = { |self, trigDict|
 			var idx = self[\midiLearnCueIdx];
+			var act = self[\midiLearnTransportAction];
 			var cb = self[\midiLearnCallback];
-			if (idx.notNil and: { idx >= 0 } and: { idx < self[\cues].size }) {
-				self[\cues][idx]["midiTrigger"] = trigDict;
-				self[\midiLearnCueIdx] = nil;
+			if (act.notNil) {
+				self[\midiTransport][act] = trigDict;
+				self[\midiLearnTransportAction] = nil;
 				self[\midiLearnCallback] = nil;
-				if (cb.notNil) { cb.value(idx, trigDict) };
+				if (cb.notNil) { cb.value(act, trigDict) };
 				true
+			} {
+				if (idx.notNil and: { idx >= 0 } and: { idx < self[\cues].size }) {
+					self[\cues][idx]["midiTrigger"] = trigDict;
+					self[\midiLearnCueIdx] = nil;
+					self[\midiLearnCallback] = nil;
+					if (cb.notNil) { cb.value(idx, trigDict) };
+					true
+				} {
+					false
+				}
+			}
+		};
+
+		~prMatchMidiDict = { |self, mt, typeStr, num, chan|
+			if (mt.isKindOf(Dictionary) and: { (mt["type"] ?? { "noteOn" }).asString == typeStr }) {
+				var chOk = mt["chan"].isNil or: { mt["chan"].asInteger == chan };
+				var key = switch (typeStr, "cc", { "cc" }, "program", { "program" }, { "note" });
+				chOk and: { mt[key].notNil } and: { mt[key].asInteger == num }
 			} {
 				false
 			}
+		};
+
+		~prDispatchMidiEvent = { |self, typeStr, num, chan, labelStr|
+			if (self[\midiLearnCueIdx].notNil or: { self[\midiLearnTransportAction].notNil }) {
+				var key = switch (typeStr, "cc", { "cc" }, "program", { "program" }, { "note" });
+				self.prCompleteMidiLearn(Dictionary["type" -> typeStr, key -> num.asInteger, "chan" -> chan.asInteger]);
+			} {
+				if (self[\externalCtrlCallback].notNil) {
+					self[\externalCtrlCallback].value("midi", labelStr ++ " ch" ++ (chan + 1));
+				};
+				// 1. Check global Cuelist Transport MIDI bindings (GO / GO-BACK / Step+ / Step- / Stop / Mute OSC)
+				self[\midiTransport].keysValuesDo { |act, mt|
+					if (self.prMatchMidiDict(mt, typeStr, num, chan)) {
+						switch (act,
+							"go", { self.nextCue },
+							"goback", { self.prevCue },
+							"stepNext", { self.nextCue(0.0) },
+							"stepPrev", { self.prevCue(0.0) },
+							"stop", { self.stopSequencer },
+							"muteOsc", {
+								self[\osc].setGlobalMute((self[\osc][\globalMute] === true).not);
+							}
+						);
+					};
+				};
+				// 2. Check per-Cue direct MIDI triggers
+				self[\cues].do { |cue, idx|
+					if (self.prMatchMidiDict(cue["midiTrigger"], typeStr, num, chan)) {
+						self.go(idx);
+					};
+				};
+			};
 		};
 
 		~enableMidiControl = { |self, connectHardware = true|
@@ -969,20 +1070,7 @@
 
 			self[\midiDefs].add(MIDIdef.noteOn(\ad_cue_noteOn, { |vel, note, chan|
 				if (vel > 0) {
-					if (self[\midiLearnCueIdx].notNil) {
-						self.prCompleteMidiLearn(Dictionary["type" -> "noteOn", "note" -> note.asInteger, "chan" -> chan.asInteger]);
-					} {
-						if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("midi", "Note " ++ note ++ " ch" ++ (chan + 1)) };
-						self[\cues].do { |cue, idx|
-							var mt = cue["midiTrigger"];
-							if (mt.isKindOf(Dictionary) and: { (mt["type"] ?? { "noteOn" }).asString == "noteOn" }) {
-								var chOk = mt["chan"].isNil or: { mt["chan"].asInteger == chan };
-								if (chOk and: { mt["note"].notNil } and: { mt["note"].asInteger == note }) {
-									self.go(idx);
-								};
-							};
-						};
-					};
+					self.prDispatchMidiEvent("noteOn", note, chan, "Note " ++ note);
 				};
 			}));
 
@@ -992,38 +1080,12 @@
 				var isHigh = val >= 64;
 				self[\lastCcState][key] = isHigh;
 				if (isHigh and: { wasHigh.not }) {
-					if (self[\midiLearnCueIdx].notNil) {
-						self.prCompleteMidiLearn(Dictionary["type" -> "cc", "cc" -> num.asInteger, "chan" -> chan.asInteger]);
-					} {
-						if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("midi", "CC " ++ num ++ " ch" ++ (chan + 1)) };
-						self[\cues].do { |cue, idx|
-							var mt = cue["midiTrigger"];
-							if (mt.isKindOf(Dictionary) and: { mt["type"].asString == "cc" }) {
-								var chOk = mt["chan"].isNil or: { mt["chan"].asInteger == chan };
-								if (chOk and: { mt["cc"].notNil } and: { mt["cc"].asInteger == num }) {
-									self.go(idx);
-								};
-							};
-						};
-					};
+					self.prDispatchMidiEvent("cc", num, chan, "CC " ++ num);
 				};
 			}));
 
 			self[\midiDefs].add(MIDIdef.program(\ad_cue_program, { |prog, chan|
-				if (self[\midiLearnCueIdx].notNil) {
-					self.prCompleteMidiLearn(Dictionary["type" -> "program", "program" -> prog.asInteger, "chan" -> chan.asInteger]);
-				} {
-					if (self[\externalCtrlCallback].notNil) { self[\externalCtrlCallback].value("midi", "PC " ++ prog ++ " ch" ++ (chan + 1)) };
-					self[\cues].do { |cue, idx|
-						var mt = cue["midiTrigger"];
-						if (mt.isKindOf(Dictionary) and: { mt["type"].asString == "program" }) {
-							var chOk = mt["chan"].isNil or: { mt["chan"].asInteger == chan };
-							if (chOk and: { mt["program"].notNil } and: { mt["program"].asInteger == prog }) {
-								self.go(idx);
-							};
-						};
-					};
-				};
+				self.prDispatchMidiEvent("program", prog, chan, "PC " ++ prog);
 			}));
 		};
 

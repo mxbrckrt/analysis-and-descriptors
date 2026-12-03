@@ -711,6 +711,10 @@
       try {
         state.midiSources = JSON.parse(args[0]) || [];
         renderMidiSources();
+    renderMidiTransportGrid();
+    if ($("osc-io-modal") && !$("osc-io-modal").classList.contains("hidden")) {
+      renderOscIoModal();
+    }
       } catch (_) {}
       return;
     }
@@ -799,6 +803,10 @@
         : t("btnMidiLearnActive");
     }
     renderMidiSources();
+    renderMidiTransportGrid();
+    if ($("osc-io-modal") && !$("osc-io-modal").classList.contains("hidden")) {
+      renderOscIoModal();
+    }
 
     // Safety banner whenever ANY strip is running an internal test / simulation file
     const simStrips = (snap.channels || []).filter((c) => c.testSource);
@@ -2039,6 +2047,210 @@
     if ($("setup-midi-devices")) $("setup-midi-devices").textContent = text;
   }
 
+  function formatMidiShort(mt) {
+    if (!mt || typeof mt !== "object") return "—";
+    const base = mt.type === "cc" ? `CC ${mt.cc}` : mt.type === "program" ? `PC ${mt.program}` : `Note ${mt.note}`;
+    return mt.chan !== null && mt.chan !== undefined ? `${base} c${Number(mt.chan) + 1}` : base;
+  }
+
+  function renderMidiTransportGrid() {
+    const grid = $("midi-transport-grid");
+    if (!grid) return;
+    const map = state.snapshot?.midiTransport || {};
+    const learningAct = String(state.snapshot?.midiLearningTransport || "");
+    const actions = [
+      ["go", "▶ GO"],
+      ["goback", "◀ GO-BACK"],
+      ["stepNext", "Step +"],
+      ["stepPrev", "Step -"],
+      ["stop", "■ Stop"],
+      ["muteOsc", "🔇 Mute"],
+    ];
+    grid.innerHTML = "";
+    actions.forEach(([act, label]) => {
+      const mt = map[act];
+      const isLearn = learningAct === act;
+      const item = document.createElement("div");
+      item.className = `mt-item ${mt ? "has-map" : ""} ${isLearn ? "is-learning" : ""}`;
+
+      const lbl = document.createElement("span");
+      lbl.className = "mt-lbl";
+      lbl.textContent = label;
+
+      const val = document.createElement("span");
+      val.className = "mt-val";
+      val.textContent = isLearn ? "…" : formatMidiShort(mt);
+
+      const btns = document.createElement("div");
+      btns.className = "mt-btns";
+
+      const lBtn = document.createElement("button");
+      lBtn.type = "button";
+      lBtn.className = `btn btn-xs ${isLearn ? "is-learning" : ""}`;
+      lBtn.textContent = isLearn ? "■" : "🎹";
+      lBtn.title = t("tipMidiTransportLearn");
+      lBtn.addEventListener("click", () => {
+        sendCmd("/ui/cmd/midi/learn_transport", [isLearn ? "" : act]);
+      });
+      btns.appendChild(lBtn);
+
+      if (mt) {
+        const cBtn = document.createElement("button");
+        cBtn.type = "button";
+        cBtn.className = "btn btn-xs";
+        cBtn.textContent = "✕";
+        cBtn.title = t("btnMidiClear");
+        cBtn.addEventListener("click", () => {
+          sendCmd("/ui/cmd/midi/set_transport", [act, ""]);
+        });
+        btns.appendChild(cBtn);
+      }
+
+      item.appendChild(lbl);
+      item.appendChild(val);
+      item.appendChild(btns);
+      grid.appendChild(item);
+    });
+  }
+
+  async function copyTextToClipboard(text, okMsg) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      showToast("ok", okMsg || t("oscSheetCopied"));
+    } catch (_) {
+      showToast("warn", t("oscSheetCopyFail"));
+    }
+  }
+
+  function renderOscIoModal() {
+    const snap = state.snapshot || {};
+    const targets = snap.targets || [];
+    const routes = snap.routes || [];
+    const ctrlPort = state.machineInfo?.config?.network?.oscControlPort || 57120;
+
+    if ($("osc-io-in-h3")) {
+      $("osc-io-in-h3").textContent = t("oscIoInH3Fmt", { port: ctrlPort });
+    }
+
+    // 1A. Destinations table
+    const tgWrap = $("osc-io-targets");
+    if (tgWrap) {
+      if (!targets.length) {
+        tgWrap.innerHTML = `<div class="panel-hint">${t("oscIoNoTargets")}</div>`;
+      } else {
+        tgWrap.innerHTML = `
+          <table class="osc-io-table">
+            <thead><tr>
+              <th>${t("oscIoColStatus")}</th>
+              <th>${t("oscIoColDest")}</th>
+              <th>Preset</th>
+              <th>IP : Port</th>
+              <th>Cap (Hz)</th>
+            </tr></thead>
+            <tbody>
+              ${targets.map((tg) => `
+                <tr>
+                  <td class="${tg.enabled ? "osc-io-badge-on" : "osc-io-badge-off"}">${tg.enabled ? "ON" : "OFF"}</td>
+                  <td><strong>${tg.id}</strong></td>
+                  <td>${presetDisplayLabel(tg.appPreset)}</td>
+                  <td><code>${tg.host}:${tg.port}</code></td>
+                  <td>${tg.maxRateHz} Hz</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>`;
+      }
+    }
+
+    // 1B. Outgoing routes table
+    const rtWrap = $("osc-io-routes");
+    if (rtWrap) {
+      if (!routes.length) {
+        rtWrap.innerHTML = `<div class="panel-hint">${t("noRoutesHint")}</div>`;
+      } else {
+        rtWrap.innerHTML = `
+          <table class="osc-io-table">
+            <thead><tr>
+              <th>Gate</th>
+              <th>${t("stripWord")}</th>
+              <th>${t("oscIoColSource")}</th>
+              <th>Mode</th>
+              <th>${t("oscIoColDest")}</th>
+              <th>${t("oscIoColAddr")}</th>
+              <th>${t("oscIoColRange")}</th>
+              <th></th>
+            </tr></thead>
+            <tbody>
+              ${routes.map((r) => {
+                const rangeStr = r.raw ? t("rawUnit") : `${r.outMin ?? 0}..${r.outMax ?? 1}`;
+                return `
+                  <tr>
+                    <td class="${r.gate ? "osc-io-badge-on" : "osc-io-badge-off"}">${r.gate ? "ON" : "OFF"}</td>
+                    <td>Ch ${r.ch}</td>
+                    <td>${sourceLabel(r.source)}</td>
+                    <td>${r.mode}</td>
+                    <td>${r.target}</td>
+                    <td><code>${r.address}</code></td>
+                    <td><code>${rangeStr}</code></td>
+                    <td><button type="button" class="btn btn-xs osc-io-cp" data-copy="${r.address}">📋</button></td>
+                  </tr>`;
+              }).join("")}
+            </tbody>
+          </table>`;
+        rtWrap.querySelectorAll(".osc-io-cp").forEach((b) => {
+          b.addEventListener("click", () => copyTextToClipboard(b.dataset.copy, `${b.dataset.copy} ✓`));
+        });
+      }
+    }
+
+    // 2. Incoming OSC IN reference table
+    const inWrap = $("osc-io-in-table");
+    if (inWrap) {
+      const inCmds = [
+        ["/cue/go", "<idOrIdx> [fadeSec]", "/cue/go 0  |  /cue/go \"cue_2_active\" 1.5", t("oscInCueGoDesc")],
+        ["/cue/next", "[fadeSec]", "/cue/next  |  /cue/next 0.5", t("oscInCueNextDesc")],
+        ["/cue/prev", "[fadeSec]", "/cue/prev  |  /cue/prev 1.0", t("oscInCuePrevDesc")],
+        ["/cue/stop", "(none)", "/cue/stop", t("oscInCueStopDesc")],
+        ["/gate", "<routeId> <0|1>", "/gate \"ch1_loud_video\" 1", t("oscInGateDesc")],
+        ["/osc/mute", "<0|1>", "/osc/mute 1  |  /osc/mute 0", t("oscInMuteDesc")],
+        ["/dsp/channel", "<ch 1..16> <0|1>", "/dsp/channel 1 1", t("oscInDspChDesc")],
+        ["/dsp/block", "<ch> <block> <0|1>", "/dsp/block 1 \"pitch\" 0", t("oscInDspBlkDesc")],
+      ];
+      inWrap.innerHTML = `
+        <table class="osc-io-table">
+          <thead><tr>
+            <th>${t("oscIoColAddr")}</th>
+            <th>Args</th>
+            <th>${t("oscIoColExample")}</th>
+            <th>${t("oscIoColEffect")}</th>
+            <th></th>
+          </tr></thead>
+          <tbody>
+            ${inCmds.map(([addr, argFmt, ex, desc]) => `
+              <tr>
+                <td><code>${addr}</code></td>
+                <td><code>${argFmt}</code></td>
+                <td><code>${ex}</code></td>
+                <td>${desc}</td>
+                <td><button type="button" class="btn btn-xs osc-io-cp" data-copy="${addr}">📋</button></td>
+              </tr>`).join("")}
+          </tbody>
+        </table>`;
+      inWrap.querySelectorAll(".osc-io-cp").forEach((b) => {
+        b.addEventListener("click", () => copyTextToClipboard(b.dataset.copy, `${b.dataset.copy} ✓`));
+      });
+    }
+  }
+
   function populateCueMidiFields(mt) {
     if (!$("ce-midi-type")) return;
     if (!mt || typeof mt !== "object") {
@@ -2811,25 +3023,29 @@
       });
     }
     if ($("btn-copy-osc-sheet")) {
-      $("btn-copy-osc-sheet").addEventListener("click", async () => {
+      $("btn-copy-osc-sheet").addEventListener("click", () => {
         const text = buildOscRoutingSheet();
-        if (!text) return;
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            await navigator.clipboard.writeText(text);
-          } else {
-            const ta = document.createElement("textarea");
-            ta.value = text;
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand("copy");
-            ta.remove();
-          }
-          showToast("ok", t("oscSheetCopied"));
-        } catch (_) {
-          showToast("warn", t("oscSheetCopyFail"));
-        }
+        if (text) copyTextToClipboard(text, t("oscSheetCopied"));
       });
+    }
+    const openOscIoPage = () => {
+      renderOscIoModal();
+      $("osc-io-modal").classList.remove("hidden");
+    };
+    ["btn-open-osc-io", "btn-open-osc-io-cl"].forEach((id) => {
+      if ($(id)) $(id).addEventListener("click", openOscIoPage);
+    });
+    if ($("btn-osc-io-close")) {
+      $("btn-osc-io-close").addEventListener("click", () => $("osc-io-modal").classList.add("hidden"));
+    }
+    if ($("btn-osc-io-copy")) {
+      $("btn-osc-io-copy").addEventListener("click", () => {
+        const text = buildOscRoutingSheet();
+        if (text) copyTextToClipboard(text, t("oscSheetCopied"));
+      });
+    }
+    if ($("btn-osc-io-ping")) {
+      $("btn-osc-io-ping").addEventListener("click", () => sendCmd("/ui/cmd/osc/ping", []));
     }
 
     // Step 4: Learn & Per-Descriptor Conditioning Drawer
@@ -3132,7 +3348,7 @@
     $("btn-help").addEventListener("click", () => $("help-modal").classList.remove("hidden"));
     $("btn-help-close").addEventListener("click", () => $("help-modal").classList.add("hidden"));
 
-    ["load-modal", "setup-modal", "route-modal", "target-modal", "help-modal", "concepts-modal", "cue-edit-modal"].forEach((id) => {
+    ["load-modal", "setup-modal", "route-modal", "target-modal", "help-modal", "concepts-modal", "cue-edit-modal", "osc-io-modal"].forEach((id) => {
       $(id).addEventListener("click", (e) => { if (e.target.id === id) $(id).classList.add("hidden"); });
     });
 

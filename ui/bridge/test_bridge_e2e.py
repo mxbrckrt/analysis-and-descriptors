@@ -687,18 +687,23 @@ async def run_e2e():
         send_cmd("/ui/cmd/dsp/param", [1, "lpfFreq", 850.0])
         send_cmd("/ui/cmd/ml/config", [1, json.dumps({"minConf": 0.65})])
         send_cmd("/ui/cmd/cue/edit", [0, json.dumps({"midiTrigger": {"type": "cc", "cc": 64, "chan": 0}})])
+        send_cmd("/ui/cmd/midi/set_transport", ["go", json.dumps({"type": "noteOn", "note": 60, "chan": 0})])
+        send_cmd("/ui/cmd/midi/set_transport", ["goback", json.dumps({"type": "cc", "cc": 67, "chan": 0})])
         await writer.drain()
         await pump(0.3)
         snap_v05 = received["snapshots"][-1]
         ml_v05 = received["ml_states"][-1] if received["ml_states"] else {}
         ch1_p05 = snap_v05["channels"][0].get("params", {})
         c0_midi = snap_v05["cues"][0].get("midiTrigger", {}) if snap_v05.get("cues") else {}
+        mt_v05 = snap_v05.get("midiTransport", {})
         check(
             abs(float(ch1_p05.get("lpfFreq", 0)) - 850.0) < 1.0
             and int(ch1_p05.get("lpfBypass", 1)) == 0
             and abs(float(ml_v05.get("minConf", 0)) - 0.65) < 0.02
-            and c0_midi.get("type") == "cc" and int(c0_midi.get("cc", -1)) == 64,
-            f"LPF band-pass (850 Hz), ML minConf (0.65) & Cue MIDI trigger CC 64 persisted (dirtyFile={snap_v05.get('dirtyFile')})"
+            and c0_midi.get("type") == "cc" and int(c0_midi.get("cc", -1)) == 64
+            and int(mt_v05.get("go", {}).get("note", -1)) == 60
+            and int(mt_v05.get("goback", {}).get("cc", -1)) == 67,
+            f"LPF band-pass (850 Hz), ML minConf (0.65), Cue MIDI CC 64 & MIDI Transport GO/GO-BACK persisted (dirtyFile={snap_v05.get('dirtyFile')})"
         )
 
         # Global Mute OSC blocks ALL outgoing OSC (even ping!), then unmute resumes cleanly

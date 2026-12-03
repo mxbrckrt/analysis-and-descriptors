@@ -156,6 +156,8 @@
 				"dirtyCue" -> (self[\dirtyCue] === true),
 				"dirtyFile" -> (self[\dirtyFile] === true),
 				"midiLearningCue" -> (self[\cuelist][\midiLearnCueIdx] ?? { -1 }),
+				"midiLearningTransport" -> (self[\cuelist][\midiLearnTransportAction] ?? { "" }),
+				"midiTransport" -> self[\cuelist][\midiTransport],
 				"sampleRate" -> (self[\server].sampleRate ?? { 48000.0 }),
 				"cpuAvg" -> ((self[\server].avgCPU ?? { 0.0 }).round(0.1)),
 				"cues" -> cuesSummaryArr,
@@ -1037,6 +1039,38 @@
 				};
 			});
 
+			addCmd.value('/ui/cmd/midi/learn_transport', { |msg|
+				var act = if (msg.size >= 2) { msg[1].asString } { "" };
+				if (act.isEmpty) {
+					self[\cuelist].stopMidiLearn;
+					self.notify("info", "MIDI Learn cancelled");
+					self.pushSnapshot;
+				} {
+					if (self[\cuelist].startMidiTransportLearn(act, { |actionStr, trig|
+						self[\dirtyFile] = true;
+						self.notify("ok", "MIDI Transport learned for " ++ actionStr);
+						self.pushSnapshot;
+					})) {
+						self.notify("info", "MIDI Learn armed for " ++ act ++ " — press a MIDI key, pad, or pedal...");
+						self.pushSnapshot;
+					};
+				};
+			});
+
+			addCmd.value('/ui/cmd/midi/set_transport', { |msg|
+				if (msg.size >= 2) {
+					var act = msg[1].asString;
+					var rawJson = if (msg.size >= 3) { msg[2].asString } { "" };
+					if (rawJson.isEmpty) {
+						self[\cuelist].setMidiTransport(act, nil);
+					} {
+						self[\cuelist].setMidiTransport(act, ~adJsonParse.value(rawJson));
+					};
+					self[\dirtyFile] = true;
+					self.pushSnapshot;
+				};
+			});
+
 			// --- Machine-local Hardware & Network Setup (saved in config/machine.json, never in Cues) ---
 			addCmd.value('/ui/cmd/machine/scan', { |msg|
 				self.pushMachineInfo;
@@ -1086,6 +1120,9 @@
 				});
 				self[\cuelist][\externalCtrlCallback] = { |kind, detail|
 					self[\uiAddr].sendMsg('/ui/telem/ext_ctrl', kind.asString, detail.asString);
+					if (detail.asString.contains("mute") or: { kind.asString == "midi" }) {
+						self.pushSnapshot;
+					};
 				};
 				self[\cuelist].on(\fadeProgress, { |idx, p|
 					var now = Main.elapsedTime;
