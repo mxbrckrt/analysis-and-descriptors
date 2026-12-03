@@ -2118,7 +2118,9 @@
     });
     $("test-mode-select").addEventListener("change", () => {
       const fCh = getFocusedStrip();
-      if (fCh?.testSource) triggerTestSource(true);
+      const sel = $("test-mode-select").value || "0";
+      // Auto-start playback immediately when selecting an audio file from audio_samples/
+      if (fCh?.testSource || sel.startsWith("file:")) triggerTestSource(true);
     });
     if ($("btn-refresh-samples")) {
       $("btn-refresh-samples").addEventListener("click", () => sendCmd("/ui/cmd/test/files", []));

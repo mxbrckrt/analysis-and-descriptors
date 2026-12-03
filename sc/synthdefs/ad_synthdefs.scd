@@ -223,6 +223,12 @@
 
 	// -------------------------------------------------------------------------
 	// 3. PITCH BLOCK (heavy, independently bypassable via .run(false))
+	//    Supports:
+	//      0 = FluidPitch Cepstrum (2048)
+	//      1 = FluidPitch Harmonic Product Spectrum (2048)
+	//      2 = FluidPitch YinFFT (2048 — better low-register cello/bass tracking)
+	//      3 = SC Pitch.kr (Autocorrelation + built-in median filter + clarity)
+	//      4 = Tartini.kr MPM (auto-enabled if SC3-plugins is installed; else SC Pitch)
 	// -------------------------------------------------------------------------
 	SynthDef(\ad_pitch, {
 		arg chId = 1,
@@ -233,25 +239,68 @@
 			rtEnabled = 1,
 			snapshotEnabled = 1,
 			snapshotDelayMs = 15.0,
-			pitchAlgo = 2,         // 0=Cepstrum, 1=HarmonicProduct, 2=YinFFT
+			pitchAlgo = 2,         // 0=Cepstrum, 1=HPS, 2=YinFFT, 3=SC Pitch, 4=Tartini(if installed)
 			pitchMinFreq = 20.0,
 			pitchMaxFreq = 10000.0;
 
-		var sig, pitch, pitchMidi, pitchConf, pitchHz;
+		var sig, fPitch, fMidi, fConf;
+		var scPitch, scFreq, scMidi, scClar, scInRange;
+		var tPitch, tMidi, tClar, tInRange;
+		var hasTartini = 'Tartini'.asClass.notNil;
+		var modeSel, pitchMidi, pitchConf, pitchHz;
 		var onsetTrig, snapTrig, snapVals, replyTrig;
 
 		sig = In.ar(sigBus, 1);
-		pitch = FluidPitch.kr(
+
+		// A) FluCoMa FluidPitch (windowSize 2048 -> clean down to ~47 Hz / cello C2)
+		fPitch = FluidPitch.kr(
 			sig,
-			algorithm: pitchAlgo,
+			algorithm: pitchAlgo.clip(0, 2),
 			minFreq: pitchMinFreq,
 			maxFreq: pitchMaxFreq,
 			unit: 1,               // MIDI
-			windowSize: 1024,
-			hopSize: 512
+			windowSize: 2048,
+			hopSize: 512,
+			fftSize: 2048,
+			maxFFTSize: 4096
 		);
-		pitchMidi = pitch[0];
-		pitchConf = pitch[1];
+		fMidi = fPitch[0];
+		fConf = fPitch[1];
+
+		// B) Native SuperCollider Pitch.kr (Autocorrelation + 7-frame median + clarity)
+		scPitch = Pitch.kr(
+			sig,
+			initFreq: 220.0,
+			minFreq: 40.0,
+			maxFreq: 4000.0,
+			execFreq: 100.0,
+			maxBinsPerOctave: 24,
+			median: 7,
+			ampThreshold: 0.005,
+			peakThreshold: 0.5,
+			downSample: 1,
+			clar: 1
+		);
+		scFreq = scPitch[0].max(1.0);
+		scInRange = (scFreq >= pitchMinFreq) * (scFreq <= pitchMaxFreq);
+		scMidi = scFreq.cpsmidi;
+		scClar = scPitch[1].clip(0.0, 1.0) * scInRange;
+
+		// C) Optional Tartini (MPM from SC3-plugins) when installed
+		if (hasTartini) {
+			tPitch = 'Tartini'.asClass.kr(sig, threshold: 0.93, n: 2048, k: 0, overlap: 1536, smallCutoff: 0.5);
+			tInRange = (tPitch[0] >= pitchMinFreq) * (tPitch[0] <= pitchMaxFreq);
+			tMidi = tPitch[0].max(1.0).cpsmidi;
+			tClar = tPitch[1].clip(0.0, 1.0) * tInRange;
+		} {
+			tMidi = scMidi;
+			tClar = scClar;
+		};
+
+		// Mode index: 0 = FluidPitch (0..2), 1 = SC Pitch (3), 2 = Tartini (4)
+		modeSel = Select.kr(pitchAlgo.round.clip(0, 4), [0, 0, 0, 1, 2]);
+		pitchMidi = Select.kr(modeSel, [fMidi, scMidi, tMidi]);
+		pitchConf = Select.kr(modeSel, [fConf, scClar, tClar]);
 		pitchHz = pitchMidi.midicps;
 
 		Out.kr(pitchBus, [pitchMidi, pitchHz, pitchConf]);

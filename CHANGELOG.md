@@ -2,6 +2,16 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.2.8] - 2026-12-03
+### Correctif Lecture `audio_samples/` + Modèle Natif `SC Pitch` (Autocorrélation + Médian 7) & `FluidPitch` 2048
+- **Correctif dossier `audio_samples/`** (`sc/engine/ui_server.scd`) : `~samplesDir` ne dépend plus de `thisProcess.nowExecutingPath` (qui valait `nil` dans la `Routine` de démarrage de `sc/main.scd`), mais est dérivé de `~cuesDir.dirname +/+ "audio_samples"`. Les fichiers `.wav`/`.aiff` déposés dans `audio_samples/` sont désormais détectés immédiatement au démarrage et sur `↻`.
+- **Lecture directe à la sélection** (`ui/web/app.js`) : choisir un fichier de `audio_samples/` dans le menu Test lance automatiquement sa lecture silencieuse dans la tranche (cliquer `Test ON` coupe et revient à l'entrée physique).
+- **Suivi de hauteur amélioré & nouveau modèle natif SC** (`sc/synthdefs/ad_synthdefs.scd`, `ui/web/index.html`, `i18n.js`) :
+  - **`SC Pitch` (`pitchAlgo = 3`)** : intégration de `Pitch.kr` (autocorrélation native SuperCollider + filtre médian 7 trames + clarté continue `clar: 1` + filtrage `minFreq`/`maxFreq` live).
+  - **`FluidPitch` (Cepstrum / HPS / YinFFT)** : fenêtre portée à **`2048` échantillons** (`hopSize: 512`, `maxFFTSize: 4096`) pour résoudre proprement les graves (violoncelle/basse jusqu'à ~47 Hz).
+  - **Détection automatique de `Tartini.kr`** (`pitchAlgo = 4`) si `SC3-plugins` est installé.
+- Vérification : `node --check`, audit i18n FR/EN + DOM (`I18N_AND_DOM_AUDIT_OK`) et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) (incluant `SC Pitch` + découverte et lecture relative de `audio_samples/`) → **45/45 PASS**.
+
 ## [0.2.7] - 2026-12-02
 ### Bandeau Supérieur Clarifié (2 Rangées), Nouveau Titre Principal & Modale Concepts / Usages Enrichie
 - **Nouveau titre principal bilingue** (`ui/web/index.html`, `i18n.js`) : **« Analyse Audio, Descripteurs & Connexion Inter-Applis »** / **« Audio Analysis, Descriptors & Inter-App Connection »** (remplace le nom technique du dépôt dans l'en-tête).

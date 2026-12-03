@@ -426,6 +426,32 @@ async def run_e2e():
             f_pitches = [s[4] for s in received["focus_samples"] if len(s) >= 7 and s[6] > 0.6]
             f_med = sorted(f_pitches)[len(f_pitches) // 2] if f_pitches else -1
             check(abs(f_med - 69.0) < 1.5, f"Silent WAV file test player analyzed 440 Hz -> ~69 MIDI (got {f_med:.2f})")
+
+            # Verify native SC Pitch.kr (pitchAlgo = 3) tracks 440 Hz accurately too
+            send_cmd("/ui/cmd/dsp/param", [1, "pitchAlgo", 3])
+            received["focus_samples"].clear()
+            await writer.drain()
+            await pump(0.8)
+            sc_pitches = [s[4] for s in received["focus_samples"] if len(s) >= 7 and s[6] > 0.5]
+            sc_med = sorted(sc_pitches)[len(sc_pitches) // 2] if sc_pitches else -1
+            check(abs(sc_med - 69.0) < 1.5, f"Native SC Pitch.kr (algo=3) tracked 440 Hz -> ~69 MIDI (got {sc_med:.2f})")
+
+            # Verify relative audio_samples/ discovery (/ui/test/files) & relative playback
+            sample_files = [p.name for p in sorted((ROOT / "audio_samples").glob("*.wav"))]
+            if sample_files:
+                send_cmd("/ui/cmd/test/files", [])
+                await writer.drain()
+                await pump(0.3)
+                listed = received["test_files"][-1] if received["test_files"] else []
+                check(sample_files[0] in listed, f"/ui/test/files listed relative audio_samples/ ({len(listed)} files)")
+                send_cmd("/ui/cmd/test/file", [1, 1, sample_files[0]])
+                received["focus_samples"].clear()
+                await writer.drain()
+                await pump(0.7)
+                max_rms = max((s[1] for s in received["focus_samples"] if len(s) >= 2), default=-144.0)
+                check(max_rms > -60.0, f"Relative audio_samples/{sample_files[0]} played silently into DSP (peak {max_rms:.1f} dB)")
+
+            send_cmd("/ui/cmd/dsp/param", [1, "pitchAlgo", 2])
             send_cmd("/ui/cmd/test/file", [1, 0, ""])
             await writer.drain()
             await pump(0.2)

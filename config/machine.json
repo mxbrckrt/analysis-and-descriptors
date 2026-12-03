@@ -1,7 +1,7 @@
 {
   "audio": {
     "hardwareBufferSize": 0,
-    "inDevice": "Micro MacBook Pro",
+    "inDevice": "Fireface UCX (23809936)",
     "numInputBusChannels": 16,
     "outDevice": "",
     "sampleRate": 0

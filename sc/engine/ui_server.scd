@@ -25,8 +25,12 @@
 		~machineConfig = machineConfig;
 		~rebootAudioFunc = rebootAudioFunc;
 		~shutdownFunc = shutdownFunc;
-		~cuesDir = cuesDir ?? { PathName(thisProcess.nowExecutingPath).pathOnly.dirname.dirname +/+ "cues" };
-		~samplesDir = PathName(thisProcess.nowExecutingPath).pathOnly.dirname.dirname +/+ "audio_samples";
+		~cuesDir = cuesDir ?? { PathName(thisProcess.nowExecutingPath ? "").pathOnly.dirname.dirname +/+ "cues" };
+		~samplesDir = if (~cuesDir.notNil and: { ~cuesDir.size > 0 }) {
+			~cuesDir.dirname +/+ "audio_samples"
+		} {
+			PathName(thisProcess.nowExecutingPath ? "").pathOnly.dirname.dirname +/+ "audio_samples"
+		};
 
 		~recvPort = recvPort.asInteger;
 		~uiAddr = NetAddr(uiHost.asString, uiPort.asInteger);

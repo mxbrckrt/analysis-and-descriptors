@@ -552,11 +552,12 @@
                 <div class="abox-doc">Suit la hauteur musicale (<code>FluidPitch</code>) avec filtre médian anti-saut d'octave et maintien sur silence (Sample &amp; Hold). Désactiver libère du CPU.</div>
                 <div class="abox-params hidden" id="params-pitch">
                   <label class="full-span">
-                    <span data-i18n="lblPitchAlgo">Algorithme FluidPitch</span>
+                    <span data-i18n="lblPitchAlgo">Modèle de suivi de hauteur</span>
                     <select id="param-pitchAlgo">
-                      <option value="2" data-i18n="optPitchYin">YinFFT (recommandé — polyvalent)</option>
-                      <option value="1">Harmonic Product Spectrum</option>
-                      <option value="0">Cepstrum</option>
+                      <option value="3" data-i18n="optPitchSc">SC Pitch (Autocorrélation + Médian 7 — très stable)</option>
+                      <option value="2" data-i18n="optPitchYin">FluidPitch : YinFFT (fenêtre 2048 — polyvalent)</option>
+                      <option value="1">FluidPitch : Harmonic Product Spectrum</option>
+                      <option value="0">FluidPitch : Cepstrum</option>
                     </select>
                   </label>
                   <label>
