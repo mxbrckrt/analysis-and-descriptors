@@ -798,11 +798,11 @@
             </div>
             <div class="stage-body">
               <div class="stage-desc" style="margin-bottom:6px;">
-                Adapte automatiquement les bornes min/max (quantiles 5 % / 95 %) à la dynamique réelle de l'instrument pour sortir des valeurs propres entre <code>0.0</code> et <code>1.0</code>.
+                <strong>Calibrage statistique (pas de Machine Learning)</strong> : mesure vos quantiles réels <code>p05 / p95</code> en 3–5 s pour normaliser proprement entre <code>0.0</code> et <code>1.0</code>. <strong>Persistant dans la Cuelist (.json)</strong>, éditable manuellement (bornes Min/Max, courbe, médian, lissage) et <strong>rappelé + interpolé par Cue</strong>.
               </div>
               <div id="cond-drawer" class="cond-drawer hidden">
                 <div class="cond-drawer-head">
-                  <label class="field-compact">
+                  <label class="field-compact" data-i18n-title="tipCondDesc">
                     <span data-i18n="condDescLbl">Descripteur</span>
                     <select id="cond-desc">
                       <option value="loudnessDb" data-i18n="optDescLoud">Volume (loudnessDb)</option>
@@ -815,6 +815,14 @@
                       <option value="rolloffHigh" data-i18n="optDescRolloffH">Rolloff Haut (95 %)</option>
                       <option value="crest" data-i18n="optDescCrest">Crête (crest)</option>
                     </select>
+                  </label>
+                  <label class="field-compact cond-num-field" data-i18n-title="tipCondInMin">
+                    <span data-i18n="condInMinLbl">Borne Min (Learn → 0.0)</span>
+                    <input type="number" id="cond-inMin" step="0.5" value="-80" />
+                  </label>
+                  <label class="field-compact cond-num-field" data-i18n-title="tipCondInMax">
+                    <span data-i18n="condInMaxLbl">Borne Max (Learn → 1.0)</span>
+                    <input type="number" id="cond-inMax" step="0.5" value="0" />
                   </label>
                   <span class="cond-range-pill" id="cond-range-ro">[-80.0 .. 0.0]</span>
                 </div>
@@ -1265,6 +1273,10 @@
           <div class="help-step">
             <strong data-i18n="helpMetaTitle">Méta-descripteurs musicaux (Énergie, Phrasé, Geste &amp; Ensemble)</strong>
             <p data-i18n-html="helpMetaBody"></p>
+          </div>
+          <div class="help-step">
+            <strong data-i18n="helpLearnTitle">Conditionnement &amp; Mode Learn (Calibrage p05/p95 — pas du ML)</strong>
+            <p data-i18n-html="helpLearnBody"></p>
           </div>
           <div class="help-step">
             <strong data-i18n="help2Title">Séparation réseau AoIP (Dante) vs Data (OSC)</strong>

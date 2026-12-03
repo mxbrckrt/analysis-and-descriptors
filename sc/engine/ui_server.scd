@@ -832,17 +832,27 @@
 				};
 			});
 
-			// Hook Cue changes & fade progress to automatically push fresh state & progress bar
+			// Hook Cue changes & fade progress to automatically push fresh state, conditioning & live slider interpolation
 			{
 				var prevCueCb = self[\cuelist][\listeners][\cueChanged];
 				var prevFadeCb = self[\cuelist][\listeners][\fadeProgress];
+				var lastFadeUiSync = 0.0;
 				self[\cuelist].on(\cueChanged, { |idx, cue, fadeTime|
 					if (prevCueCb.notNil) { prevCueCb.value(idx, cue, fadeTime) };
+					lastFadeUiSync = Main.elapsedTime;
 					self.pushSnapshot;
+					self.pushCondState(self[\focusCh]);
 				});
 				self[\cuelist].on(\fadeProgress, { |idx, p|
+					var now = Main.elapsedTime;
 					if (prevFadeCb.notNil) { prevFadeCb.value(idx, p) };
 					self[\uiAddr].sendMsg('/ui/telem/fade', idx.asInteger, p.asFloat);
+					// Sync UI sliders smoothly during long fades (~6 Hz) and ALWAYS at fade end (p >= 0.999)
+					if ((p >= 0.999) or: { (now - lastFadeUiSync) >= 0.16 }) {
+						lastFadeUiSync = now;
+						self.pushSnapshot;
+						self.pushCondState(self[\focusCh]);
+					};
 				});
 			}.value;
 

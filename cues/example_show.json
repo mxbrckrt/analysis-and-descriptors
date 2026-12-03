@@ -109,6 +109,16 @@
             "spectral": true,
             "mfccMel": false
           }
+        },
+        "analyses": {
+          "1": {
+            "loudness": true,
+            "onset": true,
+            "pitch": true,
+            "spectral": true,
+            "mfccMel": false,
+            "meta": true
+          }
         }
       },
       "gates": {

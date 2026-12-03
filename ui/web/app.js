@@ -839,11 +839,11 @@
       list.appendChild(row);
     });
 
-    // Auto-scroll the 4-cue viewport smoothly as Active Cue advances (container-only, keeps Active + Next visible)
+    // Auto-scroll the 4-cue viewport smoothly in Show mode as Active Cue advances
     if (activeIdx !== state.lastActiveCueIdx) {
       state.lastActiveCueIdx = activeIdx;
       const focusEl = activeRowEl || nextRowEl;
-      if (focusEl) {
+      if (focusEl && state.workspaceMode === "show") {
         requestAnimationFrame(() => {
           const targetTop = Math.max(0, focusEl.offsetTop - Math.round((list.clientHeight - focusEl.offsetHeight) / 3));
           list.scrollTo({ top: targetTop, behavior: "smooth" });
@@ -1413,6 +1413,8 @@
     const d = cs.descriptors[descKey];
     if (d) {
       $("cond-range-ro").textContent = `[${Number(d.inMin).toFixed(1)} .. ${Number(d.inMax).toFixed(1)}]`;
+      if ($("cond-inMin") && document.activeElement !== $("cond-inMin")) $("cond-inMin").value = Number(d.inMin).toFixed(1);
+      if ($("cond-inMax") && document.activeElement !== $("cond-inMax")) $("cond-inMax").value = Number(d.inMax).toFixed(1);
       if (document.activeElement !== $("cond-curve")) $("cond-curve").value = d.curve || "lin";
       if (document.activeElement !== $("cond-median")) $("cond-median").value = String(d.medianSize ?? 1);
       if (document.activeElement !== $("cond-attack")) {
@@ -2357,6 +2359,8 @@
     const sendCondPatch = (patch) => {
       sendCmd("/ui/cmd/cond/set", [state.focusCh, $("cond-desc").value || "loudnessDb", JSON.stringify(patch)]);
     };
+    if ($("cond-inMin")) $("cond-inMin").addEventListener("change", (e) => sendCondPatch({ inMin: Number(e.target.value) }));
+    if ($("cond-inMax")) $("cond-inMax").addEventListener("change", (e) => sendCondPatch({ inMax: Number(e.target.value) }));
     $("cond-curve").addEventListener("change", (e) => sendCondPatch({ curve: e.target.value }));
     $("cond-median").addEventListener("change", (e) => sendCondPatch({ medianSize: Number(e.target.value) }));
     $("cond-invert").addEventListener("change", (e) => sendCondPatch({ invert: e.target.checked }));

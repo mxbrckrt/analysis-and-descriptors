@@ -99,8 +99,8 @@ En live, on sépare toujours le réseau audio Dante du réseau de données OSC :
 
 ## 5. Conditionnement (*Learn*), OSC Dynamique & Moniteur Sans Autoscroll
 
-- **Learn (`p05` / `p95`)** : cliquez **`● Learn`**, faites jouer l'instrument du plus doux au plus fort pendant 5 secondes, puis cliquez **`■ Stop Learn`**. Les descripteurs sont automatiquement calibrés entre `0.0` et `1.0`.
-- **Tiroir `Courbe & Lissage ▾`** : ajuste finement par descripteur la courbe (`lin`, `log`, `exp`, `inv`), l'inversion (`1 - x`), le lissage asymétrique attaque/relâchement (ms), le filtre médian (`1/3/5/7`) et le seuil S&H de confiance Pitch.
+- **Learn (`p05` / `p95` — calibrage statistique, pas de Machine Learning)** : cliquez **`● Learn`**, faites jouer l'instrument du plus doux au plus fort pendant 3–5 secondes, puis cliquez **`■ Stop Learn`**. Les bornes Min/Max sont automatiquement calibrées entre `0.0` et `1.0`, **sauvegardées dans la Cuelist (`.json`)**, **éditables à la main** (`Borne Min / Max`) dans **`Courbe & Lissage ▾`**, et **mémorisées + interpolées par Cue** !
+- **Tiroir `Courbe & Lissage ▾`** : ajuste finement par descripteur les bornes `inMin / inMax`, la courbe (`lin`, `log`, `exp`, `inv`), l'inversion (`1 - x`), le lissage asymétrique attaque/relâchement (ms), le filtre médian (`1/3/5/7`) et le seuil S&H de confiance Pitch.
 - **Messages OSC dynamiques** : cliquez **`+ Machine / Appli`** (presets *Resolume*, *TouchDesigner*, *Max/MSP*, *Millumin*, *Lumière/DMX*, *QLab*, *Perso*) puis **`+ Route OSC`** (ou **`✎`**). Le menu des paramètres suit exactement l'ordre `1..6` des analyses et génère automatiquement une adresse sémantique (ex. `/ch1/mfcc`, `/max/ch1/pitch/midi`).
 - **Protection contre la saturation UDP & Moniteur OSC** :
   1. **Plafond de débit (`maxRateHz`)** configurable par machine cible (ex. 30 Hz lumière, 60 Hz vidéo, 100 Hz audio) + **Deadband (`send on change`)**.

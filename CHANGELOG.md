@@ -2,6 +2,18 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.3.2] - 2026-12-03
+### Rappel & Interpolation Complets par Cue (Étapes 1 à 5 + Learn Persistant), Cuelist Complète en Edit & Documentation Learn Enrichie
+- **Capture, rappel & interpolation complets des Cues (Étapes 1 à 5)** (`sc/engine/dsp_manager.scd`, `cuelist.scd`, `ui_server.scd`, `cues/example_show.json`) :
+  - **Initialisation complète des 36 paramètres DSP** dans `dsp_manager.scd` : les Cues capturent désormais *tous* les paramètres (même non touchés), garantissant un retour exact lors des retours en arrière (`GO-BACK` / `Cue 1`).
+  - **Étape 1 (Audio Input)** : `activeChannels` + patch physique `hwBus` par tranche active capturés et rappelés par Cue (sans jamais toucher `config/machine.json`).
+  - **Étape 3 (Audio Analyses)** : toutes les 6 cases (`loudness`, `onset`, `pitch`, `spectral`, `mfccMel`, `meta`) et tous les réglages Méta-descripteurs (`metaOverrides`) capturés, rappelés et interpolés.
+  - **Étape 4 (Conditionnement / Learn)** : bornes `inMin/inMax`, courbes, médian, lissage attaque/relâchement, inversion et `pitchConfThresh` sauvegardés dans le `.json` de la Cuelist (`exportProjectDict`) **et** mémorisés + interpolés par Cue (`conditioningOverrides`).
+  - **Synchronisation UI fluide pendant et en fin de fade** (`ui_server.scd`) : `pushSnapshot` + `pushCondState` envoyés au rappel, à ~6 Hz pendant les fades longs et systématiquement à `t = 1.0`.
+- **Affichage Cuelist complet en mode `Edit`** (`ui/web/styles.css`, `app.js`) : la limitation à 4 Cues avec autoscroll est désormais réservée exclusivement au mode **`🎬 Show`** ; le mode **`✎ Edit`** affiche toute la Cuelist sans coupure.
+- **Documentation Learn clarifiée & édition manuelle `Borne Min / Max`** (`ui/web/index.html`, `app.js`, `i18n.js`, `docs/USER_GUIDE*.md`) : explique clairement que Learn est un calibrage statistique `p05/p95` (et non du Machine Learning), persistant dans la Cuelist, éditable à la main (`inMin`/`inMax` dans `Courbe & Lissage ▾`) et rappelé/interpolé par Cue.
+- Vérification : `python3 -m json.tool`, `node --check`, audit i18n FR/EN + DOM (`I18N_DOM_HTML_AUDIT_OK`) et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) (incluant test complet de capture/rappel/fade des étapes 1 à 5 + persistance Learn) → **49/49 PASS**.
+
 ## [0.3.1] - 2026-12-03
 ### Refonte Ergonomique Mode Edit : Rack Tranches Unifié, Étapes 1→2 Côte à Côte, Étapes 4 & 5 Pleine Largeur & Sections Repliables Transversales
 - **Rack unifié `Tranches d'analyse` + `16 Tranches`** (`ui/web/index.html`, `styles.css`, `i18n.js`) : regroupés dans un panneau unique avec titre agrandi (`15px`), indication claire *« Cliquez sur une tranche pour afficher et éditer ses paramètres ci-dessous »* et grille des 16 tranches ouverte par défaut.

@@ -14,7 +14,8 @@
 	// Discrete DSP parameters that must jump immediately rather than interpolate
 	var discreteDspParams = IdentitySet[
 		\inBus, \useExtBus, \hpfBypass, \onsetMode, \onsetUseGate,
-		\onsetMetric, \pitchAlgo, \noveltyAlgo, \rtEnabled, \snapshotEnabled
+		\onsetMetric, \pitchAlgo, \noveltyAlgo, \mfccStartCoeff, \melScale,
+		\rtEnabled, \snapshotEnabled
 	];
 
 	eng.use {
@@ -99,6 +100,22 @@
 						if (chCfg["calibration"].isKindOf(Dictionary)) {
 							self[\cond].importCalibration(ch, chCfg["calibration"]);
 						};
+						if (chCfg["pitchConfThresh"].notNil) {
+							self[\cond].setChannelConfig(ch, IdentityDictionary[\pitchConfThresh -> chCfg["pitchConfThresh"].asFloat]);
+						};
+						if (chCfg["metaCfg"].isKindOf(Dictionary)) {
+							var mc = chCfg["metaCfg"];
+							var sp = IdentityDictionary.new;
+							["densityWindowSec", "maxDensityHz", "slewMs", "history", "phraseThreshDb", "phraseHoldSec"].do { |mk|
+								if (mc[mk].notNil) { sp[mk.asSymbol] = mc[mk].asFloat };
+							};
+							if (sp.notEmpty) { self[\meta].setSpeedConfig(ch, sp) };
+							if (mc["ctrlWindowSize"].notNil) {
+								var ws = mc["ctrlWindowSize"].asInteger.clip(3, 200);
+								self[\meta].trackController(ch, \loudness, ws);
+								self[\meta].trackController(ch, \centroid, ws);
+							};
+						};
 					};
 				};
 			};
@@ -178,10 +195,25 @@
 				var chId = i + 1;
 				var chInfo = self[\dsp].getChannel(chId);
 				if (chInfo.notNil) {
+					var condCh = self[\cond][\channels][i];
+					var metaCh = self[\meta][\channels][i];
+					var sCfg = metaCh[\speedCfg];
+					var lCtrl = metaCh[\controllers][\loudness];
 					channelsDict[chId.asString] = Dictionary[
 						"name" -> chInfo[\name],
 						"active" -> chInfo[\active],
-						"hwBus" -> (chInfo[\hwBus] ?? { i })
+						"hwBus" -> (chInfo[\hwBus] ?? { i }),
+						"pitchConfThresh" -> (condCh[\pitchConfThresh] ?? { 0.65 }),
+						"calibration" -> self[\cond].exportCalibration(chId),
+						"metaCfg" -> Dictionary[
+							"densityWindowSec" -> (sCfg[\densityWindowSec] ?? { 2.0 }),
+							"maxDensityHz" -> (sCfg[\maxDensityHz] ?? { 12.0 }),
+							"slewMs" -> (sCfg[\slewMs] ?? { 500.0 }),
+							"history" -> (sCfg[\history] ?? { 7 }),
+							"ctrlWindowSize" -> (if (lCtrl.notNil) { lCtrl[\windowSize] } { 15 }),
+							"phraseThreshDb" -> (sCfg[\phraseThreshDb] ?? { -45.0 }),
+							"phraseHoldSec" -> (sCfg[\phraseHoldSec] ?? { 0.6 })
+						]
 					];
 				};
 			};
@@ -264,14 +296,20 @@
 			}
 		};
 
-		// Capture full live state (active channels, analyses/blocks, DSP params, OSC gates, route ranges)
-		// into an existing Cue dict or by Cue index/id
+		// Capture full live state across ALL 5 steps:
+		//   1. Audio Input (activeChannels, hwBus patch per active strip)
+		//   2. Pre-processing & 3. Audio Analyses (all 6 checkboxes, blocks, all 36 DSP params & metaCfg)
+		//   4. Conditioning / Learn (inMin/inMax, curves, median, attack/release, invert, pitchConfThresh)
+		//   5. OSC Outputs (gates & route outMin/outMax ranges)
 		~buildFullCueSnapshot = { |self, baseDict = nil|
 			var cue = if (baseDict.notNil) { baseDict.copy } { Dictionary.new };
 			var activeChs = List.new;
+			var hwBusDict = Dictionary.new;
 			var blocksDict = Dictionary.new;
 			var analysesDict = Dictionary.new;
 			var dspParamsDict = Dictionary.new;
+			var condOvDict = Dictionary.new;
+			var metaOvDict = Dictionary.new;
 			var gatesDict = Dictionary.new;
 			var routeOvDict = Dictionary.new;
 
@@ -281,7 +319,14 @@
 				if (chInfo.notNil and: { chInfo[\active] }) {
 					var pDict = Dictionary.new;
 					var aDict = Dictionary.new;
+					var condCh = self[\cond][\channels][i];
+					var cal = self[\cond].exportCalibration(chId);
+					var metaCh = self[\meta][\channels][i];
+					var sCfg = metaCh[\speedCfg];
+					var lCtrl = metaCh[\controllers][\loudness];
+
 					activeChs.add(chId);
+					hwBusDict[chId.asString] = ((chInfo[\hwBus] ?? { i }).asInteger + 1); // 1-based physical input
 					blocksDict[chId.asString] = Dictionary[
 						"pitch" -> chInfo[\blockActive][\pitch],
 						"spectral" -> chInfo[\blockActive][\spectral],
@@ -290,9 +335,22 @@
 					chInfo[\analyses].keysValuesDo { |ak, av| aDict[ak.asString] = av.asBoolean };
 					analysesDict[chId.asString] = aDict;
 					chInfo[\params].keysValuesDo { |pk, pv|
-						if (pk != \useExtBus) { pDict[pk.asString] = pv };
+						if ((pk != \useExtBus) and: { pk != \inBus }) { pDict[pk.asString] = pv };
 					};
 					if (pDict.notEmpty) { dspParamsDict[chId.asString] = pDict };
+
+					cal["_channel"] = Dictionary["pitchConfThresh" -> (condCh[\pitchConfThresh] ?? { 0.65 })];
+					condOvDict[chId.asString] = cal;
+
+					metaOvDict[chId.asString] = Dictionary[
+						"densityWindowSec" -> (sCfg[\densityWindowSec] ?? { 2.0 }),
+						"maxDensityHz" -> (sCfg[\maxDensityHz] ?? { 12.0 }),
+						"slewMs" -> (sCfg[\slewMs] ?? { 500.0 }),
+						"history" -> (sCfg[\history] ?? { 7 }),
+						"ctrlWindowSize" -> (if (lCtrl.notNil) { lCtrl[\windowSize] } { 15 }),
+						"phraseThreshDb" -> (sCfg[\phraseThreshDb] ?? { -45.0 }),
+						"phraseHoldSec" -> (sCfg[\phraseHoldSec] ?? { 0.6 })
+					];
 				};
 			};
 
@@ -303,10 +361,13 @@
 
 			cue["dsp"] = Dictionary[
 				"activeChannels" -> activeChs.asArray,
+				"hwBus" -> hwBusDict,
 				"blocks" -> blocksDict,
 				"analyses" -> analysesDict
 			];
 			cue["dspParams"] = dspParamsDict;
+			cue["conditioningOverrides"] = condOvDict;
+			cue["metaOverrides"] = metaOvDict;
 			cue["gates"] = gatesDict;
 			cue["routeOverrides"] = routeOvDict;
 			cue
@@ -416,7 +477,7 @@
 				var cue = self[\cues][idx];
 				var fadeTime = (fadeOverride ?? { cue["fadeTime"] ?? { 0.0 } }).asFloat.max(0.0);
 				var interpJobs = List.new;
-				var dspSec, gatesSec, routeOv, dspParams, condOv, oneShots, autoSec, audioTrigs;
+				var dspSec, gatesSec, routeOv, dspParams, condOv, metaOv, oneShots, autoSec, audioTrigs;
 
 				// Cancel any previous fade / auto-follow timer cleanly
 				self.prCancelTimers;
@@ -424,10 +485,11 @@
 				self[\currentCueIndex] = idx;
 				self[\currentCueId] = cue["id"].asString;
 
-				// 1. Optional granular DSP Bypass (channels, analyses & heavy blocks)
+				// 1. Step 1 (activeChannels, hwBus) + Step 3 (all 6 analyses & heavy blocks)
 				dspSec = cue["dsp"];
 				if (dspSec.isKindOf(Dictionary)) {
 					var actCh = dspSec["activeChannels"];
+					var hwBusMap = dspSec["hwBus"];
 					var blocks = dspSec["blocks"];
 					var analyses = dspSec["analyses"];
 					if (actCh.isKindOf(SequenceableCollection)) {
@@ -435,6 +497,11 @@
 						self[\dsp][\numChannels].do { |i|
 							var chId = i + 1;
 							self[\dsp].setChannelActive(chId, actSet.includes(chId));
+						};
+					};
+					if (hwBusMap.isKindOf(Dictionary)) {
+						hwBusMap.keysValuesDo { |chKey, bus1Based|
+							self[\dsp].setHwBus(chKey.asInteger, bus1Based.asInteger);
 						};
 					};
 					if (blocks.isKindOf(Dictionary)) {
@@ -530,24 +597,70 @@
 						var chId = chKey.asInteger;
 						if (descMap.isKindOf(Dictionary)) {
 							descMap.keysValuesDo { |descName, cfg|
-								var dSym = descName.asSymbol;
-								var curState = self[\cond].getDescState(chId, dSym);
-								if (cfg.isKindOf(Dictionary)) {
-									cfg.keysValuesDo { |k, targetVal|
-										var kSym = k.asSymbol;
-										var isNum = [\inMin, \inMax, \outMin, \outMax, \curvePower, \smoothAttackMs, \smoothReleaseMs].includes(kSym);
-										if ((fadeTime <= 0.001) or: { isNum.not }) {
-											var v = if (kSym == \curve) { targetVal.asSymbol } { targetVal };
-											self[\cond].setDescConfig(chId, dSym, IdentityDictionary[kSym -> v]);
+								if (descName.asString == "_channel") {
+									if (cfg.isKindOf(Dictionary) and: { cfg["pitchConfThresh"].notNil }) {
+										var curP = (self[\cond][\channels][chId - 1][\pitchConfThresh] ?? { 0.65 }).asFloat;
+										var endP = cfg["pitchConfThresh"].asFloat;
+										if (fadeTime <= 0.001) {
+											self[\cond].setChannelConfig(chId, IdentityDictionary[\pitchConfThresh -> endP]);
 										} {
-											var startV = (curState[kSym] ?? { targetVal }).asFloat;
-											var endV = targetVal.asFloat;
 											interpJobs.add({ |t|
-												self[\cond].setDescConfig(chId, dSym, IdentityDictionary[kSym -> (startV + ((endV - startV) * t))]);
+												self[\cond].setChannelConfig(chId, IdentityDictionary[\pitchConfThresh -> (curP + ((endP - curP) * t))]);
 											});
 										};
 									};
+								} {
+									var dSym = descName.asSymbol;
+									var curState = self[\cond].getDescState(chId, dSym);
+									if (cfg.isKindOf(Dictionary)) {
+										cfg.keysValuesDo { |k, targetVal|
+											var kSym = k.asSymbol;
+											var isNum = [\inMin, \inMax, \outMin, \outMax, \curvePower, \smoothAttackMs, \smoothReleaseMs].includes(kSym);
+											if ((fadeTime <= 0.001) or: { isNum.not }) {
+												var v = if (kSym == \curve) { targetVal.asSymbol } { targetVal };
+												self[\cond].setDescConfig(chId, dSym, IdentityDictionary[kSym -> v]);
+											} {
+												var startV = (curState[kSym] ?? { targetVal }).asFloat;
+												var endV = targetVal.asFloat;
+												interpJobs.add({ |t|
+													self[\cond].setDescConfig(chId, dSym, IdentityDictionary[kSym -> (startV + ((endV - startV) * t))]);
+												});
+											};
+										};
+									};
 								};
+							};
+						};
+					};
+				};
+
+				metaOv = cue["metaOverrides"];
+				if (metaOv.isKindOf(Dictionary)) {
+					metaOv.keysValuesDo { |chKey, mCfg|
+						var chId = chKey.asInteger;
+						if (mCfg.isKindOf(Dictionary)) {
+							var curSCfg = self[\meta][\channels][chId - 1][\speedCfg];
+							["densityWindowSec", "maxDensityHz", "slewMs", "phraseThreshDb", "phraseHoldSec"].do { |mk|
+								if (mCfg[mk].notNil) {
+									var mSym = mk.asSymbol;
+									var startV = (curSCfg[mSym] ?? { mCfg[mk] }).asFloat;
+									var endV = mCfg[mk].asFloat;
+									if (fadeTime <= 0.001) {
+										self[\meta].setSpeedConfig(chId, IdentityDictionary[mSym -> endV]);
+									} {
+										interpJobs.add({ |t|
+											self[\meta].setSpeedConfig(chId, IdentityDictionary[mSym -> (startV + ((endV - startV) * t))]);
+										});
+									};
+								};
+							};
+							if (mCfg["history"].notNil) {
+								self[\meta].setSpeedConfig(chId, IdentityDictionary[\history -> mCfg["history"].asInteger]);
+							};
+							if (mCfg["ctrlWindowSize"].notNil) {
+								var ws = mCfg["ctrlWindowSize"].asInteger.clip(3, 200);
+								self[\meta].trackController(chId, \loudness, ws);
+								self[\meta].trackController(chId, \centroid, ws);
 							};
 						};
 					};

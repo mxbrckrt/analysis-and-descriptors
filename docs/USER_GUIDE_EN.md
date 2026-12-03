@@ -99,8 +99,8 @@ In live shows, Dante audio traffic and OSC control data should stay strictly sep
 
 ## 5. Conditioning, Dynamic OSC & No-Autoscroll OSC Monitor
 
-- **Auto-Calibration (`Learn` p05 / p95)**: click **`● Learn`**, play from softest to loudest for ~5 seconds, then click **`■ Stop Learn`**.
-- **Curve & Smoothing Drawer (`Curve & Smoothing ▾`)**: fine-tune curve (`lin`, `log`, `exp`, `inv`), invert (`1 - x`), asymmetric attack/release smoothing (ms), median filter (`1/3/5/7`), and Pitch S&H threshold.
+- **Auto-Calibration (`Learn` p05 / p95 — statistical calibration, not Machine Learning)**: click **`● Learn`**, play from softest to loudest for ~3–5 seconds, then click **`■ Stop Learn`**. Learned Min/Max bounds are **persisted inside the Cuelist (`.json`)**, **manually editable** (`Min / Max Bound`) in **`Curve & Smoothing ▾`**, and **stored + interpolated per Cue**!
+- **Curve & Smoothing Drawer (`Curve & Smoothing ▾`)**: fine-tune `inMin / inMax` bounds, curve (`lin`, `log`, `exp`, `inv`), invert (`1 - x`), asymmetric attack/release smoothing (ms), median filter (`1/3/5/7`), and Pitch S&H threshold.
 - **Dynamic OSC Routing**: click **`+ Target Machine / App`** and **`+ OSC Route`**. Parameter groups match analyses `1..6` in exact order and auto-format semantic addresses (e.g. `/ch1/mfcc`, `/max/ch1/pitch/midi`).
 - **UDP Anti-Saturation & No-Autoscroll Monitor**: per-target `maxRateHz` + deadband + priority bypass for onsets/snapshots/one-shots. Open **`OSC Monitor ▾`** in either **Page (12 lines · auto-clear)** or **Live Values (1 row / address)** mode, with **`⚡ Ping Test`** and Pause/Clear.
 

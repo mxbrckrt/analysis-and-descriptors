@@ -326,18 +326,19 @@ select, input[type="text"], input[type="number"] {
 }
 .btn-go:hover { background: #16a34a; }
 
-/* 4-CUE AUTO-SCROLLING VIEWPORT */
+/* EDIT MODE: SHOW ALL CUES COMFORTABLY | SHOW MODE: 4-CUE AUTO-SCROLLING VIEWPORT */
 .cuelist-items {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  max-height: 218px;
-  overflow-y: auto;
+  max-height: none;
+  overflow-y: visible;
   scroll-behavior: smooth;
 }
 body.mode-show .cuelist-items {
   max-height: 274px;
+  overflow-y: auto;
 }
 .cuelist-empty {
   padding: 14px 10px;
@@ -1112,6 +1113,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   flex-wrap: wrap;
 }
 .cond-drawer-head .field-compact { flex: 1; min-width: 140px; }
+.cond-drawer-head .cond-num-field { flex: 0 0 115px; min-width: 100px; }
+.cond-num-field input { font-family: var(--font-mono); font-size: 11px; }
 .cond-range-pill {
   font-family: var(--font-mono);
   font-size: 10px;

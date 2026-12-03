@@ -245,6 +245,9 @@ async def run_e2e():
               f"Live /ui/telem/fade progress streamed during Cue transition (n={len(received['fade_events'])})")
 
         # 6b. Per-descriptor Conditioning, Meta-Descriptors & Envelope/FluCoMa DSP params
+        send_cmd("/ui/cmd/cue/stop", [])  # Finish/stop cue_2_active's 1.5s fade before manual conditioning edits
+        await writer.drain()
+        await asyncio.sleep(0.05)
         send_cmd("/ui/cmd/cond/set", [1, "loudnessDb", json.dumps({"curve": "exp", "smoothReleaseMs": 180.0, "invert": True})])
         send_cmd("/ui/cmd/cond/set", [1, "_channel", json.dumps({"pitchConfThresh": 0.75})])
         send_cmd("/ui/cmd/meta/set", [1, json.dumps({
@@ -386,6 +389,9 @@ async def run_e2e():
             saved_vid = next((t for t in saved_cue.get("targets", []) if t["id"] == "video"), None)
             check(saved_vid is not None and saved_vid["port"] == 9000 and "audio" not in saved_cue and "network" not in saved_cue,
                   "Saved Cuelist JSON kept base port 9000 and contains zero machine audio/network settings")
+            saved_cal = saved_cue.get("channels", {}).get("1", {}).get("calibration", {})
+            check("loudnessDb" in saved_cal and "inMin" in saved_cal["loudnessDb"],
+                  "Saved Cuelist JSON persisted Step 4 Learn calibration (channels.1.calibration)")
         finally:
             cfg_file.write_bytes(orig_cfg_bytes)
             if tmp_cue_file.exists():
@@ -507,6 +513,50 @@ async def run_e2e():
         check(
             len(snap4m.get("cues", [])) == 6 and "(copy)" in snap4m["cues"][0].get("name", ""),
             f"/ui/cmd/cue/duplicate + /ui/cmd/cue/move worked (n={len(snap4m.get('cues', []))}, first={snap4m['cues'][0].get('name')})"
+        )
+
+        # 10a-fullrecall: Capture Cue A vs Cue B across ALL 5 steps & verify recall + fade sync!
+        send_cmd("/ui/cmd/channel/hwbus", [1, 3])
+        send_cmd("/ui/cmd/channel/analysis", [1, "mfccMel", 1])
+        send_cmd("/ui/cmd/channel/analysis", [1, "meta", 0])
+        send_cmd("/ui/cmd/dsp/param", [1, "analysisGainDb", 6.0])
+        send_cmd("/ui/cmd/cond/set", [1, "loudnessDb", json.dumps({"inMin": -65.0, "inMax": -5.0})])
+        send_cmd("/ui/cmd/meta/set", [1, json.dumps({"phraseThreshDb": -52.0})])
+        await writer.drain()
+        await pump(0.25)
+        send_cmd("/ui/cmd/cue/add", [json.dumps({"id": "cue_full_A", "name": "Full A", "fadeTime": 0.25})])
+        await writer.drain()
+        await pump(0.25)
+        # Mutate ALL 5 steps for Cue B
+        send_cmd("/ui/cmd/channel/hwbus", [1, 1])
+        send_cmd("/ui/cmd/channel/analysis", [1, "mfccMel", 0])
+        send_cmd("/ui/cmd/channel/analysis", [1, "meta", 1])
+        send_cmd("/ui/cmd/dsp/param", [1, "analysisGainDb", -3.0])
+        send_cmd("/ui/cmd/cond/set", [1, "loudnessDb", json.dumps({"inMin": -48.0, "inMax": 0.0})])
+        send_cmd("/ui/cmd/meta/set", [1, json.dumps({"phraseThreshDb": -38.0})])
+        await writer.drain()
+        await pump(0.25)
+        send_cmd("/ui/cmd/cue/add", [json.dumps({"id": "cue_full_B", "name": "Full B", "fadeTime": 0.25})])
+        await writer.drain()
+        await pump(0.25)
+        # Recall Cue A with 0.25s fade and wait for final synced snapshot & cond state!
+        send_cmd("/ui/cmd/cue/go", ["cue_full_A", 0.25])
+        await writer.drain()
+        await pump(0.6)
+        snap_rec = received["snapshots"][-1]
+        ch1_rec = snap_rec["channels"][0]
+        cond_rec = received["cond_states"][-1] if received["cond_states"] else {}
+        full_ok = (
+            ch1_rec.get("hwBus") == 3
+            and ch1_rec.get("analyses", {}).get("mfccMel") is True
+            and ch1_rec.get("analyses", {}).get("meta") is False
+            and abs(float(ch1_rec.get("params", {}).get("analysisGainDb", 0)) - 6.0) < 0.2
+            and abs(float(cond_rec.get("descriptors", {}).get("loudnessDb", {}).get("inMin", 0)) - (-65.0)) < 0.5
+            and abs(float(cond_rec.get("metaCfg", {}).get("phraseThreshDb", 0)) - (-52.0)) < 0.5
+        )
+        check(
+            full_ok,
+            f"Full Cue recall + fade restored Steps 1-5 (hwBus={ch1_rec.get('hwBus')}, mfcc={ch1_rec.get('analyses',{}).get('mfccMel')}, meta={ch1_rec.get('analyses',{}).get('meta')}, gain={ch1_rec.get('params',{}).get('analysisGainDb')}, inMin={cond_rec.get('descriptors',{}).get('loudnessDb',{}).get('inMin')}, pThresh={cond_rec.get('metaCfg',{}).get('phraseThreshDb')})"
         )
 
         # 10b. Clear Cuelist -> 0 cues
