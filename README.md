@@ -51,7 +51,7 @@ Built on **SuperCollider (`scsynth` + `sclang`) + FluCoMa** with a strictly deco
   - **Band-Pass Pre-Processing (`HPF + LPF`)** to isolate target frequency bands against stage bleed, and **ML `minConf` confidence hysteresis** to prevent jittery class flips.
 - **Multi-OS Launchers & Ready-to-Open Examples**:
   - Preflight SuperCollider + FluCoMa checks in [`launch.command`](launch.command) (macOS), plus [`launch.sh`](launch.sh) (Linux) and [`launch.bat`](launch.bat) (Windows).
-  - Zero-dependency receiver examples in [`examples/`](examples/README.md) (vanilla **Max/MSP** patch + **SuperCollider** script + TouchDesigner/Resolume/D::Light tips).
+  - Zero-dependency receiver examples in [`examples/`](examples/README.md) (vanilla **Max/MSP**, **Pure Data Vanilla**, and **SuperCollider** + TouchDesigner/Resolume/D::Light tips).
 
 ---
 
