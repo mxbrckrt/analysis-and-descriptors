@@ -143,6 +143,9 @@
     focusCh: 1,
     graphsVisible: localStorage.getItem("ad_graphs") !== "off", // ON by default (Edit: between Steps 2 & 3; Show: top of Cuelist)
     allStripsOpen: localStorage.getItem("ad_all_strips") !== "off", // Open by default so all 16 strips are immediately accessible
+    collapsedStages: (() => {
+      try { return JSON.parse(localStorage.getItem("ad_collapsed_stages") || "{}"); } catch (_) { return {}; }
+    })(),
     condState: null,
     condDrawerOpen: false,
     oscMonOpen: false,
@@ -2094,10 +2097,33 @@
       $("btn-toggle-diagram").innerHTML = state.diagramVisible ? t("diagramOn") : t("diagramOff");
     });
 
-    // Clickable SVG diagram blocks -> scroll to & highlight target section
+    // Global collapsible stages (2, 3, 4, 5) — unified across all 16 strips & persisted in localStorage
+    const setStageCollapsed = (stageId, collapsed) => {
+      const card = $(stageId);
+      if (!card) return;
+      state.collapsedStages[stageId] = !!collapsed;
+      try { localStorage.setItem("ad_collapsed_stages", JSON.stringify(state.collapsedStages)); } catch (_) {}
+      card.classList.toggle("is-collapsed", !!collapsed);
+      const btn = card.querySelector(`.stage-collapse-btn[data-collapse-stage="${stageId}"]`);
+      if (btn) {
+        btn.textContent = collapsed ? "▸" : "▾";
+        btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      }
+    };
+    document.querySelectorAll(".stage-collapse-btn[data-collapse-stage]").forEach((btn) => {
+      const sid = btn.dataset.collapseStage;
+      setStageCollapsed(sid, !!state.collapsedStages[sid]);
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setStageCollapsed(sid, !state.collapsedStages[sid]);
+      });
+    });
+
+    // Clickable SVG diagram blocks -> expand if collapsed, scroll to & highlight target section
     document.querySelectorAll("#block-diagram-svg .diag-node").forEach((node) => {
       node.addEventListener("click", () => {
         const targetId = node.dataset.jump;
+        if (state.collapsedStages[targetId]) setStageCollapsed(targetId, false);
         const targetEl = targetId === "cuelist-col" ? document.querySelector(".cuelist-col") : $(targetId);
         if (targetEl) {
           targetEl.scrollIntoView({ behavior: "smooth", block: "nearest" });

@@ -163,22 +163,27 @@
 
       <!-- RIGHT COLUMN (~67%): CONSOLE CHANNEL STRIP WORKFLOW -->
       <section class="strip-col">
-        <!-- STRIP SELECTOR TABS -->
-        <div class="panel strip-tabs-bar">
-          <div class="strip-tabs-left">
-            <span class="tabs-title">Tranches d'analyse</span>
-            <div id="strip-tabs" class="strip-tabs"></div>
+        <!-- UNIFIED INPUT & 16-STRIP SELECTOR RACK -->
+        <div class="panel strips-master-panel">
+          <div class="strip-tabs-bar">
+            <div class="strip-tabs-left">
+              <div class="strips-title-stack">
+                <span class="tabs-title">Tranches d'analyse</span>
+                <span class="strips-click-hint" data-i18n="stripsClickHint">Cliquez sur une tranche pour afficher et éditer ses paramètres ci-dessous</span>
+              </div>
+              <div id="strip-tabs" class="strip-tabs"></div>
+            </div>
+            <button class="btn btn-xs is-on" id="btn-show-all-strips" data-i18n-title="tipManageStrips" title="Afficher ou replier les 16 tranches disponibles">
+              + Gérer les 16 tranches
+            </button>
           </div>
-          <button class="btn btn-xs is-on" id="btn-show-all-strips" data-i18n-title="tipManageStrips" title="Afficher ou replier les 16 tranches disponibles">
-            + Gérer les 16 tranches
-          </button>
-        </div>
 
-        <div id="all-strips-drawer" class="panel all-strips-drawer">
-          <div class="panel-hint" style="margin-bottom:6px;">
-            Activez uniquement les tranches nécessaires (économie CPU). Chaque tranche peut écouter n'importe quelle entrée physique 1..64 (Dante / carte son).
+          <div id="all-strips-drawer" class="all-strips-drawer">
+            <div class="panel-hint" style="margin-bottom:6px;">
+              Activez uniquement les tranches nécessaires (économie CPU). Chaque tranche peut écouter n'importe quelle entrée physique 1..64 (Dante / carte son).
+            </div>
+            <div id="all-strips-grid" class="all-strips-grid"></div>
           </div>
-          <div id="all-strips-grid" class="all-strips-grid"></div>
         </div>
 
         <!-- INTERACTIVE COLLAPSIBLE SIGNAL-FLOW BLOCK DIAGRAM -->
@@ -266,102 +271,110 @@
           </svg>
         </div>
 
-        <!-- CONSOLE FLOW: 1. INPUT -> 2. PREPROC -> 3. ANALYSES (+ GRAPH) -> 4. LEARN -> 5. OSC -->
+        <!-- CONSOLE FLOW: [1. INPUT -> 2. PREPROC] -> GRAPH -> 3. ANALYSES -> 4. LEARN (FULL) -> 5. OSC (FULL) -->
         <div class="console-flow">
-          <!-- STEP 1: INPUT -->
-          <div id="stage-1" class="panel stage-card">
-            <div class="stage-head">
-              <div class="stage-title">
-                <span class="step-num">1</span>
-                <h3>Entrée Audio (Tranche <span id="focus-ch-num">1</span>)</h3>
-                <span class="info-tag" data-i18n-title="tipPureAnalysis">Analyse pure — 0 sortie audio</span>
-              </div>
-              <div class="stage-actions">
-                <button class="btn btn-xs" id="btn-focus-dsp">Tranche ON</button>
-                <select id="test-mode-select" data-i18n-title="tipTestSelect">
-                  <optgroup data-i18n-label="grpTestSynth" label="Signaux synthétiques">
-                    <option value="0">Test : 440 Hz pulsé</option>
-                    <option value="1">Test : Sustain + transitoires</option>
-                    <option value="2">Test : Legato (timbre)</option>
-                    <option value="3">Test : Rafale 25 Hz</option>
-                  </optgroup>
-                  <optgroup id="test-files-optgroup" data-i18n-label="grpTestFiles" label="Fichiers audio (audio_samples/)">
-                  </optgroup>
-                </select>
-                <button class="btn btn-xs" id="btn-refresh-samples" data-i18n-title="tipRefreshSamples">↻</button>
-                <button class="btn btn-xs" id="btn-test-source">Test OFF</button>
-              </div>
-            </div>
-
-            <div class="input-row">
-              <label class="field-compact" data-i18n-title="tipHwBus">
-                <span>Entrée physique (carte / Dante)</span>
-                <select id="focus-hwbus"></select>
-              </label>
-              <label class="field-compact" data-i18n-title="tipChName">
-                <span>Nom de la source</span>
-                <input type="text" id="focus-ch-name" placeholder="Ex. Violon, Percu, Bus Synth…" />
-              </label>
-              <div class="input-meter-box">
-                <div class="meter-head">
-                  <span>Niveau entrée</span>
-                  <span id="focus-rms-db">-∞ dB</span>
-                  <span class="ch-onset-led" id="focus-onset-led" data-i18n-title="tipOnsetLed"></span>
+          <!-- TOP ROW: STEP 1 (INPUT) -> STEP 2 (PRE-PROCESSING) SIDE-BY-SIDE EQUAL SIZE -->
+          <div class="top-flow-split">
+            <!-- STEP 1: INPUT -->
+            <div id="stage-1" class="panel stage-card">
+              <div class="stage-head">
+                <div class="stage-title">
+                  <span class="step-num">1</span>
+                  <h3>Entrée Audio (Tranche <span id="focus-ch-num">1</span>)</h3>
+                  <span class="info-tag" data-i18n-title="tipPureAnalysis">Analyse pure — 0 sortie audio</span>
                 </div>
-                <div class="ch-meter-track"><div class="ch-meter-fill" id="focus-meter-fill"></div></div>
+                <div class="stage-actions">
+                  <button class="btn btn-xs" id="btn-focus-dsp">Tranche ON</button>
+                  <select id="test-mode-select" data-i18n-title="tipTestSelect">
+                    <optgroup data-i18n-label="grpTestSynth" label="Signaux synthétiques">
+                      <option value="0">Test : 440 Hz pulsé</option>
+                      <option value="1">Test : Sustain + transitoires</option>
+                      <option value="2">Test : Legato (timbre)</option>
+                      <option value="3">Test : Rafale 25 Hz</option>
+                    </optgroup>
+                    <optgroup id="test-files-optgroup" data-i18n-label="grpTestFiles" label="Fichiers audio (audio_samples/)">
+                    </optgroup>
+                  </select>
+                  <button class="btn btn-xs" id="btn-refresh-samples" data-i18n-title="tipRefreshSamples">↻</button>
+                  <button class="btn btn-xs" id="btn-test-source">Test OFF</button>
+                </div>
+              </div>
+
+              <div class="stage-body">
+                <div class="input-row">
+                  <label class="field-compact" data-i18n-title="tipHwBus">
+                    <span>Entrée physique (carte / Dante)</span>
+                    <select id="focus-hwbus"></select>
+                  </label>
+                  <label class="field-compact" data-i18n-title="tipChName">
+                    <span>Nom de la source</span>
+                    <input type="text" id="focus-ch-name" placeholder="Ex. Violon, Percu, Bus Synth…" />
+                  </label>
+                  <div class="input-meter-box">
+                    <div class="meter-head">
+                      <span>Niveau entrée</span>
+                      <span id="focus-rms-db">-∞ dB</span>
+                      <span class="ch-onset-led" id="focus-onset-led" data-i18n-title="tipOnsetLed"></span>
+                    </div>
+                    <div class="ch-meter-track"><div class="ch-meter-fill" id="focus-meter-fill"></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="flow-arrow-right flow-arrow-top" aria-hidden="true"><span>→</span></div>
+
+            <!-- STEP 2: PRE-PROCESSING (BEFORE ANALYSIS — COLLAPSIBLE) -->
+            <div id="stage-2" class="panel stage-card">
+              <div class="stage-head">
+                <div class="stage-title">
+                  <button type="button" class="stage-collapse-btn" data-collapse-stage="stage-2" data-i18n-title="tipCollapseStage" aria-expanded="true">▾</button>
+                  <span class="step-num">2</span>
+                  <h3>Prétraitement (avant l'analyse)</h3>
+                </div>
+                <button class="btn btn-xs drawer-toggle" data-drawer="adv-preproc" data-i18n="btnAdvPreproc">⚙ Gate / HPF ▾</button>
+              </div>
+              <div class="stage-body">
+                <div class="stage-desc" style="margin-bottom:8px;">Met à niveau et nettoie le signal avant les analyseurs (comme le préampli/filtre d'une tranche de console).</div>
+                <div class="preproc-grid">
+                  <label data-i18n-title="tipGain">
+                    <span>Gain d'analyse (<em id="val-analysisGainDb">0.0</em> dB)</span>
+                    <input type="range" id="param-analysisGainDb" min="-24" max="36" step="0.5" value="0" />
+                  </label>
+                  <label data-i18n-title="tipHpf">
+                    <span>Coupe-bas HPF (<em id="val-hpfFreq">40</em> Hz)</span>
+                    <input type="range" id="param-hpfFreq" min="20" max="500" step="5" value="40" />
+                  </label>
+                  <label data-i18n-title="tipGate">
+                    <span>Noise Gate (<em id="val-gateThreshDb">-90</em> dB)</span>
+                    <input type="range" id="param-gateThreshDb" min="-120" max="-10" step="1" value="-90" />
+                  </label>
+                </div>
+                <div id="adv-preproc" class="adv-subgrid hidden">
+                  <label class="checkbox-label" data-i18n-title="tipHpfBypass">
+                    <input type="checkbox" id="param-hpfBypass" />
+                    <span data-i18n="lblHpfBypass">Bypass Coupe-bas (HPF OFF)</span>
+                  </label>
+                  <label data-i18n-title="tipGateHyst">
+                    <span><span data-i18n="lblGateHyst">Hystérésis Gate</span> (<em id="val-gateHystDb">3.0</em> dB)</span>
+                    <input type="range" id="param-gateHystDb" min="0" max="24" step="0.5" value="3" />
+                  </label>
+                  <label data-i18n-title="tipGateAtt">
+                    <span><span data-i18n="lblGateAtt">Attaque Gate</span> (<em id="val-gateAttackMs">2.0</em> ms)</span>
+                    <input type="range" id="param-gateAttackMs" min="0.2" max="200" step="0.5" value="2" />
+                  </label>
+                  <label data-i18n-title="tipGateRel">
+                    <span><span data-i18n="lblGateRel">Relâchement Gate</span> (<em id="val-gateReleaseMs">80</em> ms)</span>
+                    <input type="range" id="param-gateReleaseMs" min="5" max="2000" step="5" value="80" />
+                  </label>
+                </div>
               </div>
             </div>
           </div>
 
           <div class="flow-arrow-down" aria-hidden="true"><span>↓</span></div>
 
-          <!-- STEP 2: PRE-PROCESSING (BEFORE ANALYSIS) -->
-          <div id="stage-2" class="panel stage-card">
-            <div class="stage-head">
-              <div class="stage-title">
-                <span class="step-num">2</span>
-                <h3>Prétraitement (avant l'analyse)</h3>
-                <span class="stage-desc">Met à niveau et nettoie le signal avant les analyseurs (comme le préampli/filtre d'une tranche de console).</span>
-              </div>
-              <button class="btn btn-xs drawer-toggle" data-drawer="adv-preproc" data-i18n="btnAdvPreproc">⚙ Gate / HPF ▾</button>
-            </div>
-            <div class="preproc-grid">
-              <label data-i18n-title="tipGain">
-                <span>Gain d'analyse (<em id="val-analysisGainDb">0.0</em> dB)</span>
-                <input type="range" id="param-analysisGainDb" min="-24" max="36" step="0.5" value="0" />
-              </label>
-              <label data-i18n-title="tipHpf">
-                <span>Coupe-bas HPF (<em id="val-hpfFreq">40</em> Hz)</span>
-                <input type="range" id="param-hpfFreq" min="20" max="500" step="5" value="40" />
-              </label>
-              <label data-i18n-title="tipGate">
-                <span>Noise Gate (<em id="val-gateThreshDb">-90</em> dB)</span>
-                <input type="range" id="param-gateThreshDb" min="-120" max="-10" step="1" value="-90" />
-              </label>
-            </div>
-            <div id="adv-preproc" class="adv-subgrid hidden">
-              <label class="checkbox-label" data-i18n-title="tipHpfBypass">
-                <input type="checkbox" id="param-hpfBypass" />
-                <span data-i18n="lblHpfBypass">Bypass Coupe-bas (HPF OFF)</span>
-              </label>
-              <label data-i18n-title="tipGateHyst">
-                <span><span data-i18n="lblGateHyst">Hystérésis Gate</span> (<em id="val-gateHystDb">3.0</em> dB)</span>
-                <input type="range" id="param-gateHystDb" min="0" max="24" step="0.5" value="3" />
-              </label>
-              <label data-i18n-title="tipGateAtt">
-                <span><span data-i18n="lblGateAtt">Attaque Gate</span> (<em id="val-gateAttackMs">2.0</em> ms)</span>
-                <input type="range" id="param-gateAttackMs" min="0.2" max="200" step="0.5" value="2" />
-              </label>
-              <label data-i18n-title="tipGateRel">
-                <span><span data-i18n="lblGateRel">Relâchement Gate</span> (<em id="val-gateReleaseMs">80</em> ms)</span>
-                <input type="range" id="param-gateReleaseMs" min="5" max="2000" step="5" value="80" />
-              </label>
-            </div>
-          </div>
-
-          <div class="flow-arrow-down" aria-hidden="true"><span>↓</span></div>
-
-          <!-- LIVE INDICATIVE GRAPH SLOT FOR EDIT MODE (BETWEEN STEP 2 AND STEP 3, ON/OFF) -->
+          <!-- LIVE INDICATIVE GRAPH SLOT FOR EDIT MODE (BETWEEN STEP 1+2 AND STEP 3, ON/OFF) -->
           <div id="graph-slot-edit" class="graph-slot-edit">
             <div id="graph-section" class="scope-wrap">
               <canvas id="scope-canvas" width="760" height="128"></canvas>
@@ -372,16 +385,18 @@
             <div class="flow-arrow-down" aria-hidden="true"><span>↓</span></div>
           </div>
 
-          <!-- STEP 3: SELECTABLE & DOCUMENTED ANALYSES -->
+          <!-- STEP 3: SELECTABLE & DOCUMENTED ANALYSES (COLLAPSIBLE) -->
           <div id="stage-3" class="panel stage-card">
             <div class="stage-head">
               <div class="stage-title">
+                <button type="button" class="stage-collapse-btn" data-collapse-stage="stage-3" data-i18n-title="tipCollapseStage" aria-expanded="true">▾</button>
                 <span class="step-num">3</span>
                 <h3>Analyses Audio (activables &amp; mémorisées par Cue)</h3>
                 <span class="stage-desc">Cochez les analyses utiles sur cette entrée : seules les analyses actives consomment du CPU et s'affichent dans le graphe.</span>
               </div>
             </div>
 
+            <div class="stage-body">
             <div class="analyses-grid">
               <!-- A. LOUDNESS -->
               <div class="analysis-box" id="abox-loudness">
@@ -762,28 +777,28 @@
                 </div>
               </div>
             </div>
+            </div>
           </div>
 
           <div class="flow-arrow-down" aria-hidden="true"><span>↓</span></div>
 
-          <!-- STEP 4 & 5: CONDITIONING (LEARN) + DYNAMIC OSC ROUTING & UDP MONITOR -->
-          <div class="bottom-flow-split">
-            <div id="stage-4" class="panel stage-card learn-card">
-              <div class="stage-head">
-                <div class="stage-title">
-                  <span class="step-num">4</span>
-                  <h3>Conditionnement (Learn)</h3>
-                </div>
-                <div class="stage-actions">
-                  <button class="btn btn-xs" id="btn-toggle-cond" data-i18n="btnToggleCond">Courbe &amp; Lissage ▾</button>
-                </div>
-              </div>
-              <div class="stage-desc" style="margin-bottom:8px;">
-                Adapte automatiquement les bornes min/max (quantiles 5 % / 95 %) à la dynamique réelle de l'instrument pour sortir des valeurs propres entre <code>0.0</code> et <code>1.0</code>.
+          <!-- STEP 4: CONDITIONING (LEARN) — FULL WIDTH & COLLAPSIBLE -->
+          <div id="stage-4" class="panel stage-card learn-card">
+            <div class="stage-head">
+              <div class="stage-title">
+                <button type="button" class="stage-collapse-btn" data-collapse-stage="stage-4" data-i18n-title="tipCollapseStage" aria-expanded="true">▾</button>
+                <span class="step-num">4</span>
+                <h3>Conditionnement (Learn)</h3>
               </div>
               <div class="stage-actions">
                 <button class="btn btn-warn btn-sm" id="btn-learn">● Learn (Tranche 1)</button>
                 <button class="btn btn-xs" id="btn-learn-reset">Reset</button>
+                <button class="btn btn-xs" id="btn-toggle-cond" data-i18n="btnToggleCond">Courbe &amp; Lissage ▾</button>
+              </div>
+            </div>
+            <div class="stage-body">
+              <div class="stage-desc" style="margin-bottom:6px;">
+                Adapte automatiquement les bornes min/max (quantiles 5 % / 95 %) à la dynamique réelle de l'instrument pour sortir des valeurs propres entre <code>0.0</code> et <code>1.0</code>.
               </div>
               <div id="cond-drawer" class="cond-drawer hidden">
                 <div class="cond-drawer-head">
@@ -841,21 +856,25 @@
                 </div>
               </div>
             </div>
+          </div>
 
-            <div class="flow-arrow-right" aria-hidden="true"><span>→</span></div>
+          <div class="flow-arrow-down" aria-hidden="true"><span>↓</span></div>
 
-            <div id="stage-5" class="panel stage-card osc-card">
-              <div class="stage-head">
-                <div class="stage-title">
-                  <span class="step-num">5</span>
-                  <h3>Envois OSC &amp; Contrôle UDP</h3>
-                </div>
-                <div class="stage-actions">
-                  <button class="btn btn-xs" id="btn-toggle-osc-mon" data-i18n="btnToggleOscMon">Moniteur OSC ▾</button>
-                  <button class="btn btn-xs" id="btn-add-target">+ Machine / Appli</button>
-                  <button class="btn btn-accent btn-xs" id="btn-add-route">+ Route OSC</button>
-                </div>
+          <!-- STEP 5: DYNAMIC OSC ROUTING & UDP MONITOR — FULL WIDTH & COLLAPSIBLE -->
+          <div id="stage-5" class="panel stage-card osc-card">
+            <div class="stage-head">
+              <div class="stage-title">
+                <button type="button" class="stage-collapse-btn" data-collapse-stage="stage-5" data-i18n-title="tipCollapseStage" aria-expanded="true">▾</button>
+                <span class="step-num">5</span>
+                <h3>Envois OSC &amp; Contrôle UDP</h3>
               </div>
+              <div class="stage-actions">
+                <button class="btn btn-xs" id="btn-toggle-osc-mon" data-i18n="btnToggleOscMon">Moniteur OSC ▾</button>
+                <button class="btn btn-xs" id="btn-add-target">+ Machine / Appli</button>
+                <button class="btn btn-accent btn-xs" id="btn-add-route">+ Route OSC</button>
+              </div>
+            </div>
+            <div class="stage-body">
               <div id="targets-bar" class="targets-bar"></div>
               <div class="osc-stats-line" id="osc-stats-line">Débit UDP : 0 msg/s · RateDrop : 0 · Deadband : 0</div>
               <div id="all-routes-table" class="routes-table"></div>

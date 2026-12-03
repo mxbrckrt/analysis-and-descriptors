@@ -2,6 +2,14 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.3.1] - 2026-12-03
+### Refonte Ergonomique Mode Edit : Rack Tranches Unifié, Étapes 1→2 Côte à Côte, Étapes 4 & 5 Pleine Largeur & Sections Repliables Transversales
+- **Rack unifié `Tranches d'analyse` + `16 Tranches`** (`ui/web/index.html`, `styles.css`, `i18n.js`) : regroupés dans un panneau unique avec titre agrandi (`15px`), indication claire *« Cliquez sur une tranche pour afficher et éditer ses paramètres ci-dessous »* et grille des 16 tranches ouverte par défaut.
+- **Étapes `1. Entrée Audio` → `2. Prétraitement` côte à côte** (`top-flow-split`, même largeur & même hauteur quand dépliées) avec une flèche **`→`** entre les deux pour matérialiser le flux gauche → droite avant le graphe et l'étape 3.
+- **Étapes `4. Conditionnement (Learn)` et `5. Envois OSC` en pleine largeur empilées (`3 ↓ 4 ↓ 5`)** : reflète exactement la chaîne sérielle réelle (`scsynth` → `conditioning` → `osc_router`) tout en donnant un espace confortable au tiroir `Courbe & Lissage` (3 colonnes), aux routes OSC et au Moniteur OSC.
+- **Sections `2`, `3`, `4` et `5` repliables transversalement (`▾` / `▸`)** (`ui/web/app.js`, `styles.css`) : bouton triangle bien visible dans chaque en-tête, état partagé sur les 16 tranches et mémorisé dans `localStorage` (`ad_collapsed_stages`) ; cliquer sur un bloc du Schéma SVG déplie automatiquement la section ciblée.
+- Vérification : `node --check` + audit i18n FR/EN & DOM (`I18N_AND_DOM_AUDIT_OK`).
+
 ## [0.3.0] - 2026-12-03
 ### Méta-Descripteurs Musicaux de Haut Niveau v2 (Énergie, Phrasé/Silence, Groove, Geste Mélodique, Tonalité/Flux & Ensemble Multi-Tranches)
 - **Moteur méta-descripteurs v2 en pur `sclang` (0 dépendance externe)** (`sc/engine/meta_descriptors.scd`, `osc_router.scd`, `ui_server.scd`) :
