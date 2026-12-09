@@ -188,6 +188,54 @@
 			self[\uiAddr].sendMsg('/ui/cuelist/files', ~adJsonStringify.value(files.asArray.sort, 0));
 		};
 
+		// Cross-platform Move to Trash (never empties Trash, zero external dependencies):
+		//   macOS   -> ~/.Trash/ (with collision-safe suffix)
+		//   Linux   -> FreeDesktop ~/.local/share/Trash/{files,info}
+		//   Windows -> Recycle Bin via PowerShell SendToRecycleBin
+		~moveFileToTrash = { |self, fullPath|
+			var safeArg = fullPath.asString.replace("'", "'\"'\"'");
+			var pyCmd = "python3 -c '"
+				++ "import datetime, os, pathlib, platform, shutil, subprocess, sys, urllib.parse\n"
+				++ "src = pathlib.Path(sys.argv[1]).resolve()\n"
+				++ "if not src.is_file():\n"
+				++ "  print(\"ERR:not_found\"); sys.exit(0)\n"
+				++ "sysname = platform.system()\n"
+				++ "try:\n"
+				++ "  if sysname == \"Darwin\":\n"
+				++ "    trash = pathlib.Path.home() / \".Trash\"\n"
+				++ "    trash.mkdir(parents=True, exist_ok=True)\n"
+				++ "    dst = trash / src.name\n"
+				++ "    i = 2\n"
+				++ "    while dst.exists():\n"
+				++ "      dst = trash / f\"{src.stem}_{i}{src.suffix}\"; i += 1\n"
+				++ "    shutil.move(str(src), str(dst))\n"
+				++ "    print(\"OK:\" + str(dst))\n"
+				++ "  elif sysname == \"Linux\":\n"
+				++ "    xdg = pathlib.Path(os.environ.get(\"XDG_DATA_HOME\", str(pathlib.Path.home() / \".local/share\")))\n"
+				++ "    tfiles = xdg / \"Trash\" / \"files\"; tinfo = xdg / \"Trash\" / \"info\"\n"
+				++ "    tfiles.mkdir(parents=True, exist_ok=True); tinfo.mkdir(parents=True, exist_ok=True)\n"
+				++ "    dst = tfiles / src.name\n"
+				++ "    i = 2\n"
+				++ "    while dst.exists():\n"
+				++ "      dst = tfiles / f\"{src.stem}_{i}{src.suffix}\"; i += 1\n"
+				++ "    info_path = tinfo / (dst.name + \".trashinfo\")\n"
+				++ "    ts = datetime.datetime.now().strftime(\"%Y-%m-%dT%H:%M:%S\")\n"
+				++ "    info_path.write_text(f\"[Trash Info]\\nPath={urllib.parse.quote(str(src))}\\nDeletionDate={ts}\\n\", encoding=\"utf-8\")\n"
+				++ "    shutil.move(str(src), str(dst))\n"
+				++ "    print(\"OK:\" + str(dst))\n"
+				++ "  elif sysname == \"Windows\":\n"
+				++ "    ps = \"Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($args[0], \\x27OnlyErrorDialogs\\x27, \\x27SendToRecycleBin\\x27)\"\n"
+				++ "    subprocess.run([\"powershell\", \"-NoProfile\", \"-Command\", ps, str(src)], check=True)\n"
+				++ "    print(\"OK:RecycleBin\")\n"
+				++ "  else:\n"
+				++ "    print(\"ERR:unsupported_os\")\n"
+				++ "except Exception as e:\n"
+				++ "  print(\"ERR:\" + str(e))\n"
+				++ "' '" ++ safeArg ++ "'";
+			var out = try { pyCmd.unixCmdGetStdOut.stripWhiteSpace } { "ERR:exec_failed" };
+			out
+		};
+
 		~pushAudioSamples = { |self|
 			var dir = self[\samplesDir];
 			var files = List.new;
@@ -564,6 +612,33 @@
 						self.pushMlState(self[\focusCh]);
 					} {
 						self.notify("error", "Fichier introuvable : " ++ path);
+					};
+				};
+			});
+
+			addCmd.value('/ui/cmd/cuelist/trash', { |msg|
+				if (msg.size >= 2) {
+					var fname = PathName(msg[1].asString).fileName;
+					if (fname.notEmpty and: { fname.endsWith(".json") } and: { fname.contains("..").not }) {
+						var fullPath = self[\cuesDir] +/+ fname;
+						if (File.exists(fullPath)) {
+							var res = self.moveFileToTrash(fullPath);
+							if (res.beginsWith("OK:")) {
+								if (self[\currentFilePath].notNil and: { PathName(self[\currentFilePath]).fileName == fname }) {
+									self[\currentFilePath] = nil;
+									self[\dirtyFile] = true;
+								};
+								self.notify("info", "Déplacée vers la corbeille : " ++ fname);
+								self.pushCuelistFiles;
+								self.pushSnapshot;
+							} {
+								self.notify("error", "Impossible de mettre à la corbeille : " ++ res);
+							};
+						} {
+							self.notify("error", "Fichier introuvable : " ++ fname);
+						};
+					} {
+						self.notify("error", "Nom de fichier invalide : " ++ fname);
 					};
 				};
 			});

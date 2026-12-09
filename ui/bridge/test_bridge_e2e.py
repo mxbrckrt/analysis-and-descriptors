@@ -800,6 +800,27 @@ async def run_e2e():
             f"/ui/cmd/cue/import_from_file replaced Cue 0 cleanly (id={cues_imp2[0].get('id') if cues_imp2 else None})"
         )
 
+        # 12c. Move to Trash (/ui/cmd/cuelist/trash) — moves file to system Trash without emptying Trash
+        trash_dummy_name = "_ad_e2e_trash_test.json"
+        trash_dummy_path = ROOT / "cues" / trash_dummy_name
+        trash_dest_mac = Path.home() / ".Trash" / trash_dummy_name
+        try:
+            trash_dummy_path.write_text('{"schemaVersion": 1, "name": "Trash Test", "cues": []}\n', encoding="utf-8")
+            send_cmd("/ui/cmd/cuelist/trash", [trash_dummy_name])
+            await writer.drain()
+            await pump(0.4)
+            latest_files = received["cuelist_files"][-1] if received["cuelist_files"] else []
+            moved_ok = (not trash_dummy_path.exists()) and (trash_dummy_name not in latest_files) and trash_dest_mac.exists()
+            check(
+                moved_ok,
+                f"/ui/cmd/cuelist/trash moved {trash_dummy_name} to system Trash & updated file list"
+            )
+        finally:
+            if trash_dummy_path.exists():
+                trash_dummy_path.unlink()
+            if trash_dest_mac.exists():
+                trash_dest_mac.unlink()
+
         # 10b. Clear Cuelist -> 0 cues
         send_cmd("/ui/cmd/cuelist/clear", [])
         await writer.drain()

@@ -1305,12 +1305,25 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 8px 10px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 6px;
   font-family: var(--font-mono);
   font-size: 12px;
+}
+.file-row-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  word-break: break-all;
+}
+.file-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .help-step {

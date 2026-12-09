@@ -2,6 +2,15 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.5.7] - 2026-12-09
+### Envoi vers la Corbeille système (`Move to Trash`) dans « Charger une Cuelist »
+- **Commande multi-OS sans dépendance** ([`sc/engine/ui_server.scd`](sc/engine/ui_server.scd)) :
+  - Ajout de `/ui/cmd/cuelist/trash [filename]` (strictement sandboxé aux `.json` de `cues/`) déplaçant le fichier vers la Corbeille système sans jamais la vider (`~/.Trash` sur macOS avec déduplication de nom, `~/.local/share/Trash/{files,info}` sur Linux, `SendToRecycleBin` via PowerShell sur Windows).
+  - Si la Cuelist déplacée est celle actuellement chargée, le show en mémoire continue sans interruption (`currentFilePath = nil`, `dirtyFile = true`).
+- **Bouton `🗑` sécurisé** ([`ui/web/app.js`](ui/web/app.js), [`ui/web/styles.css`](ui/web/styles.css), [`ui/web/i18n.js`](ui/web/i18n.js)) :
+  - Affiché uniquement en mode `Edit` dans la fenêtre « Charger une Cuelist », avec badge `active` sur le fichier en cours et confirmation explicite avant déplacement.
+- Vérification : audits statiques (`STATIC_AUDIT_OK`, 658 clés FR/EN) et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **64/64 PASS**.
+
 ## [0.5.6] - 2026-12-09
 ### Comparateur de Cuelists & Import de Cues (Fenêtre intégrée + 2e fenêtre dédiée `/?view=compare`)
 - **Backend d'inspection & d'import sécurisé** ([`sc/engine/cuelist.scd`](sc/engine/cuelist.scd), [`sc/engine/ui_server.scd`](sc/engine/ui_server.scd), [`ui/bridge/ws_osc_bridge.py`](ui/bridge/ws_osc_bridge.py)) :

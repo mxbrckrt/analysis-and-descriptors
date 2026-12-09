@@ -537,6 +537,8 @@ window.AD_I18N = {
     loadSub: "Fichiers disponibles dans le dossier <code>cues/</code>",
     btnRefreshList: "↻ Rafraîchir la liste",
     btnLoadFile: "Charger",
+    tipTrashFile: "Déplacer cette Cuelist vers la Corbeille système (récupérable, sans vider la Corbeille)",
+    confirmTrashFile: "Déplacer « {file} » vers la Corbeille système ?\n\nLe fichier restera récupérable dans votre Corbeille.",
     noFilesHint: "Aucun fichier .json trouvé dans cues/.",
 
     // Modal 2: Machine Setup
@@ -1298,6 +1300,8 @@ window.AD_I18N = {
     loadSub: "Available JSON files in <code>cues/</code>",
     btnRefreshList: "↻ Refresh list",
     btnLoadFile: "Load",
+    tipTrashFile: "Move this Cuelist to the system Trash / Recycle Bin (recoverable, never empties Trash)",
+    confirmTrashFile: "Move '{file}' to the system Trash?\n\nThe file will remain recoverable in your Trash / Recycle Bin.",
     noFilesHint: "No .json files found in cues/.",
 
     // Modal 2: Machine Setup

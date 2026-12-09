@@ -1482,18 +1482,48 @@
       wrap.innerHTML = `<div class="panel-hint">${t("noFilesHint")}</div>`;
       return;
     }
+    const activeBase = state.snapshot?.filePath ? state.snapshot.filePath.split("/").pop() : "";
     state.cuelistFiles.forEach((fname) => {
       const row = document.createElement("div");
       row.className = "file-row";
-      row.innerHTML = `<span>${fname}</span>`;
+      const nameWrap = document.createElement("span");
+      nameWrap.className = "file-row-name";
+      nameWrap.textContent = fname;
+      if (fname === activeBase) {
+        const tag = document.createElement("span");
+        tag.className = "badge";
+        tag.style.marginLeft = "6px";
+        tag.textContent = "active";
+        nameWrap.appendChild(tag);
+      }
+      row.appendChild(nameWrap);
+
+      const actions = document.createElement("div");
+      actions.className = "file-row-actions";
+
       const btn = document.createElement("button");
+      btn.type = "button";
       btn.className = "btn btn-accent btn-xs";
       btn.textContent = t("btnLoadFile");
       btn.addEventListener("click", () => {
         sendCmd("/ui/cmd/cuelist/load", [fname]);
         $("load-modal").classList.add("hidden");
       });
-      row.appendChild(btn);
+
+      const trashBtn = document.createElement("button");
+      trashBtn.type = "button";
+      trashBtn.className = "btn btn-danger-soft btn-xs edit-only";
+      trashBtn.textContent = "🗑";
+      trashBtn.title = t("tipTrashFile");
+      trashBtn.addEventListener("click", () => {
+        if (window.confirm(t("confirmTrashFile", { file: fname }))) {
+          sendCmd("/ui/cmd/cuelist/trash", [fname]);
+        }
+      });
+
+      actions.appendChild(btn);
+      actions.appendChild(trashBtn);
+      row.appendChild(actions);
       wrap.appendChild(row);
     });
   }
@@ -3784,6 +3814,10 @@
       opt.value = "";
       opt.textContent = t("cmpSelectFilePrompt");
       sel.appendChild(opt);
+      state.compare.srcFile = "";
+      state.compare.srcData = null;
+      state.compare.srcIdx = null;
+      if (isCompareVisible()) { renderCompareSource(); renderCompareDiff(); }
       return;
     }
     files.forEach((fn) => {
