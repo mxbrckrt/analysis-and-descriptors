@@ -202,27 +202,23 @@
 
       <!-- RIGHT COLUMN (~67%): CONSOLE CHANNEL STRIP WORKFLOW -->
       <section class="strip-col">
-        <!-- UNIFIED INPUT & 16-STRIP SELECTOR RACK -->
+        <!-- UNIFIED CONSOLE STRIP RACK (LIVE SIGNAL METERS + 1-CLICK INPUT PATCH) -->
         <div class="panel strips-master-panel">
-          <div class="strip-tabs-bar">
-            <div class="strip-tabs-left">
-              <div class="strips-title-stack">
-                <span class="tabs-title">Tranches d'analyse</span>
-                <span class="strips-click-hint" data-i18n="stripsClickHint">Cliquez sur une tranche pour afficher et éditer ses paramètres ci-dessous</span>
+          <div class="strips-rack-head">
+            <div class="strips-rack-title">
+              <span class="tabs-title">Tranches d'analyse</span>
+              <span class="badge" id="strips-active-badge">1 / 16</span>
+              <div class="hw-signal-pill" id="hw-signal-pill" data-i18n-title="tipHwSignalPill">Aucun signal entrant</div>
+            </div>
+            <div class="strips-rack-controls">
+              <div class="segmented-ctrl" role="group">
+                <button type="button" class="btn btn-xs" id="btn-strips-active" data-i18n="btnStripsActive" data-i18n-title="tipStripsActive">Actives</button>
+                <button type="button" class="btn btn-xs is-on" id="btn-strips-all" data-i18n="btnStripsAll" data-i18n-title="tipStripsAll">Toutes (16)</button>
               </div>
-              <div id="strip-tabs" class="strip-tabs"></div>
+              <button type="button" class="btn btn-xs" id="btn-strips-patch-1to16" data-i18n="btnPatch1to16" data-i18n-title="tipPatch1to16">Patch 1→16</button>
             </div>
-            <button class="btn btn-xs is-on" id="btn-show-all-strips" data-i18n-title="tipManageStrips" title="Afficher ou replier les 16 tranches disponibles">
-              + Gérer les 16 tranches
-            </button>
           </div>
-
-          <div id="all-strips-drawer" class="all-strips-drawer">
-            <div class="panel-hint" style="margin-bottom:6px;">
-              16 voies d'analyse simultanées max (économie CPU) — mais chaque tranche peut patcher n'importe quelle entrée physique 1..128 de votre carte son / Dante (ex. Tranche 1 ← In 38) ou lire son propre fichier audio de simulation en parallèle.
-            </div>
-            <div id="all-strips-grid" class="all-strips-grid"></div>
-          </div>
+          <div id="strip-rack-grid" class="strip-rack-grid"></div>
         </div>
 
         <!-- INTERACTIVE COLLAPSIBLE SIGNAL-FLOW BLOCK DIAGRAM -->

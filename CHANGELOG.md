@@ -2,6 +2,18 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.5.5] - 2026-12-09
+### Refonte Rack Tranches (Strips) : VU-mètres temps réel, Détection Signal Matériel & Patch Direct `In ▾`
+- **Télémétrie matérielle ultra-légère** ([`sc/synthdefs/ad_synthdefs.scd`](sc/synthdefs/ad_synthdefs.scd), [`sc/engine/dsp_manager.scd`](sc/engine/dsp_manager.scd), [`sc/engine/ui_server.scd`](sc/engine/ui_server.scd)) :
+  - Nouveau SynthDef `\ad_hw_meter_16` (~0,1 % CPU par bloc de 16 entrées physiques, jusqu'à 64 canaux) publiant `/ui/telem/hw_levels` à 10 Hz, permettant de voir immédiatement quelles entrées carte son / Dante reçoivent du signal même sur des tranches désactivées (`OFF`).
+  - Remise à `-120 dB` propre dans `/ui/telem/overview` lorsqu'une tranche est bypassée (`OFF`) pour éviter tout mètre figé.
+  - Nouvelle commande `/ui/cmd/channels/patch_1to16` pour rétablir un patch `1:1` (`T1..T16 ← In 1..16`) en 1 clic côté `sclang`.
+- **Rack Console unifié** ([`ui/web/index.html`](ui/web/index.html), [`ui/web/styles.css`](ui/web/styles.css), [`ui/web/app.js`](ui/web/app.js), [`ui/web/i18n.js`](ui/web/i18n.js)) :
+  - Suppression du doublon barre d'onglets + tiroir : une seule grille claire avec sélecteur **`Actives` | `Toutes (16)`** et badge `X / 16`.
+  - **Pilule de détection signal live** (`● Signal : In 1 · In 5 …`) en en-tête : cliquer sur un `In X` focalise la tranche qui l'utilise ou le patche directement dans la tranche sélectionnée.
+  - **Chaque carte de tranche** affiche : LED signal + nom + flash onset + **bouton `ON / OFF` dédié** (cliquer sur la carte sélectionne la tranche sans jamais couper le DSP par erreur) + **VU-mètre horizontal live & niveau dB** (niveau analysé si `ON`, prévisualisation temps réel du bus matériel si `OFF`) + **sélecteur d'entrée `In ▾` intégré** (ou badge ambre en mode simulation).
+- Vérification : audits statiques JS/HTML/i18n FR-EN et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) (**59/59 PASS**).
+
 ## [0.5.4] - 2026-12-09
 ### Repli automatique CoreAudio intelligent (désaccord SR Entrée/Sortie, ex. Dante Virtual Soundcard)
 - **Récupération automatique au boot et lors d'un redémarrage audio** ([`sc/engine/machine_config.scd`](sc/engine/machine_config.scd), [`sc/main.scd`](sc/main.scd)) :

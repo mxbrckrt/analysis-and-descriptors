@@ -270,9 +270,12 @@
 		~pushOverview = { |self|
 			var numCh = self[\dsp][\numChannels];
 			var payload = List.new(1 + (numCh * 3));
+			var hwLv = self[\dsp][\hwLevelsDb];
 			payload.add((self[\server].avgCPU ?? { 0.0 }).asFloat);
 			numCh.do { |i|
-				var st = self[\pipe].getChannelState(i + 1);
+				var chInfo = self[\dsp].getChannel(i + 1);
+				var isActive = chInfo.notNil and: { chInfo[\active] === true };
+				var st = if (isActive) { self[\pipe].getChannelState(i + 1) } { nil };
 				var loud = if (st.notNil) { st[\loud] } { nil };
 				if (loud.notNil) {
 					payload.add(loud[\rmsDb][\raw].asFloat);
@@ -285,6 +288,9 @@
 				};
 			};
 			self[\uiAddr].sendMsg('/ui/telem/overview', *payload.asArray);
+			if (hwLv.notNil and: { hwLv.size > 0 }) {
+				self[\uiAddr].sendMsg('/ui/telem/hw_levels', *(hwLv.collect { |v| v.asFloat.round(0.1) }));
+			};
 		};
 
 		~pushFocus = { |self|
@@ -415,7 +421,7 @@
 				'/ui/cmd/gate', '/ui/cmd/route/range', '/ui/cmd/target/enable',
 				'/ui/cmd/target/upsert', '/ui/cmd/target/delete', '/ui/cmd/route/upsert', '/ui/cmd/route/delete',
 				'/ui/cmd/dsp/channel', '/ui/cmd/dsp/block', '/ui/cmd/dsp/param',
-				'/ui/cmd/channel/hwbus', '/ui/cmd/channel/analysis', '/ui/cmd/channel/name',
+				'/ui/cmd/channel/hwbus', '/ui/cmd/channels/patch_1to16', '/ui/cmd/channel/analysis', '/ui/cmd/channel/name',
 				'/ui/cmd/cond/set', '/ui/cmd/meta/set', '/ui/cmd/learn/stop', '/ui/cmd/learn/reset',
 				'/ui/cmd/ml/train', '/ui/cmd/ml/config', '/ui/cmd/ml/reset'
 			];
@@ -657,6 +663,15 @@
 					self[\dsp].setHwBus(msg[1].asInteger, msg[2].asInteger);
 					self.pushSnapshot;
 				};
+			});
+
+			addCmd.value('/ui/cmd/channels/patch_1to16', { |msg|
+				var n = self[\dsp][\numChannels];
+				n.do { |i|
+					self[\dsp].setHwBus(i + 1, i + 1);
+				};
+				self.notify("ok", "Patch 1:1 appliqué (Tranches 1.." ++ n ++ " ← In 1.." ++ n ++ ")");
+				self.pushSnapshot;
 			});
 
 			addCmd.value('/ui/cmd/channel/analysis', { |msg|

@@ -81,6 +81,9 @@
 		~initialized = false;
 		~testGroup = nil;
 		~channelsGroup = nil;
+		~hwMeterGroup = nil;
+		~numHwMeterCh = 16;
+		~hwLevelsDb = Array.fill(64, -120.0);
 		~channels = Array.newClear(numChannels); // 0-indexed internally, API uses 1..numChannels
 		~oscFuncs = List.new;
 		~listeners = IdentityDictionary[
@@ -120,6 +123,16 @@
 			// Test source group sits BEFORE channelsGroup for zero-block-delay internal injection
 			self[\testGroup] = Group.head(s);
 			self[\channelsGroup] = Group.after(self[\testGroup]);
+			self[\hwMeterGroup] = Group.tail(s);
+			self[\numHwMeterCh] = (s.options.numInputBusChannels ?? { 16 }).asInteger.clip(1, 64);
+			self[\hwLevelsDb] = Array.fill(self[\numHwMeterCh], -120.0);
+			((self[\numHwMeterCh] + 15) div: 16).do { |bIdx|
+				Synth(\ad_hw_meter_16, [
+					\blockIdx, bIdx,
+					\startBus, bIdx * 16,
+					\rate, 10
+				], self[\hwMeterGroup], \addToTail);
+			};
 
 			self[\numChannels].do { |i|
 				var chId = i + 1;
@@ -303,6 +316,18 @@
 				}, path, self[\server].addr);
 				self[\oscFuncs].add(fn);
 			};
+
+			self[\oscFuncs].add(OSCFunc({ |msg|
+				var bIdx = msg[3].asInteger;
+				var offset = bIdx * 16;
+				var nCh = self[\numHwMeterCh];
+				16.do { |j|
+					var dst = offset + j;
+					if ((dst >= 0) and: { dst < nCh } and: { (4 + j) < msg.size }) {
+						self[\hwLevelsDb][dst] = msg[4 + j].asFloat;
+					};
+				};
+			}, '/ad/hw_levels', self[\server].addr));
 
 			addHandler.value('/ad/dsp/loud', \loud, { |v|
 				IdentityDictionary[
@@ -555,6 +580,7 @@
 			self[\channels] = Array.newClear(self[\numChannels]);
 			self[\testGroup] = nil;
 			self[\channelsGroup] = nil;
+			self[\hwMeterGroup] = nil;
 			self[\initialized] = false;
 		};
 
@@ -570,6 +596,7 @@
 			self[\oscFuncs].do(_.free);
 			self[\oscFuncs].clear;
 			if (self[\server].serverRunning) {
+				if (self[\hwMeterGroup].notNil) { self[\hwMeterGroup].free };
 				if (self[\testGroup].notNil) { self[\testGroup].free };
 				if (self[\channelsGroup].notNil) { self[\channelsGroup].free };
 			};
@@ -582,6 +609,7 @@
 			self[\channels] = Array.newClear(self[\numChannels]);
 			self[\testGroup] = nil;
 			self[\channelsGroup] = nil;
+			self[\hwMeterGroup] = nil;
 			self[\initialized] = false;
 		};
 	};

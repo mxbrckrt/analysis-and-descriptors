@@ -149,6 +149,7 @@ async def run_e2e():
             "udp_telem": [],
             "overview_count": 0,
             "overview_frames": [],
+            "hw_levels_frames": [],
             "focus_samples": [],
             "onsets": 0,
             "osc_logs": [],
@@ -196,6 +197,8 @@ async def run_e2e():
                             received["overview_count"] += 1
                             received["last_overview_len"] = len(args)
                             received["overview_frames"].append(args)
+                        elif addr == "/ui/telem/hw_levels":
+                            received["hw_levels_frames"].append(args)
                         elif addr == "/ui/telem/focus":
                             received["focus_samples"].append(args)
                         elif addr == "/ui/telem/onset":
@@ -228,6 +231,8 @@ async def run_e2e():
               f"Loaded example_show.json -> 4 cues, active cue_1_intro (got {snap_loaded.get('currentCueId')})")
         check(received["overview_count"] >= 5 and received.get("last_overview_len") == 49,
               f"16-ch overview telemetry streaming (frames={received['overview_count']}, args={received.get('last_overview_len')})")
+        check(len(received["hw_levels_frames"]) >= 5 and len(received["hw_levels_frames"][-1]) >= 16,
+              f"Raw hardware input metering /ui/telem/hw_levels streaming (frames={len(received['hw_levels_frames'])}, ch={len(received['hw_levels_frames'][-1]) if received['hw_levels_frames'] else 0})")
         check(len(received["udp_telem"]) >= 1, f"Live UDP throughput /ui/telem/udp streaming (n={len(received['udp_telem'])})")
 
         # 5. Start internal synthetic test source on Ch 1 via WS -> sclang
@@ -344,6 +349,13 @@ async def run_e2e():
               "/ui/cmd/gate closed ch1_loud_video instantaneously")
         check(ch1 is not None and ch1.get("hwBus") == 12,
               f"/ui/cmd/channel/hwbus patched Strip 1 to physical input 12 (got {ch1.get('hwBus') if ch1 else None})")
+        send_cmd("/ui/cmd/channels/patch_1to16", [])
+        await writer.drain()
+        await pump(0.25)
+        snap2b = received["snapshots"][-1]
+        ch1_reset = next((c for c in snap2b.get("channels", []) if c["ch"] == 1), None)
+        check(ch1_reset is not None and ch1_reset.get("hwBus") == 1,
+              f"/ui/cmd/channels/patch_1to16 restored 1:1 patch (got Strip 1 <- In {ch1_reset.get('hwBus') if ch1_reset else None})")
         check(ch1 is not None and ch1["blocks"]["pitch"] is False and ch1["analyses"]["pitch"] is False,
               "/ui/cmd/channel/analysis disabled pitch analysis & bypassed heavy DSP block")
 

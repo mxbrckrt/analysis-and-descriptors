@@ -515,6 +515,20 @@
 		Out.ar(outBus, sig);
 	}).add;
 
-	"[ad_synthdefs] Registered 6 SynthDefs (ad_preproc, ad_onset_loud, ad_pitch, ad_spectral, ad_mfcc_mel, ad_test_source).".postln;
+	// -------------------------------------------------------------------------
+	// 7. ULTRA-LIGHTWEIGHT HARDWARE INPUT SIGNAL METER (16-ch block, ~0.1% CPU)
+	//    Monitors raw physical inputs (SoundIn / Dante / audio interface) even
+	//    on bypassed strips so operators immediately see which inputs carry audio.
+	// -------------------------------------------------------------------------
+	SynthDef(\ad_hw_meter_16, {
+		arg blockIdx = 0, startBus = 0, rate = 10;
+		var sigs = In.ar(NumOutputBuses.ir + startBus, 16);
+		var dbs = sigs.collect { |ch|
+			Amplitude.kr(ch, 0.01, 0.14).max(1e-6).ampdb.clip(-120.0, 6.0)
+		};
+		SendReply.kr(Impulse.kr(rate), '/ad/hw_levels', [blockIdx] ++ dbs);
+	}).add;
+
+	"[ad_synthdefs] Registered 7 SynthDefs (ad_preproc, ad_onset_loud, ad_pitch, ad_spectral, ad_mfcc_mel, ad_test_source, ad_hw_meter_16).".postln;
 };
 )

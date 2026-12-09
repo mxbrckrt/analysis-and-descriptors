@@ -152,7 +152,10 @@
     lastActiveCueIdx: undefined,
     focusCh: 1,
     graphsVisible: localStorage.getItem("ad_graphs") !== "off", // ON by default (Edit: between Steps 2 & 3; Show: top of Cuelist)
-    allStripsOpen: localStorage.getItem("ad_all_strips") !== "off", // Open by default so all 16 strips are immediately accessible
+    stripsViewMode: localStorage.getItem("ad_strips_view") === "active" ? "active" : "all",
+    hwLevelsDb: new Float32Array(64).fill(-120),
+    hwLevelsCount: 16,
+    lastHwPillSigKey: "__init__",
     collapsedStages: (() => {
       try { return JSON.parse(localStorage.getItem("ad_collapsed_stages") || "{}"); } catch (_) { return {}; }
     })(),
@@ -299,10 +302,10 @@
     $("btn-cue-capture").textContent = t("btnCaptureFull");
     document.querySelector(".active-cue-mini .kicker-active").textContent = t("activeKicker");
 
-    // Strip tabs & Step 1..5 headings & docs
-    document.querySelector(".tabs-title").textContent = t("stripsTitle");
-    $("btn-show-all-strips").textContent = t("btnManageStrips");
-    document.querySelector("#all-strips-drawer .panel-hint").textContent = t("allStripsHint");
+    // Strip rack & Step 1..5 headings & docs
+    const tabsTitleEl = document.querySelector(".tabs-title");
+    if (tabsTitleEl) tabsTitleEl.textContent = t("stripsTitle");
+    state.lastHwPillSigKey = "__lang__";
 
     document.querySelector("#stage-1 .stage-title h3").innerHTML = `${t("step1Title")} (${t("stripWord")} <span id="focus-ch-num">${state.focusCh}</span>)`;
     document.querySelector("#stage-1 .info-tag").textContent = t("pureAnalysisTag");
@@ -633,6 +636,15 @@
           state.overview[i].loudNorm = Number(args[base + 1]);
           state.overview[i].gateOpen = Number(args[base + 2]);
         }
+      }
+      return;
+    }
+
+    if (address === "/ui/telem/hw_levels") {
+      const n = Math.min(state.hwLevelsDb.length, args.length);
+      state.hwLevelsCount = n;
+      for (let i = 0; i < n; i++) {
+        state.hwLevelsDb[i] = Number(args[i] ?? -120);
       }
       return;
     }
@@ -1021,45 +1033,159 @@
     return "🧪 Test";
   }
 
+  function stripCustomLabel(c) {
+    const raw = String(c?.name || "").trim();
+    if (!raw || /^(Tranche|Strip|Ch|Canal)\s+\d+$/i.test(raw)) return "";
+    return raw;
+  }
+
   function renderStripTabs(channels) {
-    const tabsWrap = $("strip-tabs");
-    tabsWrap.innerHTML = "";
-    channels
-      .filter((c) => c.active || c.ch === state.focusCh)
-      .forEach((c) => {
-        const el = document.createElement("div");
-        el.className = `strip-tab ${c.ch === state.focusCh ? "focused" : ""}`;
-        const simBadge = formatTestBadge(c);
-        el.innerHTML = simBadge
-          ? `<span>${formatStripDisplayName(c)}</span><span class="tab-sim">${simBadge}</span>`
-          : `<span>${formatStripDisplayName(c)}</span><span class="tab-in">In ${c.hwBus || c.ch}</span>`;
-        el.addEventListener("click", () => {
+    const grid = $("strip-rack-grid");
+    if (!grid) return;
+
+    const activeCount = channels.filter((c) => c.active).length;
+    const badge = $("strips-active-badge");
+    if (badge) badge.textContent = `${activeCount} / ${channels.length}`;
+
+    const isAll = state.stripsViewMode === "all";
+    if ($("btn-strips-active")) $("btn-strips-active").classList.toggle("is-on", !isAll);
+    if ($("btn-strips-all")) $("btn-strips-all").classList.toggle("is-on", isAll);
+    grid.classList.toggle("compact-active", !isAll);
+
+    const visible = isAll
+      ? channels
+      : channels.filter((c) => c.active || c.ch === state.focusCh);
+
+    const maxIn = state.snapshot?.maxPhysicalInputs || 16;
+    const shortPrefix = state.lang === "en" ? "S" : "T";
+
+    grid.innerHTML = "";
+    visible.forEach((c) => {
+      const isFocused = c.ch === state.focusCh;
+      const hwBus = Number(c.hwBus || c.ch);
+      const customName = stripCustomLabel(c);
+      const simBadge = formatTestBadge(c);
+
+      const card = document.createElement("div");
+      card.id = `strip-card-${c.ch}`;
+      card.className = `strip-card${c.active ? " is-active" : ""}${isFocused ? " is-focused" : ""}${c.testSource ? " is-sim" : ""}`;
+      card.title = t("tipStripCard");
+
+      // Row 1: Signal LED + Strip ID/Name + Onset LED + Dedicated ON/OFF power pill
+      const top = document.createElement("div");
+      top.className = "sc-top";
+
+      const sigLed = document.createElement("span");
+      sigLed.id = `sc-sig-${c.ch}`;
+      sigLed.className = `sc-sig-led${c.testSource ? " is-sim" : ""}`;
+
+      const numEl = document.createElement("span");
+      numEl.className = "sc-num";
+      numEl.textContent = `${shortPrefix}${c.ch}`;
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "sc-name";
+      nameEl.textContent = customName || `In ${hwBus}`;
+      nameEl.title = customName || formatStripDisplayName(c);
+
+      const onsetLed = document.createElement("span");
+      onsetLed.id = `sc-onset-${c.ch}`;
+      onsetLed.className = "ch-onset-led sc-onset";
+      onsetLed.title = t("tipOnsetLed");
+
+      const pwrBtn = document.createElement("button");
+      pwrBtn.type = "button";
+      pwrBtn.className = `sc-power-btn${c.active ? " is-on" : ""}`;
+      pwrBtn.textContent = c.active ? "ON" : "OFF";
+      pwrBtn.title = t("tipStripPower");
+      pwrBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const turningOn = !c.active;
+        sendCmd("/ui/cmd/dsp/channel", [c.ch, turningOn ? 1 : 0]);
+        if (turningOn) {
+          state.focusCh = c.ch;
+          clearScope();
+          sendCmd("/ui/cmd/focus", [c.ch]);
+        }
+      });
+
+      top.appendChild(sigLed);
+      top.appendChild(numEl);
+      top.appendChild(nameEl);
+      top.appendChild(onsetLed);
+      top.appendChild(pwrBtn);
+
+      // Row 2: Live VU-Meter bar + dB readout (active analysis meter OR live hardware input preview when OFF)
+      const meterRow = document.createElement("div");
+      meterRow.className = "sc-meter-row";
+      meterRow.innerHTML = `
+        <div class="sc-meter-track"><div class="sc-meter-fill${c.active ? "" : " is-preview"}" id="sc-fill-${c.ch}"></div></div>
+        <span class="sc-db" id="sc-db-${c.ch}">-∞</span>
+      `;
+
+      // Row 3: Direct 1-click physical input selector (or amber simulation badge when test player is active)
+      const patchRow = document.createElement("div");
+      patchRow.className = "sc-patch-row";
+      if (simBadge) {
+        const sb = document.createElement("span");
+        sb.className = "sc-sim-badge";
+        sb.textContent = simBadge;
+        patchRow.appendChild(sb);
+      } else {
+        const sel = document.createElement("select");
+        sel.className = "sc-in-select";
+        sel.title = t("tipStripInlineIn");
+        for (let i = 1; i <= maxIn; i++) {
+          const opt = document.createElement("option");
+          opt.value = String(i);
+          opt.textContent = `In ${i}`;
+          if (i === hwBus) opt.selected = true;
+          sel.appendChild(opt);
+        }
+        sel.addEventListener("click", (e) => e.stopPropagation());
+        sel.addEventListener("change", (e) => {
+          e.stopPropagation();
+          const newIn = Number(e.target.value);
+          sendCmd("/ui/cmd/channel/hwbus", [c.ch, newIn]);
+          // Focus this strip too so Step 1 stays visually aligned
+          if (state.focusCh !== c.ch) {
+            state.focusCh = c.ch;
+            clearScope();
+            sendCmd("/ui/cmd/focus", [c.ch]);
+          }
+        });
+        patchRow.appendChild(sel);
+      }
+
+      card.appendChild(top);
+      card.appendChild(meterRow);
+      card.appendChild(patchRow);
+
+      // Clicking card ALWAYS selects/focuses strip for editing (never accidentally toggles DSP off!)
+      card.addEventListener("click", () => {
+        if (state.focusCh !== c.ch) {
           state.focusCh = c.ch;
           clearScope();
           sendCmd("/ui/cmd/focus", [c.ch]);
           renderSnapshotUI();
-        });
-        tabsWrap.appendChild(el);
-      });
-
-    // All 16 strips drawer
-    const grid = $("all-strips-grid");
-    grid.innerHTML = "";
-    channels.forEach((c) => {
-      const btn = document.createElement("div");
-      btn.className = `mini-strip-btn ${c.active ? "active" : ""}`;
-      const shortPrefix = state.lang === "en" ? "S" : "T";
-      const simIcon = c.testSource ? (String(c.testSourceSel || "").startsWith("file:") ? " 🎵" : " 🧪") : "";
-      btn.innerHTML = `<span>${shortPrefix}${c.ch} (In ${c.hwBus || c.ch})${simIcon}</span><strong style="color:${c.active ? "var(--green)" : "var(--muted)"}">${c.active ? "ON" : "OFF"}</strong>`;
-      btn.addEventListener("click", () => {
-        sendCmd("/ui/cmd/dsp/channel", [c.ch, c.active ? 0 : 1]);
-        if (!c.active) {
-          state.focusCh = c.ch;
-          sendCmd("/ui/cmd/focus", [c.ch]);
         }
       });
-      grid.appendChild(btn);
+
+      grid.appendChild(card);
     });
+
+    if (!isAll && visible.length < channels.length) {
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "strip-add-card";
+      addBtn.textContent = t("btnAddStripCard");
+      addBtn.addEventListener("click", () => {
+        state.stripsViewMode = "all";
+        localStorage.setItem("ad_strips_view", "all");
+        renderStripTabs(state.snapshot?.channels || []);
+      });
+      grid.appendChild(addBtn);
+    }
   }
 
   function renderFocusedStrip() {
@@ -2598,6 +2724,93 @@
     }
 
     if (state.graphsVisible) drawScope();
+
+    // Update live per-strip rack meters (active analysis meter OR live hardware input preview for OFF strips)
+    const snapChannels = state.snapshot?.channels || [];
+    if (snapChannels.length) {
+      for (let i = 0; i < snapChannels.length; i++) {
+        const c = snapChannels[i];
+        const ch = c.ch;
+        const fill = $(`sc-fill-${ch}`);
+        if (!fill) continue;
+        const dbEl = $(`sc-db-${ch}`);
+        const sigLed = $(`sc-sig-${ch}`);
+        const onsetLed = $(`sc-onset-${ch}`);
+        const card = $(`strip-card-${ch}`);
+        const o = state.overview[ch - 1];
+        const hwIdx = Math.max(0, Number(c.hwBus || ch) - 1);
+        const hwDb = hwIdx < state.hwLevelsCount ? state.hwLevelsDb[hwIdx] : -120;
+        const db = c.active ? (o ? o.rmsDb : -120) : hwDb;
+        const hasSig = db > -55;
+        const pct = clamp01((db + 72) / 72) * 100;
+
+        fill.style.width = `${pct.toFixed(1)}%`;
+        if (dbEl) {
+          dbEl.textContent = db <= -115 ? "-∞" : `${Math.round(db)} dB`;
+          dbEl.classList.toggle("has-sig", hasSig);
+        }
+        if (sigLed) {
+          sigLed.classList.toggle("is-sim", !!c.testSource);
+          sigLed.classList.toggle("is-live", !c.testSource && !!c.active && hasSig);
+          sigLed.classList.toggle("is-preview", !c.testSource && !c.active && hasSig);
+        }
+        if (card) {
+          card.classList.toggle("has-hw-sig", !c.active && hasSig);
+        }
+        if (onsetLed && o) {
+          onsetLed.classList.toggle("flash", !!c.active && nowMs < o.onsetFlashUntil);
+        }
+      }
+    }
+
+    // Update hardware signal summary pill (only rebuild DOM when active input set changes!)
+    const hwPill = $("hw-signal-pill");
+    if (hwPill) {
+      const liveIns = [];
+      const maxScan = Math.min(state.hwLevelsCount, state.snapshot?.maxPhysicalInputs || state.hwLevelsCount);
+      for (let i = 0; i < maxScan; i++) {
+        if (state.hwLevelsDb[i] > -55) liveIns.push(i + 1);
+      }
+      const sigKey = `${state.lang}:${liveIns.join(",")}`;
+      if (sigKey !== state.lastHwPillSigKey) {
+        state.lastHwPillSigKey = sigKey;
+        hwPill.classList.toggle("has-signal", liveIns.length > 0);
+        hwPill.innerHTML = "";
+        if (!liveIns.length) {
+          hwPill.textContent = t("hwSignalNone");
+        } else {
+          const lbl = document.createElement("span");
+          lbl.textContent = `● ${t("hwSignalPrefix")} :`;
+          hwPill.appendChild(lbl);
+          liveIns.slice(0, 10).forEach((inCh) => {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = "hw-sig-chip";
+            chip.textContent = `In ${inCh}`;
+            chip.addEventListener("click", () => {
+              const chs = state.snapshot?.channels || [];
+              const existing = chs.find((x) => x.active && Number(x.hwBus || x.ch) === inCh);
+              if (existing) {
+                state.focusCh = existing.ch;
+                clearScope();
+                sendCmd("/ui/cmd/focus", [existing.ch]);
+                renderSnapshotUI();
+              } else {
+                sendCmd("/ui/cmd/channel/hwbus", [state.focusCh, inCh]);
+                showToast("ok", t("toastHwQuickPatch", { ch: state.focusCh, inCh }));
+              }
+            });
+            hwPill.appendChild(chip);
+          });
+          if (liveIns.length > 10) {
+            const more = document.createElement("span");
+            more.textContent = `+${liveIns.length - 10}`;
+            hwPill.appendChild(more);
+          }
+        }
+      }
+    }
+
     if (state.workspaceMode === "show") {
       for (let ch = 1; ch <= NUM_STRIPS; ch++) {
         const fill = $(`sm-fill-${ch}`);
@@ -2876,17 +3089,23 @@
       sendCmd("/ui/cmd/cue/capture_full", [state.snapshot.currentCueIndex]);
     });
 
-    // 16 strips drawer (open by default, persisted)
-    const syncAllStripsDrawer = () => {
-      $("all-strips-drawer").classList.toggle("hidden", !state.allStripsOpen);
-      $("btn-show-all-strips").classList.toggle("is-on", state.allStripsOpen);
+    // Unified Strip Rack view toggle (Active vs All 16) + 1:1 quick patch
+    const setStripsView = (mode) => {
+      state.stripsViewMode = mode === "active" ? "active" : "all";
+      localStorage.setItem("ad_strips_view", state.stripsViewMode);
+      renderStripTabs(state.snapshot?.channels || []);
     };
-    syncAllStripsDrawer();
-    $("btn-show-all-strips").addEventListener("click", () => {
-      state.allStripsOpen = !state.allStripsOpen;
-      localStorage.setItem("ad_all_strips", state.allStripsOpen ? "on" : "off");
-      syncAllStripsDrawer();
-    });
+    if ($("btn-strips-active")) {
+      $("btn-strips-active").addEventListener("click", () => setStripsView("active"));
+    }
+    if ($("btn-strips-all")) {
+      $("btn-strips-all").addEventListener("click", () => setStripsView("all"));
+    }
+    if ($("btn-strips-patch-1to16")) {
+      $("btn-strips-patch-1to16").addEventListener("click", () => {
+        sendCmd("/ui/cmd/channels/patch_1to16", []);
+      });
+    }
 
     // Step 1: Input controls
     $("focus-hwbus").addEventListener("change", (e) => {
