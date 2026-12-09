@@ -2,6 +2,16 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.5.6] - 2026-12-09
+### Comparateur de Cuelists & Import de Cues (Fenêtre intégrée + 2e fenêtre dédiée `/?view=compare`)
+- **Backend d'inspection & d'import sécurisé** ([`sc/engine/cuelist.scd`](sc/engine/cuelist.scd), [`sc/engine/ui_server.scd`](sc/engine/ui_server.scd), [`ui/bridge/ws_osc_bridge.py`](ui/bridge/ws_osc_bridge.py)) :
+  - Accès HTTP lecture seule `/cues/*.json` dans le micro-bridge (sans limite de taille UDP et sans perturber le show en cours).
+  - Ajout de `buildCueSummary` (`/ui/cmd/cue/inspect` → `/ui/cue/detail`) et `importCueFromFile` (`/ui/cmd/cue/import_from_file`) côté `sclang` (source unique de vérité) : copie profonde d'une Cue source vers la Cuelist active (ajout à la fin, insertion après sélection, ou remplacement), gestion anti-collision d'`id`, et fusion optionnelle non destructive des routes & cibles OSC manquantes (portes fermées jusqu'au rappel, overrides réseau locaux préservés).
+- **Interface Comparateur côte à côte & Fenêtre pop-out** ([`ui/web/index.html`](ui/web/index.html), [`ui/web/styles.css`](ui/web/styles.css), [`ui/web/app.js`](ui/web/app.js), [`ui/web/i18n.js`](ui/web/i18n.js)) :
+  - Nouveau bouton **`⇄ Comparer…`** dans la barre de fichiers Cuelist (mode `Edit`) ouvrant le comparateur côte à côte (Source à gauche / Destination active à droite) avec bouton **`↗ Nouvelle fenêtre`** (`/?view=compare`, synchronisée en temps réel via WebSocket, idéale en double écran).
+  - Tableau de comparaison **Cue à Cue** surlignant en ambre les différences (Nom/Fade, Tranches & Patch `In`, Analyses actives, DSP clés, Learn & Meta, OSC Gates ouverts, One-Shots/Triggers/MIDI).
+- Vérification : audits statiques Python/JS/HTML/i18n FR-EN (`STATIC_AUDIT_OK`, 656 clés) et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **63/63 PASS**.
+
 ## [0.5.5] - 2026-12-09
 ### Refonte Rack Tranches (Strips) : VU-mètres temps réel, Détection Signal Matériel & Patch Direct `In ▾`
 - **Télémétrie matérielle ultra-légère** ([`sc/synthdefs/ad_synthdefs.scd`](sc/synthdefs/ad_synthdefs.scd), [`sc/engine/dsp_manager.scd`](sc/engine/dsp_manager.scd), [`sc/engine/ui_server.scd`](sc/engine/ui_server.scd)) :

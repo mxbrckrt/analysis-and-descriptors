@@ -114,6 +114,7 @@ async def run_e2e():
             ("/docs/USER_GUIDE.md", "Tranche de Console"),
             ("/docs/USER_GUIDE_EN.md", "Analysis Console Strip"),
             ("/sc/main.scd", "adLoadSynthDefs"),
+            ("/cues/example_show.json", "cue_1_intro"),
         ]:
             with urllib.request.urlopen(f"http://127.0.0.1:{HTTP_PORT}{path}", timeout=3) as resp:
                 body = resp.read().decode("utf-8", errors="replace")
@@ -139,6 +140,7 @@ async def run_e2e():
             "snapshots": [],
             "machine_infos": [],
             "cuelist_files": [],
+            "cue_details": {},
             "cond_states": [],
             "fade_events": [],
             "mfcc_frames": [],
@@ -175,6 +177,8 @@ async def run_e2e():
                             received["machine_infos"].append(json.loads(args[0]))
                         elif addr == "/ui/cuelist/files" and args:
                             received["cuelist_files"].append(json.loads(args[0]))
+                        elif addr == "/ui/cue/detail" and len(args) >= 2:
+                            received["cue_details"][int(args[0])] = json.loads(args[1])
                         elif addr == "/ui/test/files" and args:
                             received["test_files"].append(json.loads(args[0]))
                         elif addr == "/ui/telem/mfcc" and args:
@@ -761,6 +765,39 @@ async def run_e2e():
         check(
             muted_snap.get("oscMuted") is True and muted_logs == 0 and unmuted_logs >= 1,
             f"Global Mute OSC kill-switch blocked all UDP (muted_logs={muted_logs}) and resumed cleanly (unmuted_logs={unmuted_logs})"
+        )
+
+        # 12b. Cuelist Comparator: inspect Cue detail + import Cue from external file (insert + replace)
+        send_cmd("/ui/cmd/cue/inspect", [0])
+        await writer.drain()
+        await pump(0.25)
+        det0 = received["cue_details"].get(0, {})
+        check(
+            bool(det0.get("id")) and isinstance(det0.get("activeChannels"), list) and isinstance(det0.get("openGates"), list),
+            f"/ui/cmd/cue/inspect returned structured Cue detail (id={det0.get('id')}, ch={det0.get('activeChannels')})"
+        )
+
+        send_cmd("/ui/cmd/cuelist/clear", [])
+        await writer.drain()
+        await pump(0.25)
+        send_cmd("/ui/cmd/cue/import_from_file", ["example_show.json", 1, -1, "insert", 1])
+        await writer.drain()
+        await pump(0.35)
+        snap_imp1 = received["snapshots"][-1]
+        cues_imp1 = snap_imp1.get("cues", [])
+        check(
+            len(cues_imp1) == 1 and cues_imp1[0].get("id") == "cue_2_active" and len(snap_imp1.get("routes", [])) >= 3,
+            f"/ui/cmd/cue/import_from_file inserted Cue #2 & merged routes (cues={len(cues_imp1)}, name={cues_imp1[0].get('name') if cues_imp1 else None}, routes={len(snap_imp1.get('routes', []))})"
+        )
+
+        send_cmd("/ui/cmd/cue/import_from_file", ["example_show.json", 2, 0, "replace", 1])
+        await writer.drain()
+        await pump(0.35)
+        snap_imp2 = received["snapshots"][-1]
+        cues_imp2 = snap_imp2.get("cues", [])
+        check(
+            len(cues_imp2) == 1 and cues_imp2[0].get("id") == "cue_3_climax",
+            f"/ui/cmd/cue/import_from_file replaced Cue 0 cleanly (id={cues_imp2[0].get('id') if cues_imp2 else None})"
         )
 
         # 10b. Clear Cuelist -> 0 cues

@@ -330,11 +330,18 @@ class WsOscBridge:
             writer.close()
             return
 
-        # Read-only access to project documentation & SuperCollider source for the Concepts & Sources modal
+        # Read-only access to project documentation, SuperCollider source & cues/*.json (for Comparator)
         project_root = self.web_root.parent.parent.resolve()
-        if path_only.startswith("/docs/") or path_only.startswith("/sc/") or path_only in ("/ARCHITECTURE.md", "/CHANGELOG.md"):
+        if (
+            path_only.startswith("/docs/")
+            or path_only.startswith("/sc/")
+            or path_only.startswith("/cues/")
+            or path_only in ("/ARCHITECTURE.md", "/CHANGELOG.md")
+        ):
             rel_proj = path_only.lstrip("/")
             try:
+                from urllib.parse import unquote
+                rel_proj = unquote(rel_proj)
                 file_path = (project_root / rel_proj).resolve()
                 file_path.relative_to(project_root)
                 allowed = (
@@ -343,6 +350,7 @@ class WsOscBridge:
                         rel_proj in ("ARCHITECTURE.md", "CHANGELOG.md")
                         or rel_proj.startswith("docs/")
                         or rel_proj.startswith("sc/")
+                        or (rel_proj.startswith("cues/") and file_path.suffix == ".json")
                     )
                     and file_path.suffix in (".md", ".scd", ".json")
                 )
@@ -354,9 +362,10 @@ class WsOscBridge:
                 writer.close()
                 return
             body = file_path.read_bytes()
+            ctype = "application/json; charset=utf-8" if file_path.suffix == ".json" else "text/plain; charset=utf-8"
             header = (
                 f"HTTP/1.1 200 OK\r\n"
-                f"Content-Type: text/plain; charset=utf-8\r\n"
+                f"Content-Type: {ctype}\r\n"
                 f"Content-Length: {len(body)}\r\n"
                 f"Cache-Control: no-cache\r\n"
                 f"Connection: close\r\n\r\n"

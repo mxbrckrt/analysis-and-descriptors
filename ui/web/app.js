@@ -156,6 +156,13 @@
     hwLevelsDb: new Float32Array(64).fill(-120),
     hwLevelsCount: 16,
     lastHwPillSigKey: "__init__",
+    compare: {
+      srcFile: "",
+      srcData: null,
+      srcIdx: null,
+      dstIdx: null,
+      dstDetails: {},
+    },
     collapsedStages: (() => {
       try { return JSON.parse(localStorage.getItem("ad_collapsed_stages") || "{}"); } catch (_) { return {}; }
     })(),
@@ -215,6 +222,13 @@
 
   const $ = (id) => document.getElementById(id);
   const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const escapeHtml = (str) => String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+  const URL_PARAMS = new URLSearchParams(window.location.search);
+  const IS_COMPARE_WINDOW = URL_PARAMS.get("view") === "compare";
   const t = (key, vars = null) => {
     let str = (window.AD_I18N?.[state.lang]?.[key]) ?? (window.AD_I18N?.fr?.[key]) ?? key;
     if (vars && typeof str === "string") {
@@ -532,7 +546,17 @@
       try {
         state.cuelistFiles = JSON.parse(args[0]);
         renderCuelistFiles();
+        syncCompareFileSelector();
       } catch (e) { console.error("[ui] Files parse error:", e); }
+      return;
+    }
+
+    if (address === "/ui/cue/detail" && args.length >= 2 && typeof args[1] === "string") {
+      try {
+        const cIdx = Number(args[0]);
+        state.compare.dstDetails[cIdx] = JSON.parse(args[1]);
+        if (isCompareVisible()) renderCompareDiff();
+      } catch (e) { console.error("[ui] Cue detail parse error:", e); }
       return;
     }
 
@@ -727,6 +751,14 @@
     if ($("osc-io-modal") && !$("osc-io-modal").classList.contains("hidden")) {
       renderOscIoModal();
     }
+    state.compare.dstDetails = {};
+    if (isCompareVisible()) {
+      renderCompareDestination();
+      if (state.compare.dstIdx !== null) {
+        sendCmd("/ui/cmd/cue/inspect", [state.compare.dstIdx]);
+      }
+      renderCompareDiff();
+    }
       } catch (_) {}
       return;
     }
@@ -818,6 +850,14 @@
     renderMidiTransportGrid();
     if ($("osc-io-modal") && !$("osc-io-modal").classList.contains("hidden")) {
       renderOscIoModal();
+    }
+    state.compare.dstDetails = {};
+    if (isCompareVisible()) {
+      renderCompareDestination();
+      if (state.compare.dstIdx !== null) {
+        sendCmd("/ui/cmd/cue/inspect", [state.compare.dstIdx]);
+      }
+      renderCompareDiff();
     }
 
     // Safety banner whenever ANY strip is running an internal test / simulation file
@@ -3043,6 +3083,60 @@
         sendCmd("/ui/cmd/cuelist/clear", []);
       }
     });
+    if ($("btn-cuelist-compare")) {
+      $("btn-cuelist-compare").addEventListener("click", () => openCompareModal());
+    }
+    if ($("btn-compare-close")) {
+      $("btn-compare-close").addEventListener("click", () => $("compare-modal").classList.add("hidden"));
+    }
+    if ($("btn-compare-popout")) {
+      $("btn-compare-popout").addEventListener("click", () => {
+        const srcParam = state.compare.srcFile ? `&src=${encodeURIComponent(state.compare.srcFile)}` : "";
+        window.open(`/?view=compare${srcParam}`, "ad_cuelist_compare", "width=1220,height=820");
+        $("compare-modal").classList.add("hidden");
+      });
+    }
+    if ($("btn-cmp-refresh")) {
+      $("btn-cmp-refresh").addEventListener("click", () => {
+        sendCmd("/ui/cmd/cuelist/list", []);
+        if (state.compare.srcFile) loadCompareSourceFile(state.compare.srcFile);
+      });
+    }
+    if ($("cmp-src-select")) {
+      $("cmp-src-select").addEventListener("change", (e) => {
+        const fn = e.target.value;
+        if (fn) loadCompareSourceFile(fn);
+      });
+    }
+    if ($("btn-cmp-save-dst")) {
+      $("btn-cmp-save-dst").addEventListener("click", () => $("btn-cuelist-save").click());
+    }
+    const execCompareImport = (mode) => {
+      const cmp = state.compare;
+      if (!cmp.srcFile || cmp.srcIdx === null) return;
+      const mergeDeps = $("cmp-merge-deps") ? ($("cmp-merge-deps").checked ? 1 : 0) : 1;
+      let destIdx = -1;
+      if (mode === "after") {
+        destIdx = cmp.dstIdx !== null ? cmp.dstIdx + 1 : -1;
+        sendCmd("/ui/cmd/cue/import_from_file", [cmp.srcFile, cmp.srcIdx, destIdx, "insert", mergeDeps]);
+        cmp.dstIdx = destIdx >= 0 ? destIdx : (state.snapshot?.cues?.length || 0);
+      } else if (mode === "replace") {
+        if (cmp.dstIdx === null) return;
+        const dstCue = (state.snapshot?.cues || [])[cmp.dstIdx];
+        const srcCue = (cmp.srcData?.cues || [])[cmp.srcIdx];
+        if (!dstCue || !srcCue) return;
+        if (!window.confirm(t("cmpConfirmReplace", { dst: dstCue.name || dstCue.id, src: srcCue.name || srcCue.id }))) {
+          return;
+        }
+        sendCmd("/ui/cmd/cue/import_from_file", [cmp.srcFile, cmp.srcIdx, cmp.dstIdx, "replace", mergeDeps]);
+      } else {
+        sendCmd("/ui/cmd/cue/import_from_file", [cmp.srcFile, cmp.srcIdx, -1, "insert", mergeDeps]);
+        cmp.dstIdx = state.snapshot?.cues?.length || 0;
+      }
+    };
+    if ($("btn-cmp-import-end")) $("btn-cmp-import-end").addEventListener("click", () => execCompareImport("end"));
+    if ($("btn-cmp-import-after")) $("btn-cmp-import-after").addEventListener("click", () => execCompareImport("after"));
+    if ($("btn-cmp-replace")) $("btn-cmp-replace").addEventListener("click", () => execCompareImport("replace"));
 
     // D::Light-style Sequential Transport:
     //   GO      -> fade into queued Next Cue (yellow) using its fadeTime (or override)
@@ -3631,11 +3725,16 @@
     $("btn-help").addEventListener("click", () => $("help-modal").classList.remove("hidden"));
     $("btn-help-close").addEventListener("click", () => $("help-modal").classList.add("hidden"));
 
-    ["load-modal", "setup-modal", "route-modal", "target-modal", "help-modal", "concepts-modal", "cue-edit-modal", "osc-io-modal"].forEach((id) => {
-      $(id).addEventListener("click", (e) => { if (e.target.id === id) $(id).classList.add("hidden"); });
+    ["load-modal", "setup-modal", "route-modal", "target-modal", "help-modal", "concepts-modal", "cue-edit-modal", "osc-io-modal", "compare-modal"].forEach((id) => {
+      $(id).addEventListener("click", (e) => {
+        if (e.target.id === id && !(id === "compare-modal" && IS_COMPARE_WINDOW)) {
+          $(id).classList.add("hidden");
+        }
+      });
     });
 
     window.addEventListener("keydown", (e) => {
+      if (IS_COMPARE_WINDOW) return;
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
       if (e.code === "Space") {
         e.preventDefault();
@@ -3653,8 +3752,306 @@
     });
   }
 
+  // =========================================================================
+  // CUELIST COMPARATOR & CUE IMPORTER (MODAL + STANDALONE POP-OUT WINDOW)
+  // =========================================================================
+
+  function isCompareVisible() {
+    return IS_COMPARE_WINDOW || ($("compare-modal") && !$("compare-modal").classList.contains("hidden"));
+  }
+
+  function openCompareModal() {
+    $("compare-modal").classList.remove("hidden");
+    sendCmd("/ui/cmd/cuelist/list", []);
+    syncCompareFileSelector();
+    renderCompareDestination();
+    if (state.compare.dstIdx !== null) {
+      sendCmd("/ui/cmd/cue/inspect", [state.compare.dstIdx]);
+    }
+    renderCompareDiff();
+  }
+
+  function syncCompareFileSelector() {
+    const sel = $("cmp-src-select");
+    if (!sel) return;
+    const files = state.cuelistFiles || [];
+    const activeBase = state.snapshot?.filePath ? state.snapshot.filePath.split("/").pop() : "";
+    const prev = state.compare.srcFile || URL_PARAMS.get("src") || "";
+
+    sel.innerHTML = "";
+    if (!files.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = t("cmpSelectFilePrompt");
+      sel.appendChild(opt);
+      return;
+    }
+    files.forEach((fn) => {
+      const opt = document.createElement("option");
+      opt.value = fn;
+      opt.textContent = fn === activeBase ? `${fn} (active)` : fn;
+      sel.appendChild(opt);
+    });
+
+    let chosen = files.includes(prev) ? prev : (files.find((f) => f !== activeBase) || files[0]);
+    sel.value = chosen;
+    if (isCompareVisible() && chosen && (chosen !== state.compare.srcFile || !state.compare.srcData)) {
+      loadCompareSourceFile(chosen);
+    }
+  }
+
+  async function loadCompareSourceFile(filename) {
+    state.compare.srcFile = filename;
+    state.compare.srcData = null;
+    state.compare.srcIdx = null;
+    if ($("cmp-src-meta")) $("cmp-src-meta").textContent = "…";
+    try {
+      const res = await fetch(`/cues/${encodeURIComponent(filename)}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      state.compare.srcData = data;
+      const cues = Array.isArray(data?.cues) ? data.cues : [];
+      state.compare.srcIdx = cues.length ? 0 : null;
+      renderCompareSource();
+      renderCompareDiff();
+    } catch (err) {
+      if ($("cmp-src-meta")) $("cmp-src-meta").textContent = `Error: ${err.message}`;
+      if ($("cmp-src-list")) $("cmp-src-list").innerHTML = "";
+      renderCompareDiff();
+    }
+  }
+
+  function normalizeSourceCueSummary(c, idx) {
+    if (!c) return null;
+    const dsp = c.dsp || {};
+    const gates = c.gates || {};
+    const openGates = Object.keys(gates).sort().filter((k) => gates[k] === true);
+    const dspHighlights = {};
+    const dspP = c.dspParams || {};
+    Object.keys(dspP).sort().forEach((chKey) => {
+      const pd = dspP[chKey] || {};
+      const sub = {};
+      ["analysisGainDb", "hpfFreq", "hpfBypass", "lpfFreq", "lpfBypass", "gateThreshDb", "onsetMode", "pitchAlgo"].forEach((pk) => {
+        if (pd[pk] !== undefined && pd[pk] !== null) sub[pk] = pd[pk];
+      });
+      if (Object.keys(sub).length) dspHighlights[chKey] = sub;
+    });
+    return {
+      index: idx,
+      id: c.id || `cue_${idx + 1}`,
+      name: c.name || c.id || `Cue ${idx + 1}`,
+      fadeTime: Number(c.fadeTime ?? 0),
+      autoFollowSec: c.autoFollowSec ?? null,
+      autoFollowTarget: c.autoFollowTarget ?? null,
+      midiTrigger: c.midiTrigger ?? null,
+      oneShots: Array.isArray(c.oneShots) ? c.oneShots : [],
+      audioTriggers: Array.isArray(c.audioTriggers) ? c.audioTriggers : [],
+      activeChannels: Array.isArray(dsp.activeChannels) ? dsp.activeChannels : [],
+      hwBus: dsp.hwBus || {},
+      analyses: dsp.analyses || {},
+      dspHighlights,
+      openGates,
+      totalGates: Object.keys(gates).length,
+      condChannels: Object.keys(c.conditioningOverrides || {}).sort(),
+      metaChannels: Object.keys(c.metaOverrides || {}).sort(),
+    };
+  }
+
+  function renderCompareSource() {
+    const list = $("cmp-src-list");
+    const meta = $("cmp-src-meta");
+    if (!list) return;
+    const data = state.compare.srcData;
+    const cues = Array.isArray(data?.cues) ? data.cues : [];
+    const routesCount = Array.isArray(data?.routes) ? data.routes.length : 0;
+    if (meta) {
+      meta.textContent = data
+        ? `${data.name || state.compare.srcFile} · ${cues.length} Cues · ${routesCount} routes`
+        : "—";
+    }
+    list.innerHTML = "";
+    if (!cues.length) {
+      list.innerHTML = `<div class="cmp-empty">${t("cmpNoCuesSrc")}</div>`;
+      updateCompareActionButtons();
+      return;
+    }
+    cues.forEach((c, idx) => {
+      const row = document.createElement("div");
+      row.className = `cmp-cue-row${state.compare.srcIdx === idx ? " selected-src" : ""}`;
+      const chs = Array.isArray(c?.dsp?.activeChannels) ? c.dsp.activeChannels : [];
+      const openG = Object.values(c?.gates || {}).filter((v) => v === true).length;
+      row.innerHTML = `
+        <div class="cmp-cue-main">
+          <div class="cmp-cue-title">#${idx + 1} · ${escapeHtml(c.name || c.id || `Cue ${idx + 1}`)}</div>
+          <div class="cmp-cue-sub">fade ${Number(c.fadeTime ?? 0).toFixed(1)}s · ${chs.length} strips · ${openG} gates</div>
+        </div>
+        <div class="cmp-cue-badges">
+          ${c.midiTrigger ? `<span class="badge">🎹</span>` : ""}
+          ${(c.oneShots?.length || 0) > 0 ? `<span class="badge">⚡${c.oneShots.length}</span>` : ""}
+        </div>
+      `;
+      row.addEventListener("click", () => {
+        state.compare.srcIdx = idx;
+        renderCompareSource();
+        renderCompareDiff();
+      });
+      list.appendChild(row);
+    });
+    updateCompareActionButtons();
+  }
+
+  function renderCompareDestination() {
+    const list = $("cmp-dst-list");
+    const meta = $("cmp-dst-meta");
+    if (!list) return;
+    const snap = state.snapshot || {};
+    const cues = snap.cues || [];
+    const activeIdx = snap.currentCueIndex;
+    if (state.compare.dstIdx !== null && state.compare.dstIdx >= cues.length) {
+      state.compare.dstIdx = cues.length ? cues.length - 1 : null;
+    }
+    if (state.compare.dstIdx === null && cues.length) {
+      state.compare.dstIdx = activeIdx !== null && activeIdx !== undefined ? activeIdx : 0;
+    }
+    const baseFile = snap.filePath ? snap.filePath.split("/").pop() : "unsaved";
+    if (meta) {
+      meta.textContent = `${snap.projectName || "Nouveau Projet"} (${baseFile}${snap.dirtyFile ? " ●" : ""}) · ${cues.length} Cues`;
+    }
+    const saveBtn = $("btn-cmp-save-dst");
+    if (saveBtn) saveBtn.classList.toggle("is-dirty-btn", !!snap.dirtyFile);
+
+    list.innerHTML = "";
+    if (!cues.length) {
+      list.innerHTML = `<div class="cmp-empty">${t("cmpNoCuesDst")}</div>`;
+      updateCompareActionButtons();
+      return;
+    }
+    cues.forEach((c, idx) => {
+      const row = document.createElement("div");
+      row.className = `cmp-cue-row${state.compare.dstIdx === idx ? " selected-dst" : ""}`;
+      row.innerHTML = `
+        <div class="cmp-cue-main">
+          <div class="cmp-cue-title">#${idx + 1} · ${escapeHtml(c.name || c.id || `Cue ${idx + 1}`)}</div>
+          <div class="cmp-cue-sub">fade ${Number(c.fadeTime ?? 0).toFixed(1)}s${c.autoFollowSec ? ` · auto ${c.autoFollowSec}s` : ""}</div>
+        </div>
+        <div class="cmp-cue-badges">
+          ${activeIdx === idx ? `<span class="badge" style="color:var(--accent);border-color:var(--accent);">ACTIVE</span>` : ""}
+          ${c.midiTrigger ? `<span class="badge">🎹</span>` : ""}
+        </div>
+      `;
+      row.addEventListener("click", () => {
+        state.compare.dstIdx = idx;
+        renderCompareDestination();
+        if (!state.compare.dstDetails[idx]) {
+          sendCmd("/ui/cmd/cue/inspect", [idx]);
+        }
+        renderCompareDiff();
+      });
+      list.appendChild(row);
+    });
+    updateCompareActionButtons();
+  }
+
+  function updateCompareActionButtons() {
+    const hasSrc = Boolean(state.compare.srcFile && state.compare.srcIdx !== null && state.compare.srcData?.cues?.[state.compare.srcIdx]);
+    const hasDst = state.compare.dstIdx !== null && Boolean((state.snapshot?.cues || [])[state.compare.dstIdx]);
+    if ($("btn-cmp-import-end")) $("btn-cmp-import-end").disabled = !hasSrc;
+    if ($("btn-cmp-import-after")) $("btn-cmp-import-after").disabled = !hasSrc || !hasDst;
+    if ($("btn-cmp-replace")) $("btn-cmp-replace").disabled = !hasSrc || !hasDst;
+  }
+
+  function formatSummaryRows(sum) {
+    if (!sum) return null;
+    const prefix = state.lang === "en" ? "S" : "T";
+    const none = t("cmpNone");
+    const nameFade = `${sum.name} · fade ${Number(sum.fadeTime ?? 0).toFixed(1)}s${sum.autoFollowSec ? ` · auto ${sum.autoFollowSec}s` : ""}`;
+    const strips = (sum.activeChannels || []).length
+      ? sum.activeChannels.map((ch) => {
+          const hw = sum.hwBus?.[String(ch)] ?? ch;
+          return `${prefix}${ch}←In ${hw}`;
+        }).join(", ")
+      : none;
+    const analysesParts = Object.keys(sum.analyses || {}).sort((a, b) => Number(a) - Number(b)).map((ch) => {
+      const a = sum.analyses[ch] || {};
+      const on = Object.keys(a).filter((k) => a[k]).join(", ");
+      return `${prefix}${ch}: ${on || "—"}`;
+    });
+    const analyses = analysesParts.length ? analysesParts.join(" | ") : none;
+    const dspParts = Object.keys(sum.dspHighlights || {}).sort((a, b) => Number(a) - Number(b)).map((ch) => {
+      const p = sum.dspHighlights[ch] || {};
+      const bits = [];
+      if (p.analysisGainDb !== undefined) bits.push(`Gain ${Number(p.analysisGainDb).toFixed(0)}dB`);
+      if (p.hpfFreq !== undefined) bits.push(Number(p.hpfBypass) > 0.5 ? "HPF OFF" : `HPF ${Math.round(p.hpfFreq)}Hz`);
+      if (p.lpfFreq !== undefined && Number(p.lpfBypass ?? 1) < 0.5) bits.push(`LPF ${Math.round(p.lpfFreq)}Hz`);
+      if (p.gateThreshDb !== undefined) bits.push(`Gate ${Math.round(p.gateThreshDb)}dB`);
+      if (p.onsetMode !== undefined) bits.push(`Onset#${p.onsetMode}`);
+      if (p.pitchAlgo !== undefined) bits.push(`Pitch#${p.pitchAlgo}`);
+      return `${prefix}${ch}: ${bits.join(", ")}`;
+    });
+    const dsp = dspParts.length ? dspParts.join(" | ") : none;
+    const condBits = [];
+    if ((sum.condChannels || []).length) condBits.push(`Learn: ${sum.condChannels.map((c) => `${prefix}${c}`).join(", ")}`);
+    if ((sum.metaChannels || []).length) condBits.push(`Meta: ${sum.metaChannels.map((c) => `${prefix}${c}`).join(", ")}`);
+    const cond = condBits.length ? condBits.join(" · ") : none;
+    const gates = (sum.openGates || []).length
+      ? `${sum.openGates.join(", ")} (${sum.openGates.length}/${sum.totalGates || sum.openGates.length})`
+      : `0 / ${sum.totalGates || 0}`;
+    const trigBits = [];
+    if ((sum.oneShots || []).length) trigBits.push(`${sum.oneShots.length} one-shot(s)`);
+    if ((sum.audioTriggers || []).length) trigBits.push(`${sum.audioTriggers.length} audio trigger(s)`);
+    if (sum.midiTrigger) trigBits.push(`MIDI ${sum.midiTrigger.type || "note"} #${sum.midiTrigger.num ?? "?"}`);
+    const triggers = trigBits.length ? trigBits.join(" · ") : none;
+
+    return { nameFade, strips, analyses, dsp, cond, gates, triggers };
+  }
+
+  function renderCompareDiff() {
+    const wrap = $("cmp-diff-content");
+    if (!wrap) return;
+    const srcRaw = (state.compare.srcIdx !== null && state.compare.srcData?.cues)
+      ? state.compare.srcData.cues[state.compare.srcIdx]
+      : null;
+    const srcSum = normalizeSourceCueSummary(srcRaw, state.compare.srcIdx ?? 0);
+    const dstSum = state.compare.dstIdx !== null ? (state.compare.dstDetails[state.compare.dstIdx] || null) : null;
+
+    if (!srcSum && !dstSum) {
+      wrap.innerHTML = `<div class="cmp-empty">${t("cmpPickPrompt")}</div>`;
+      return;
+    }
+
+    const sFmt = formatSummaryRows(srcSum);
+    const dFmt = formatSummaryRows(dstSum);
+    const rows = [
+      ["nameFade", t("cmpRowNameFade")],
+      ["strips", t("cmpRowStrips")],
+      ["analyses", t("cmpRowAnalyses")],
+      ["dsp", t("cmpRowDsp")],
+      ["cond", t("cmpRowCond")],
+      ["gates", t("cmpRowGates")],
+      ["triggers", t("cmpRowTriggers")],
+    ];
+
+    const srcHead = srcSum ? `SOURCE #${srcSum.index + 1}` : "SOURCE";
+    const dstHead = dstSum ? `DESTINATION #${dstSum.index + 1}` : "DESTINATION";
+
+    let html = `<table class="cmp-diff-table"><thead><tr><th>${t("cmpRowField")}</th><th>${escapeHtml(srcHead)}</th><th>${escapeHtml(dstHead)}</th></tr></thead><tbody>`;
+    rows.forEach(([key, label]) => {
+      const sv = sFmt ? sFmt[key] : "—";
+      const dv = dFmt ? dFmt[key] : (state.compare.dstIdx !== null ? "…" : "—");
+      const diff = Boolean(sFmt && dFmt && sv !== dv);
+      html += `<tr class="${diff ? "is-diff" : ""}"><td>${escapeHtml(label)}</td><td class="cmp-mono">${escapeHtml(sv)}</td><td class="cmp-mono">${escapeHtml(dv)}</td></tr>`;
+    });
+    html += "</tbody></table>";
+    wrap.innerHTML = html;
+  }
+
   wireControls();
   applyLanguage();
+  if (IS_COMPARE_WINDOW) {
+    document.body.classList.add("view-compare-standalone");
+    document.title = `⇄ ${t("cmpTitle")} — Analysis & Descriptors`;
+    $("compare-modal").classList.remove("hidden");
+  }
   connectWs();
   requestAnimationFrame(animationLoop);
 })();

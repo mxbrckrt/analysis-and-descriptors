@@ -239,6 +239,13 @@
 			self[\uiAddr].sendMsg('/ui/state/snapshot', jsonStr);
 		};
 
+		~pushCueDetail = { |self, cueIdx|
+			var sum = self[\cuelist].buildCueSummary(cueIdx);
+			if (sum.notNil) {
+				self[\uiAddr].sendMsg('/ui/cue/detail', cueIdx.asInteger, ~adJsonStringify.value(sum, 0));
+			};
+		};
+
 		~pushMachineInfo = { |self|
 			if (self[\machineConfig].notNil) {
 				var rep = self[\machineConfig].buildHardwareReport;
@@ -427,7 +434,8 @@
 			];
 			var mutatingFileOnlyCmds = IdentitySet[
 				'/ui/cmd/cue/add', '/ui/cmd/cue/edit', '/ui/cmd/cue/move',
-				'/ui/cmd/cue/duplicate', '/ui/cmd/cue/delete', '/ui/cmd/cue/capture_full', '/ui/cmd/cue/update_gates'
+				'/ui/cmd/cue/duplicate', '/ui/cmd/cue/delete', '/ui/cmd/cue/capture_full',
+				'/ui/cmd/cue/update_gates', '/ui/cmd/cue/import_from_file'
 			];
 			var addCmd = { |path, handler|
 				self[\oscFuncs].add(OSCFunc({ |msg|
@@ -688,6 +696,36 @@
 						self.notify("info", "Cue supprimée");
 						self.pushSnapshot;
 					};
+				};
+			});
+
+			addCmd.value('/ui/cmd/cue/inspect', { |msg|
+				if (msg.size >= 2) {
+					self.pushCueDetail(msg[1].asInteger);
+				};
+			});
+
+			addCmd.value('/ui/cmd/cue/import_from_file', { |msg|
+				if (msg.size >= 3) {
+					var srcFile = PathName(msg[1].asString).fileName; // sanitize to basename inside cuesDir
+					var srcIdx = msg[2].asInteger;
+					var destIdx = if (msg.size >= 4) { msg[3].asInteger } { -1 };
+					var mode = if (msg.size >= 5) { msg[4].asString } { "insert" };
+					var mergeDeps = if (msg.size >= 6) { msg[5].asFloat > 0.5 } { true };
+					var fullPath = self[\cuesDir] +/+ srcFile;
+					var res = self[\cuelist].importCueFromFile(fullPath, srcIdx, destIdx, mode, mergeDeps);
+					if (self[\machineConfig].notNil and: { res["mergedTargets"] > 0 }) {
+						self[\machineConfig].applyNetworkOverrides(self[\router]);
+					};
+					self.notify("ok",
+						(if (mode == "replace") { "Cue remplacée : " } { "Cue importée : " })
+						++ res["cueName"]
+						++ (if ((res["mergedRoutes"] > 0) or: { res["mergedTargets"] > 0 }) {
+							" (+" ++ res["mergedRoutes"] ++ " routes, +" ++ res["mergedTargets"] ++ " cibles)"
+						} { "" })
+					);
+					self.pushSnapshot;
+					self.pushCueDetail(res["destIdx"]);
 				};
 			});
 

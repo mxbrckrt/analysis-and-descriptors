@@ -296,6 +296,194 @@
 			}
 		};
 
+		// Build a compact, UDP-safe (<3 KB) inspection summary of a single Cue for the Comparator UI
+		~buildCueSummary = { |self, idOrIndex|
+			var idx = self.resolveCueIndex(idOrIndex);
+			if (idx.isNil) {
+				nil
+			} {
+				var c = self[\cues][idx];
+				var dspD = if (c["dsp"].isKindOf(Dictionary)) { c["dsp"] } { Dictionary.new };
+				var activeChs = dspD["activeChannels"] ?? { [] };
+				var hwBus = if (dspD["hwBus"].isKindOf(Dictionary)) { dspD["hwBus"] } { Dictionary.new };
+				var analyses = if (dspD["analyses"].isKindOf(Dictionary)) { dspD["analyses"] } { Dictionary.new };
+				var gates = if (c["gates"].isKindOf(Dictionary)) { c["gates"] } { Dictionary.new };
+				var openGates = List.new;
+				var dspSum = Dictionary.new;
+				var dspP = c["dspParams"];
+				var condOv = c["conditioningOverrides"];
+				var metaOv = c["metaOverrides"];
+				var condChs = List.new;
+				var metaChs = List.new;
+
+				gates.keys.asArray.sort.do { |rid|
+					if (gates[rid] == true) { openGates.add(rid.asString) };
+				};
+				if (dspP.isKindOf(Dictionary)) {
+					dspP.keys.asArray.sort.do { |chKey|
+						var pd = dspP[chKey];
+						if (pd.isKindOf(Dictionary)) {
+							var sub = Dictionary.new;
+							["analysisGainDb", "hpfFreq", "hpfBypass", "lpfFreq", "lpfBypass", "gateThreshDb", "onsetMode", "pitchAlgo"].do { |pk|
+								if (pd[pk].notNil) { sub[pk] = pd[pk] };
+							};
+							if (sub.notEmpty) { dspSum[chKey.asString] = sub };
+						};
+					};
+				};
+				if (condOv.isKindOf(Dictionary)) {
+					condOv.keys.asArray.sort.do { |k| condChs.add(k.asString) };
+				};
+				if (metaOv.isKindOf(Dictionary)) {
+					metaOv.keys.asArray.sort.do { |k| metaChs.add(k.asString) };
+				};
+
+				Dictionary[
+					"index" -> idx,
+					"id" -> (c["id"] ?? { "cue_" ++ (idx + 1) }),
+					"name" -> (c["name"] ?? { c["id"] ?? { "Cue " ++ (idx + 1) } }),
+					"fadeTime" -> (c["fadeTime"] ?? { 0.0 }),
+					"autoFollowSec" -> c["autoFollowSec"],
+					"autoFollowTarget" -> c["autoFollowTarget"],
+					"midiTrigger" -> c["midiTrigger"],
+					"oneShots" -> (c["oneShots"] ?? { [] }),
+					"audioTriggers" -> (c["audioTriggers"] ?? { [] }),
+					"activeChannels" -> activeChs.asArray,
+					"hwBus" -> hwBus,
+					"analyses" -> analyses,
+					"dspHighlights" -> dspSum,
+					"openGates" -> openGates.asArray,
+					"totalGates" -> gates.size,
+					"condChannels" -> condChs.asArray,
+					"metaChannels" -> metaChs.asArray
+				]
+			}
+		};
+
+		// Import a Cue from an external Cuelist JSON file into the currently active Cuelist.
+		//   mode: "insert" (insert at destIdx, or append if destIdx < 0) | "replace" (overwrite cues[destIdx])
+		//   mergeDeps: if true, imports any missing OSC target/route definitions referenced by the Cue (non-destructive)
+		~importCueFromFile = { |self, sourcePath, sourceCueIdx, destIdx = -1, mode = "insert", mergeDeps = true|
+			var srcData, srcCues, srcCue, importedCue, finalIdx;
+			var mergedTargets = 0, mergedRoutes = 0;
+
+			if (File.exists(sourcePath).not) {
+				Error("Source Cuelist not found: " ++ sourcePath).throw;
+			};
+			srcData = ~adJsonReadFile.value(sourcePath);
+			srcCues = srcData["cues"];
+			if (srcCues.isKindOf(SequenceableCollection).not or: { sourceCueIdx < 0 } or: { sourceCueIdx >= srcCues.size }) {
+				Error("Source Cue index out of range: " ++ sourceCueIdx).throw;
+			};
+
+			// Guaranteed deep copy via RFC 8259 JSON round-trip
+			srcCue = srcCues[sourceCueIdx];
+			importedCue = ~adJsonParse.value(~adJsonStringify.value(srcCue, 0));
+
+			// Optionally merge missing referenced OSC targets & routes from the source Cuelist
+			if (mergeDeps) {
+				var neededRouteIds = Set.new;
+				var neededTargetIds = Set.new;
+				var srcRoutes = srcData["routes"];
+				var srcTargets = srcData["targets"];
+
+				if (importedCue["gates"].isKindOf(Dictionary)) {
+					importedCue["gates"].keysDo { |rid| neededRouteIds.add(rid.asString) };
+				};
+				if (importedCue["routeOverrides"].isKindOf(Dictionary)) {
+					importedCue["routeOverrides"].keysDo { |rid| neededRouteIds.add(rid.asString) };
+				};
+				if (importedCue["oneShots"].isKindOf(SequenceableCollection)) {
+					importedCue["oneShots"].do { |os|
+						if (os.isKindOf(Dictionary) and: { os["target"].notNil }) {
+							neededTargetIds.add(os["target"].asString);
+						};
+					};
+				};
+				if (srcRoutes.isKindOf(SequenceableCollection)) {
+					srcRoutes.do { |r|
+						if (r.isKindOf(Dictionary) and: { neededRouteIds.includes(r["id"].asString) }) {
+							if (r["target"].notNil) { neededTargetIds.add(r["target"].asString) };
+						};
+					};
+				};
+				if (srcTargets.isKindOf(SequenceableCollection)) {
+					srcTargets.do { |t|
+						if (t.isKindOf(Dictionary)) {
+							var tid = t["id"].asString;
+							if (neededTargetIds.includes(tid) and: { self[\osc][\targets][tid].isNil }) {
+								self[\osc].setTarget(
+									tid,
+									t["host"] ?? { "127.0.0.1" },
+									t["port"] ?? { 9000 },
+									t["maxRateHz"] ?? { 60.0 },
+									t["defaultDeadband"] ?? { 0.002 },
+									t["enabled"] ?? { true },
+									t["appPreset"] ?? { "custom" }
+								);
+								mergedTargets = mergedTargets + 1;
+							};
+						};
+					};
+				};
+				if (srcRoutes.isKindOf(SequenceableCollection)) {
+					srcRoutes.do { |r|
+						if (r.isKindOf(Dictionary)) {
+							var rid = r["id"].asString;
+							if (neededRouteIds.includes(rid) and: { self[\osc][\routes][rid].isNil }) {
+								var rCopy = ~adJsonParse.value(~adJsonStringify.value(r, 0));
+								rCopy["gate"] = false; // Stay closed until the imported Cue is explicitly recalled
+								self[\osc].setRoute(rCopy);
+								mergedRoutes = mergedRoutes + 1;
+							};
+						};
+					};
+				};
+			};
+
+			if ((mode.asString == "replace") and: { destIdx >= 0 } and: { destIdx < self[\cues].size }) {
+				var oldId = self[\cues][destIdx]["id"];
+				if (importedCue["id"].isNil) { importedCue["id"] = oldId };
+				self[\cues][destIdx] = importedCue;
+				if (self[\currentCueIndex] == destIdx) {
+					self[\currentCueId] = importedCue["id"];
+				};
+				finalIdx = destIdx;
+			} {
+				// Ensure unique Cue ID when inserting
+				var baseId = (importedCue["id"] ?? { "cue_imp" }).asString;
+				var candId = baseId;
+				var suffix = 2;
+				var existingIds = self[\cues].collect { |x| x["id"].asString };
+				while { existingIds.includesEqual(candId) } {
+					candId = baseId ++ "_imp" ++ suffix;
+					suffix = suffix + 1;
+				};
+				importedCue["id"] = candId;
+				if (importedCue["name"].isNil) { importedCue["name"] = candId };
+				if (importedCue["fadeTime"].isNil) { importedCue["fadeTime"] = 0.0 };
+
+				if ((destIdx >= 0) and: { destIdx <= self[\cues].size }) {
+					self[\cues].insert(destIdx, importedCue);
+					if (self[\currentCueIndex].notNil and: { self[\currentCueIndex] >= destIdx }) {
+						self[\currentCueIndex] = self[\currentCueIndex] + 1;
+					};
+					finalIdx = destIdx;
+				} {
+					self[\cues].add(importedCue);
+					finalIdx = self[\cues].size - 1;
+				};
+			};
+
+			Dictionary[
+				"destIdx" -> finalIdx,
+				"cueId" -> importedCue["id"],
+				"cueName" -> importedCue["name"],
+				"mergedTargets" -> mergedTargets,
+				"mergedRoutes" -> mergedRoutes
+			]
+		};
+
 		// Snapshot currently open/closed OSC Gates into an existing Cue
 		~updateCueGatesFromRouter = { |self, idOrIndex|
 			var idx = self.resolveCueIndex(idOrIndex);

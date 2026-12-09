@@ -2343,3 +2343,229 @@ label[data-i18n-title] > span:first-child {
   pointer-events: none;
   white-space: normal;
 }
+
+/* ================================================================ */
+/* MODAL 9 & POP-OUT WINDOW : CUELIST COMPARATOR & CUE IMPORTER     */
+/* ================================================================ */
+.modal-compare {
+  width: min(1200px, 96vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+.cmp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  flex: 1;
+}
+.cmp-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 186px minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+@media (max-width: 900px) {
+  .cmp-columns { grid-template-columns: 1fr; }
+}
+.cmp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 9px 10px;
+  min-width: 0;
+}
+.cmp-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cmp-col-kicker {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--accent);
+}
+.cmp-kicker-dst { color: var(--green); }
+.cmp-src-picker {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 150px;
+  justify-content: flex-end;
+}
+.cmp-src-picker select {
+  max-width: 240px;
+  width: 100%;
+  padding: 3px 6px;
+  font-size: 11px;
+}
+.cmp-col-meta {
+  font-size: 11px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+.cmp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 250px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.cmp-cue-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+.cmp-cue-row:hover {
+  border-color: #465a7e;
+  background: var(--surface-2);
+}
+.cmp-cue-row.selected-src {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+.cmp-cue-row.selected-dst {
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 14%, var(--surface));
+}
+.cmp-cue-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cmp-cue-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmp-cue-sub {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+.cmp-cue-badges {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.cmp-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  padding: 6px 4px;
+}
+.cmp-actions .btn {
+  width: 100%;
+  text-align: center;
+}
+.cmp-merge-opt {
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 4px;
+  line-height: 1.3;
+}
+
+.cmp-diff-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cmp-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cmp-diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+.cmp-diff-table th,
+.cmp-diff-table td {
+  text-align: left;
+  padding: 5px 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  vertical-align: top;
+}
+.cmp-diff-table th {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+  letter-spacing: 0.4px;
+}
+.cmp-diff-table td:first-child {
+  width: 160px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.cmp-diff-table tr.is-diff {
+  background: color-mix(in srgb, var(--amber) 11%, transparent);
+}
+.cmp-diff-table tr.is-diff td:first-child {
+  color: var(--amber);
+}
+.cmp-mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  word-break: break-word;
+}
+.cmp-empty {
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 14px 8px;
+  text-align: center;
+}
+
+/* Standalone Pop-out Window Mode (`/?view=compare`) */
+body.view-compare-standalone .topbar,
+body.view-compare-standalone .test-active-banner,
+body.view-compare-standalone .main-layout {
+  display: none !important;
+}
+body.view-compare-standalone #compare-modal {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  padding: 8px;
+  display: flex !important;
+}
+body.view-compare-standalone .modal-compare {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border-radius: 6px;
+}
+body.view-compare-standalone #btn-compare-popout,
+body.view-compare-standalone #btn-compare-close {
+  display: none !important;
+}
