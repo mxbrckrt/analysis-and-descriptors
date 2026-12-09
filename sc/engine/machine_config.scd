@@ -147,6 +147,60 @@
 			}
 		};
 
+		// Build ordered safe fallback audio configs when initial boot fails
+		// (handles macOS CoreAudio input/output sample-rate mismatches such as
+		// 44.1 kHz Built-in Mic + 48 kHz Dante Virtual Soundcard / speakers).
+		~fallbackAudioCandidates = { |self|
+			var ins = try { ServerOptions.inDevices.asArray } { [] };
+			var outs = try { ServerOptions.outDevices.asArray } { [] };
+			var duplex = ins.select { |d| outs.includesEqual(d) };
+			var deprioritized = ["ZoomAudioDevice", "EPSON", "Teams", "BlackHole"];
+			var prioritizedDuplex = List.new;
+			var secondaryDuplex = List.new;
+			var candidates = List.new;
+			var curIn = (self[\data]["audio"]["inDevice"] ?? { "" }).asString;
+			var curOut = (self[\data]["audio"]["outDevice"] ?? { "" }).asString;
+			var curSr = (self[\data]["audio"]["sampleRate"] ?? { 0 }).asInteger;
+
+			// 1. System Default Auto SR (only if we didn't already fail on it)
+			if (curIn.notEmpty or: { curOut.notEmpty } or: { curSr != 0 }) {
+				candidates.add(Dictionary[
+					"label" -> "System Default (Auto SR)",
+					"inDevice" -> "", "outDevice" -> "", "sampleRate" -> 0, "hardwareBufferSize" -> 0
+				]);
+			};
+
+			// 2. Full-duplex devices (same clock for input & output — never suffers SR mismatch!)
+			//    Prioritize real hardware / Dante interfaces before utility virtual drivers.
+			duplex.do { |dev|
+				var s = dev.asString;
+				var isLow = deprioritized.any { |kw| s.containsi(kw) };
+				if (s.containsi("Dante")) {
+					prioritizedDuplex.addFirst(s);
+				} {
+					if (isLow) { secondaryDuplex.add(s) } { prioritizedDuplex.add(s) };
+				};
+			};
+			(prioritizedDuplex ++ secondaryDuplex).do { |dev|
+				if ((dev != curIn) or: { dev != curOut } or: { curSr != 0 }) {
+					candidates.add(Dictionary[
+						"label" -> ("Duplex: " ++ dev ++ " (Auto SR)"),
+						"inDevice" -> dev, "outDevice" -> dev, "sampleRate" -> 0, "hardwareBufferSize" -> 0
+					]);
+				};
+			};
+
+			// 3. Explicit 48 kHz & 44.1 kHz on System Default (syncs built-in Mic + Speakers)
+			[48000, 44100].do { |sr|
+				candidates.add(Dictionary[
+					"label" -> ("System Default @ " ++ sr ++ " Hz"),
+					"inDevice" -> "", "outDevice" -> "", "sampleRate" -> sr, "hardwareBufferSize" -> 0
+				]);
+			};
+
+			candidates.asArray
+		};
+
 		// Apply audio settings to ServerOptions prior to boot / reboot
 		~applyAudioOptions = { |self, server|
 			var a = self[\data]["audio"];

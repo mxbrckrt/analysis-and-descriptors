@@ -220,18 +220,25 @@ startEngineAfterBoot = {
 								++ (server.options.inDevice ?? { "System Default" })
 								++ " @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz");
 						} {
-							machineConfig.updateAudio(Dictionary[
-								"inDevice" -> "", "outDevice" -> "", "sampleRate" -> 0, "hardwareBufferSize" -> 0
-							]);
-							machineConfig.applyAudioOptions(server);
-							booted = bootAndWait.value(server, 6.0);
+							var cands = machineConfig.fallbackAudioCandidates;
+							var ci = 0;
+							while { booted.not and: { ci < cands.size } } {
+								var cand = cands[ci];
+								("WARNING [main]: Trying fallback audio (" ++ cand["label"] ++ ")...").postln;
+								machineConfig.updateAudio(cand);
+								machineConfig.applyAudioOptions(server);
+								booted = bootAndWait.value(server, 6.0);
+								ci = ci + 1;
+							};
 							if (booted) {
 								finishRebuild.value("warn",
-									"Audio fell back to System Default @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz");
+									"Audio fell back to "
+									++ (server.options.inDevice ?? { "System Default" })
+									++ " @ " ++ (server.sampleRate ?? { 0 }).asInteger ++ " Hz");
 							} {
 								isRebooting = false;
 								if (uiSrv.notNil) {
-									uiSrv.notify("error", "Unable to restart scsynth — check macOS audio devices.");
+									uiSrv.notify("error", "Unable to restart scsynth — check audio device sample rates (In/Out must match).");
 									uiSrv.pushMachineInfo;
 								};
 							};
@@ -290,22 +297,28 @@ startEngineAfterBoot = {
 };
 
 // Apply CoreAudio options before initial boot, with automatic safe fallback on failure
+// (recovers cleanly from macOS Input/Output sample-rate mismatches by trying matched duplex devices)
 Routine({
 	var booted;
 	machineConfig.applyAudioOptions(server);
 	booted = bootAndWait.value(server, 8.0);
 	if (booted.not) {
-		"WARNING [main]: Initial audio boot failed with config/machine.json; falling back to macOS System Default (Auto SR)...".postln;
-		machineConfig.updateAudio(Dictionary[
-			"inDevice" -> "", "outDevice" -> "", "sampleRate" -> 0, "hardwareBufferSize" -> 0
-		]);
-		machineConfig.applyAudioOptions(server);
-		booted = bootAndWait.value(server, 8.0);
+		var cands = machineConfig.fallbackAudioCandidates;
+		var ci = 0;
+		"WARNING [main]: Initial audio boot failed (check macOS Input/Output sample-rate match). Trying safe audio fallbacks...".postln;
+		while { booted.not and: { ci < cands.size } } {
+			var cand = cands[ci];
+			("WARNING [main]: Trying fallback audio (" ++ cand["label"] ++ ")...").postln;
+			machineConfig.updateAudio(cand);
+			machineConfig.applyAudioOptions(server);
+			booted = bootAndWait.value(server, 6.0);
+			ci = ci + 1;
+		};
 	};
 	if (booted) {
 		startEngineAfterBoot.value;
 	} {
-		"ERROR [main]: Unable to boot scsynth even with System Default audio.".postln;
+		"ERROR [main]: Unable to boot scsynth with any available audio configuration. Check that macOS Input & Output devices share the same sample rate (Audio MIDI Setup).".postln;
 	};
 }).play(SystemClock);
 )

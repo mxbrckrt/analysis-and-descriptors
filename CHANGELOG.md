@@ -2,6 +2,12 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.5.4] - 2026-12-09
+### Repli automatique CoreAudio intelligent (désaccord SR Entrée/Sortie, ex. Dante Virtual Soundcard)
+- **Récupération automatique au boot et lors d'un redémarrage audio** ([`sc/engine/machine_config.scd`](sc/engine/machine_config.scd), [`sc/main.scd`](sc/main.scd)) :
+  - Ajout de `fallbackAudioCandidates` : lorsque le périphérique par défaut du système échoue (cas classique macOS où l'Entrée est restée sur le micro interne à `44100 Hz` alors que la Sortie est sur `Dante Virtual Soundcard` verrouillé à `48000 Hz`), le moteur essaie désormais automatiquement les interfaces **full-duplex** (même horloge en entrée et en sortie, en priorisant Dante / interfaces dédiées avant les pilotes utilitaires), puis `48000 / 44100 Hz` sur le périphérique par défaut, au lieu de bloquer au démarrage.
+- Vérification : `python3 -m json.tool config/machine.json` et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) exécutée avec désaccord CoreAudio réel (`Micro MacBook Pro` 44.1 kHz / `Dante Virtual Soundcard` 48 kHz) → récupération automatique + **57/57 PASS**.
+
 ## [0.5.3] - 2026-12-03
 ### Documentation d'installation SuperCollider + FluCoMa (macOS, Windows, Linux) & Robustesse Lanceurs Multi-OS
 - **Documentation complète d'installation** (`README.md`, `docs/USER_GUIDE.md`, `docs/USER_GUIDE_EN.md`) :
