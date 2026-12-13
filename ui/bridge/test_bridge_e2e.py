@@ -113,6 +113,8 @@ async def run_e2e():
             ("/app.js", "requestAnimationFrame"),
             ("/docs/USER_GUIDE.md", "Tranche de Console"),
             ("/docs/USER_GUIDE_EN.md", "Analysis Console Strip"),
+            ("/docs/MUSICAL_RECIPES.md", "Recette 1"),
+            ("/docs/MUSICAL_RECIPES_EN.md", "Recipe 1"),
             ("/sc/main.scd", "adLoadSynthDefs"),
             ("/cues/example_show.json", "cue_1_intro"),
         ]:
@@ -218,7 +220,13 @@ async def run_e2e():
             writer.write(ws_pack_client_text(json.dumps({"address": address, "args": args})))
 
         # Wait for initial empty-startup sync snapshot, file list & telemetry
-        await pump(0.8)
+        # (retry /ui/cmd/sync cleanly if scsynth needed an extra moment for audio fallback)
+        for _ in range(5):
+            await pump(0.8)
+            if received["snapshots"] and received["cuelist_files"]:
+                break
+            send_cmd("/ui/cmd/sync", [])
+            await writer.drain()
         check(len(received["snapshots"]) >= 1, f"Received initial /ui/state/snapshot (n={len(received['snapshots'])})")
         snap0 = received["snapshots"][-1] if received["snapshots"] else {}
         check(len(snap0.get("channels", [])) == 16 and len(snap0.get("cues", [])) == 0,
@@ -820,6 +828,38 @@ async def run_e2e():
                 trash_dummy_path.unlink()
             if trash_dest_mac.exists():
                 trash_dest_mac.unlink()
+
+        # 12d. Instrument Strip Presets (/ui/cmd/channel/preset: voice & percussion)
+        send_cmd("/ui/cmd/ml/reset", [1])
+        await writer.drain()
+        await pump(0.2)
+        send_cmd("/ui/cmd/channel/preset", [1, "voice"])
+        await writer.drain()
+        await pump(0.3)
+        snap_pv = received["snapshots"][-1]
+        ch1_pv = snap_pv["channels"][0]
+        ml_pv = received["ml_states"][-1] if received["ml_states"] else {}
+        ml_pv_names = [cl.get("name") for cl in ml_pv.get("classes", [])]
+        check(
+            abs(float(ch1_pv.get("params", {}).get("hpfFreq", 0)) - 85.0) < 0.5
+            and int(ch1_pv.get("params", {}).get("pitchAlgo", -1)) == 3
+            and int(ch1_pv.get("params", {}).get("onsetMode", -1)) == 2
+            and int(ml_pv.get("smoothFrames", 0)) == 2
+            and len(ml_pv_names) == 3 and "Voyelles" in ml_pv_names,
+            f"/ui/cmd/channel/preset 'voice' configured DSP & 3 vocal ML starter classes ({ml_pv_names})"
+        )
+
+        send_cmd("/ui/cmd/channel/preset", [1, "percussion"])
+        await writer.drain()
+        await pump(0.3)
+        snap_pp = received["snapshots"][-1]
+        ch1_pp = snap_pp["channels"][0]
+        check(
+            ch1_pp.get("analyses", {}).get("pitch") is False
+            and int(ch1_pp.get("params", {}).get("onsetMode", -1)) == 0
+            and abs(float(ch1_pp.get("params", {}).get("antibisMs", 0)) - 45.0) < 0.5,
+            "/ui/cmd/channel/preset 'percussion' disabled pitch & set Zero-Latency 45 ms antibis"
+        )
 
         # 10b. Clear Cuelist -> 0 cues
         send_cmd("/ui/cmd/cuelist/clear", [])

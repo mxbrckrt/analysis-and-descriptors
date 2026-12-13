@@ -2,6 +2,16 @@
 
 Toutes les évolutions notables de ce projet sont documentées ici.
 
+## [0.5.8] - 2026-12-13
+### 6 Profils d'Instruments (Presets de Tranche) & Guide de Recettes Musicales (FR / EN)
+- **6 Profils d'instruments en 1 clic** ([`sc/engine/ui_server.scd`](sc/engine/ui_server.scd), [`sc/engine/ml_classifier.scd`](sc/engine/ml_classifier.scd), [`ui/web/index.html`](ui/web/index.html), [`ui/web/app.js`](ui/web/app.js), [`ui/web/styles.css`](ui/web/styles.css), [`ui/web/i18n.js`](ui/web/i18n.js)) :
+  - Nouveau sélecteur **`Profil d'instrument (Preset)`** à l'Étape 1 (`/ui/cmd/channel/preset [ch, presetId]`) : **🎤 Voix (Voyelles & Consonnes)**, **🎻 Cordes frottées**, **🥁 Percussions / Batterie**, **🎷 Vents / Cuivres**, **🎹 Piano / Polyphonique**, **🎛️ Bus Électro / Mix**.
+  - Pré-règle les Étapes 2 & 3 (HPF/LPF, Gate, analyses ON/OFF, algo Onset & `antibis`, algo Pitch & plage Hz, méta-descripteurs et classes ML de départ via `seedStarterClasses` — sans jamais écraser un modèle ML déjà entraîné ni toucher aux routes OSC).
+- **Documentation dédiée « Recettes & Usages Musicaux » (FR & EN)** :
+  - Création de [`docs/MUSICAL_RECIPES.md`](docs/MUSICAL_RECIPES.md) et [`docs/MUSICAL_RECIPES_EN.md`](docs/MUSICAL_RECIPES_EN.md) (règle d'or en 30 s, tableau comparatif des 6 profils, 5 recettes concrètes dont **Voix : Voyelles vs Consonnes** via `tonality` ou Carte 7 ML).
+  - Accessibles en 1 clic dans la modale **`📖 Concepts & Docs`** et référencées dans [`README.md`](README.md).
+- Vérification : audits statiques (`STATIC_AUDIT_OK`, 667 clés FR/EN) et suite E2E live isolée [`ui/bridge/test_bridge_e2e.py`](ui/bridge/test_bridge_e2e.py) → **68/68 PASS**.
+
 ## [0.5.7] - 2026-12-09
 ### Envoi vers la Corbeille système (`Move to Trash`) dans « Charger une Cuelist »
 - **Commande multi-OS sans dépendance** ([`sc/engine/ui_server.scd`](sc/engine/ui_server.scd)) :

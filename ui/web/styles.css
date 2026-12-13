@@ -966,14 +966,18 @@ body.mode-show .cuelist-items {
   font-weight: 600;
 }
 
-/* STEP 1: INPUT (BALANCED 2-COL + FULL-WIDTH METER FOR SIDE-BY-SIDE PARITY WITH STEP 2) */
+/* STEP 1: INPUT (BALANCED 3-COL + FULL-WIDTH METER FOR SIDE-BY-SIDE PARITY WITH STEP 2) */
 .input-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1.15fr;
   gap: 8px 10px;
   align-items: end;
 }
+.field-preset select {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
 .input-meter-box { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 5px; padding-bottom: 2px; }
+@media (max-width: 900px) { .input-row { grid-template-columns: 1fr 1fr; } .field-preset { grid-column: 1 / -1; } }
 @media (max-width: 720px) { .input-row { grid-template-columns: 1fr; } }
 .field-compact { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
 .meter-head {

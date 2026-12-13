@@ -110,6 +110,24 @@
 			c
 		};
 
+		// Seed starter class names ONLY when the channel has no trained model and 0 recorded samples
+		// (used by musical strip presets so existing user ML datasets are never overwritten).
+		~seedStarterClasses = { |self, ch, classNames|
+			var c = self[\channels][self.prCheckCh(ch)];
+			var hasSamples = c[\classes].any { |cl| cl[\samples].size > 0 };
+			if ((c[\trained].not) and: { hasSamples.not } and: { classNames.isKindOf(SequenceableCollection) } and: { classNames.size >= 2 }) {
+				var capped = classNames.copyRange(0, (classNames.size - 1).min(5));
+				c[\classes] = List.new;
+				capped.do { |nm|
+					c[\classes].add(IdentityDictionary[\name -> nm.asString, \samples -> List.new]);
+				};
+				self.prSyncProbsScalars(c[\state], Array.fill(c[\classes].size, 0.0));
+				true
+			} {
+				false
+			}
+		};
+
 		~addClass = { |self, ch, name = nil|
 			var c = self[\channels][self.prCheckCh(ch)];
 			if (c[\classes].size < 6) {

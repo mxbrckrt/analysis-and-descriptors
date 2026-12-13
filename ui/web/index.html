@@ -347,6 +347,18 @@
                     <span>Nom de la source</span>
                     <input type="text" id="focus-ch-name" placeholder="Ex. Violon, Percu, Bus Synth…" />
                   </label>
+                  <label class="field-compact field-preset" data-i18n-title="tipStripPreset">
+                    <span data-i18n="lblStripPreset">Profil d'instrument (Preset)</span>
+                    <select id="focus-preset-select">
+                      <option value="" data-i18n="presetPlaceholder">🎛 Appliquer un profil…</option>
+                      <option value="voice" data-i18n="presetVoice">🎤 Voix (Voyelles &amp; Consonnes)</option>
+                      <option value="strings" data-i18n="presetStrings">🎻 Cordes frottées (Violon / Violoncelle)</option>
+                      <option value="percussion" data-i18n="presetPercussion">🥁 Percussions / Batterie</option>
+                      <option value="winds" data-i18n="presetWinds">🎷 Vents / Cuivres</option>
+                      <option value="piano" data-i18n="presetPiano">🎹 Piano / Polyphonique</option>
+                      <option value="electronic" data-i18n="presetElectronic">🎛️ Bus Électro / Mix global</option>
+                    </select>
+                  </label>
                   <div class="input-meter-box">
                     <div class="meter-head">
                       <span>Niveau entrée</span>
@@ -1493,6 +1505,8 @@
           <div class="setup-section">
             <h3 data-i18n="conceptsSrcH3">Code Source &amp; Documentation du Projet (lecture directe)</h3>
             <div class="source-links">
+              <a class="src-pill" href="/docs/MUSICAL_RECIPES.md" target="_blank">🎼 docs/MUSICAL_RECIPES.md (FR)</a>
+              <a class="src-pill" href="/docs/MUSICAL_RECIPES_EN.md" target="_blank">🎼 docs/MUSICAL_RECIPES_EN.md (EN)</a>
               <a class="src-pill" href="/docs/USER_GUIDE.md" target="_blank">📄 docs/USER_GUIDE.md (FR)</a>
               <a class="src-pill" href="/docs/USER_GUIDE_EN.md" target="_blank">📄 docs/USER_GUIDE_EN.md (EN)</a>
               <a class="src-pill" href="/ARCHITECTURE.md" target="_blank">📄 ARCHITECTURE.md</a>

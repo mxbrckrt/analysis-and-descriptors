@@ -184,6 +184,8 @@ analysis-and-descriptors/
 ├── audio_samples/
 │   └── README.txt                  # Drop local .wav/.aiff files here for offline simulation
 └── docs/
+    ├── MUSICAL_RECIPES_EN.md       # Concise musical recipes & 6 instrument profiles (English)
+    ├── MUSICAL_RECIPES.md          # Recettes musicales & 6 profils d'instruments (Français)
     ├── USER_GUIDE_EN.md            # Complete operator guide (English)
     ├── USER_GUIDE.md               # Guide utilisateur complet (Français)
     ├── osc-protocol.md             # Internal Engine <-> Bridge <-> UI OSC specification
@@ -195,6 +197,7 @@ analysis-and-descriptors/
 ## Documentation
 
 - **Operator Guides**: [User Guide (English)](docs/USER_GUIDE_EN.md) · [Guide Utilisateur (Français)](docs/USER_GUIDE.md)
+- **Musical Recipes**: [Musical Recipes & Instrument Profiles (English)](docs/MUSICAL_RECIPES_EN.md) · [Recettes Musicales & Profils d'Instruments (Français)](docs/MUSICAL_RECIPES.md)
 - **Technical Specs**: [Architecture](ARCHITECTURE.md) · [Internal OSC Protocol](docs/osc-protocol.md) · [Cuelist JSON Schema](docs/cuelist-schema.md) · [Changelog](CHANGELOG.md)
 
 ---

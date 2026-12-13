@@ -236,6 +236,131 @@
 			out
 		};
 
+		// Apply one of the 6 musical instrument strip presets (Steps 2, 3, Meta & starter ML classes).
+		// Never touches machine.json, OSC targets/routes, or already-trained ML datasets.
+		~applyStripPreset = { |self, ch, presetId|
+			var cId = ch.asInteger.clip(1, self[\dsp][\numChannels]);
+			var pid = presetId.asString.toLower;
+			var presets = Dictionary[
+				"voice" -> Dictionary[
+					"label" -> "Voix (Voyelles & Consonnes)",
+					"analyses" -> Dictionary[\loudness -> true, \onset -> true, \pitch -> true, \spectral -> true, \mfccMel -> false, \meta -> true, \ml -> false],
+					"params" -> Dictionary[
+						\hpfBypass -> 0, \hpfFreq -> 85.0, \lpfBypass -> 1, \lpfFreq -> 18000.0,
+						\gateThreshDb -> -62.0, \gateHystDb -> 3.0, \gateAttackMs -> 2.0, \gateReleaseMs -> 90.0,
+						\onsetMode -> 2, \onsetMetric -> 2, \specThresh -> 0.45, \antibisMs -> 80.0, \proba -> 100.0,
+						\pitchAlgo -> 3, \pitchMinFreq -> 75.0, \pitchMaxFreq -> 1200.0,
+						\specMinFreq -> 80.0, \specMaxFreq -> 12000.0
+					],
+					"pitchConfThresh" -> 0.60,
+					"meta" -> IdentityDictionary[\phraseThreshDb -> -52.0, \phraseHoldSec -> 0.45, \densityWindowSec -> 2.0, \slewMs -> 300.0],
+					"mlCfg" -> IdentityDictionary[\smoothFrames -> 2, \minConf -> 0.55, \minLoudDb -> -55.0],
+					"mlClasses" -> ["Voyelles", "Fricatives (s,ch,f)", "Plosives (p,t,k)"]
+				],
+				"strings" -> Dictionary[
+					"label" -> "Cordes frottées",
+					"analyses" -> Dictionary[\loudness -> true, \onset -> true, \pitch -> true, \spectral -> true, \mfccMel -> false, \meta -> true, \ml -> false],
+					"params" -> Dictionary[
+						\hpfBypass -> 0, \hpfFreq -> 50.0, \lpfBypass -> 1, \lpfFreq -> 18000.0,
+						\gateThreshDb -> -68.0, \gateHystDb -> 3.0, \gateAttackMs -> 3.0, \gateReleaseMs -> 120.0,
+						\onsetMode -> 2, \onsetMetric -> 2, \specThresh -> 0.50, \antibisMs -> 120.0, \proba -> 100.0,
+						\pitchAlgo -> 2, \pitchMinFreq -> 55.0, \pitchMaxFreq -> 2500.0,
+						\specMinFreq -> 55.0, \specMaxFreq -> 14000.0
+					],
+					"pitchConfThresh" -> 0.65,
+					"meta" -> IdentityDictionary[\phraseThreshDb -> -55.0, \phraseHoldSec -> 0.70, \densityWindowSec -> 2.5, \slewMs -> 450.0],
+					"mlCfg" -> IdentityDictionary[\smoothFrames -> 5, \minConf -> 0.55, \minLoudDb -> -58.0],
+					"mlClasses" -> ["Arco", "Pizz", "Sul Pont", "Bruit"]
+				],
+				"percussion" -> Dictionary[
+					"label" -> "Percussions / Batterie",
+					"analyses" -> Dictionary[\loudness -> true, \onset -> true, \pitch -> false, \spectral -> true, \mfccMel -> false, \meta -> true, \ml -> false],
+					"params" -> Dictionary[
+						\hpfBypass -> 0, \hpfFreq -> 35.0, \lpfBypass -> 1, \lpfFreq -> 20000.0,
+						\gateThreshDb -> -60.0, \gateHystDb -> 4.0, \gateAttackMs -> 1.0, \gateReleaseMs -> 50.0,
+						\onsetMode -> 0, \slideAttackMs -> 2.0, \slideDecayMs -> 35.0, \grainerGain -> 4.5, \grainerThresh -> 38.0, \antibisMs -> 45.0, \proba -> 100.0,
+						\specMinFreq -> 40.0, \specMaxFreq -> 18000.0
+					],
+					"pitchConfThresh" -> 0.70,
+					"meta" -> IdentityDictionary[\phraseThreshDb -> -50.0, \phraseHoldSec -> 0.50, \densityWindowSec -> 2.0, \maxDensityHz -> 16.0, \slewMs -> 250.0],
+					"mlCfg" -> IdentityDictionary[\smoothFrames -> 2, \minConf -> 0.55, \minLoudDb -> -52.0],
+					"mlClasses" -> ["Peau / Fut", "Rim / Bois", "Cymbale / Metal"]
+				],
+				"winds" -> Dictionary[
+					"label" -> "Vents / Cuivres",
+					"analyses" -> Dictionary[\loudness -> true, \onset -> true, \pitch -> true, \spectral -> true, \mfccMel -> false, \meta -> true, \ml -> false],
+					"params" -> Dictionary[
+						\hpfBypass -> 0, \hpfFreq -> 70.0, \lpfBypass -> 1, \lpfFreq -> 18000.0,
+						\gateThreshDb -> -64.0, \gateHystDb -> 3.0, \gateAttackMs -> 3.0, \gateReleaseMs -> 110.0,
+						\onsetMode -> 1, \ampOnThresh -> 5.5, \ampOffThresh -> 2.5, \ampFloor -> -58.0, \antibisMs -> 110.0, \proba -> 100.0,
+						\pitchAlgo -> 2, \pitchMinFreq -> 70.0, \pitchMaxFreq -> 2200.0,
+						\specMinFreq -> 70.0, \specMaxFreq -> 14000.0
+					],
+					"pitchConfThresh" -> 0.65,
+					"meta" -> IdentityDictionary[\phraseThreshDb -> -52.0, \phraseHoldSec -> 0.65, \densityWindowSec -> 2.5, \slewMs -> 400.0],
+					"mlCfg" -> IdentityDictionary[\smoothFrames -> 4, \minConf -> 0.55, \minLoudDb -> -55.0],
+					"mlClasses" -> ["Son droit", "Souffle / Air", "Multiphonique"]
+				],
+				"piano" -> Dictionary[
+					"label" -> "Piano / Polyphonique",
+					"analyses" -> Dictionary[\loudness -> true, \onset -> true, \pitch -> false, \spectral -> true, \mfccMel -> false, \meta -> true, \ml -> false],
+					"params" -> Dictionary[
+						\hpfBypass -> 0, \hpfFreq -> 35.0, \lpfBypass -> 1, \lpfFreq -> 18000.0,
+						\gateThreshDb -> -68.0, \gateHystDb -> 3.0, \gateAttackMs -> 2.0, \gateReleaseMs -> 160.0,
+						\onsetMode -> 1, \ampOnThresh -> 5.0, \ampOffThresh -> 2.5, \ampFloor -> -62.0, \antibisMs -> 65.0, \proba -> 100.0,
+						\specMinFreq -> 35.0, \specMaxFreq -> 15000.0
+					],
+					"pitchConfThresh" -> 0.70,
+					"meta" -> IdentityDictionary[\phraseThreshDb -> -56.0, \phraseHoldSec -> 0.80, \densityWindowSec -> 2.5, \slewMs -> 450.0],
+					"mlCfg" -> IdentityDictionary[\smoothFrames -> 4, \minConf -> 0.55, \minLoudDb -> -58.0],
+					"mlClasses" -> ["Grave", "Medium", "Aigu / Percussif"]
+				],
+				"electronic" -> Dictionary[
+					"label" -> "Bus Electro / Mix",
+					"analyses" -> Dictionary[\loudness -> true, \onset -> true, \pitch -> false, \spectral -> true, \mfccMel -> false, \meta -> true, \ml -> false],
+					"params" -> Dictionary[
+						\hpfBypass -> 0, \hpfFreq -> 28.0, \lpfBypass -> 1, \lpfFreq -> 20000.0,
+						\gateThreshDb -> -78.0, \gateHystDb -> 3.0, \gateAttackMs -> 2.0, \gateReleaseMs -> 100.0,
+						\onsetMode -> 2, \onsetMetric -> 2, \specThresh -> 0.45, \antibisMs -> 75.0, \proba -> 100.0,
+						\specMinFreq -> 25.0, \specMaxFreq -> 20000.0
+					],
+					"pitchConfThresh" -> 0.65,
+					"meta" -> IdentityDictionary[\phraseThreshDb -> -58.0, \phraseHoldSec -> 0.60, \densityWindowSec -> 3.0, \maxDensityHz -> 14.0, \slewMs -> 350.0],
+					"mlCfg" -> IdentityDictionary[\smoothFrames -> 5, \minConf -> 0.55, \minLoudDb -> -60.0],
+					"mlClasses" -> ["Pad / Nappe", "Rythmique", "Noise / Texture"]
+				]
+			];
+			var spec = presets[pid];
+			if (spec.isNil) {
+				self.notify("error", "Preset inconnu : " ++ pid);
+				false
+			} {
+				var ml = self[\pipe][\ml];
+				self[\dsp].setChannelActive(cId, true);
+				spec["analyses"].keysValuesDo { |aSym, on|
+					self[\dsp].setAnalysisEnabled(cId, aSym, on);
+				};
+				spec["params"].keysValuesDo { |pSym, pVal|
+					self[\dsp].setParam(cId, pSym, pVal);
+				};
+				if (spec["pitchConfThresh"].notNil) {
+					self[\cond].setChannelConfig(cId, IdentityDictionary[\pitchConfThresh -> spec["pitchConfThresh"]]);
+				};
+				if (spec["meta"].notNil) {
+					self[\meta].setSpeedConfig(cId, spec["meta"]);
+				};
+				if (ml.notNil) {
+					if (spec["mlCfg"].notNil) { ml.setConfig(cId, spec["mlCfg"]) };
+					if (spec["mlClasses"].notNil) { ml.seedStarterClasses(cId, spec["mlClasses"]) };
+				};
+				self.notify("ok", "Preset " ++ spec["label"] ++ " appliqué (T" ++ cId ++ ") — lancez ● Learn");
+				self.pushSnapshot;
+				self.pushCondState(cId);
+				self.pushMlState(cId);
+				true
+			}
+		};
+
 		~pushAudioSamples = { |self|
 			var dir = self[\samplesDir];
 			var files = List.new;
@@ -476,7 +601,7 @@
 				'/ui/cmd/gate', '/ui/cmd/route/range', '/ui/cmd/target/enable',
 				'/ui/cmd/target/upsert', '/ui/cmd/target/delete', '/ui/cmd/route/upsert', '/ui/cmd/route/delete',
 				'/ui/cmd/dsp/channel', '/ui/cmd/dsp/block', '/ui/cmd/dsp/param',
-				'/ui/cmd/channel/hwbus', '/ui/cmd/channels/patch_1to16', '/ui/cmd/channel/analysis', '/ui/cmd/channel/name',
+				'/ui/cmd/channel/hwbus', '/ui/cmd/channels/patch_1to16', '/ui/cmd/channel/analysis', '/ui/cmd/channel/preset', '/ui/cmd/channel/name',
 				'/ui/cmd/cond/set', '/ui/cmd/meta/set', '/ui/cmd/learn/stop', '/ui/cmd/learn/reset',
 				'/ui/cmd/ml/train', '/ui/cmd/ml/config', '/ui/cmd/ml/reset'
 			];
@@ -761,6 +886,12 @@
 				if (msg.size >= 4) {
 					self[\dsp].setAnalysisEnabled(msg[1].asInteger, msg[2].asSymbol, msg[3].asFloat > 0.5);
 					self.pushSnapshot;
+				};
+			});
+
+			addCmd.value('/ui/cmd/channel/preset', { |msg|
+				if (msg.size >= 3) {
+					self.applyStripPreset(msg[1].asInteger, msg[2].asString);
 				};
 			});
 

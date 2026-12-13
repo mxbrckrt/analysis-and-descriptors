@@ -3238,6 +3238,14 @@
     $("focus-ch-name").addEventListener("change", (e) => {
       sendCmd("/ui/cmd/channel/name", [state.focusCh, e.target.value]);
     });
+    if ($("focus-preset-select")) {
+      $("focus-preset-select").addEventListener("change", (e) => {
+        const pid = e.target.value;
+        if (!pid) return;
+        sendCmd("/ui/cmd/channel/preset", [state.focusCh, pid]);
+        e.target.value = "";
+      });
+    }
     $("btn-focus-dsp").addEventListener("click", () => {
       const fCh = getFocusedStrip();
       sendCmd("/ui/cmd/dsp/channel", [state.focusCh, fCh?.active ? 0 : 1]);
